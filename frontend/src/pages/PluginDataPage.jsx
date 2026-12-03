@@ -177,13 +177,23 @@ const CellValue = ({ columnKey, value }) => {
   return text;
 };
 
+const SETTINGS_TAB = 'settings';
+
+const hasConfigurableFields = (plugin) => (plugin?.fields || []).some(
+  (field) => field?.id && field.type !== 'info' && field.type !== 'section'
+);
+
 const PluginTablePage = ({ plugin }) => {
   const page = plugin?.page;
   const views = page?.views || [];
   const accountFilter = page?.account_filter;
   const cache = useRef(new Map());
   const request = useRef(0);
-  const [viewId, setViewId] = useState(views[0]?.id || '');
+  const hasSettings = hasConfigurableFields(plugin);
+  const settingsLabel = (plugin?.fields || []).some((field) => field.id === 'storage')
+    ? 'Storage'
+    : 'Settings';
+  const [viewId, setViewId] = useState(views[0]?.id || (hasSettings ? SETTINGS_TAB : ''));
   const [username, setUsername] = useState('all');
   const [accounts, setAccounts] = useState([]);
   const [rows, setRows] = useState([]);
@@ -191,7 +201,8 @@ const PluginTablePage = ({ plugin }) => {
   const [loading, setLoading] = useState(false);
   const [tablePage, setTablePage] = useState(1);
 
-  const view = views.find((item) => item.id === viewId) || views[0];
+  const showingSettings = hasSettings && viewId === SETTINGS_TAB;
+  const view = showingSettings ? null : (views.find((item) => item.id === viewId) || views[0]);
   const account = accounts.find((item) => item.username === username);
 
   const loadAccounts = useCallback(async () => {
@@ -203,7 +214,7 @@ const PluginTablePage = ({ plugin }) => {
   }, [plugin, accountFilter?.action]);
 
   const load = useCallback(async (force = false) => {
-    if (!plugin || !view) return;
+    if (!plugin || !view || showingSettings) return;
     const cacheKey = `${plugin.key}|${view.id}|${username}`;
     if (!force && cache.current.has(cacheKey)) {
       const hit = cache.current.get(cacheKey);
@@ -229,9 +240,10 @@ const PluginTablePage = ({ plugin }) => {
     cache.current.set(cacheKey, { rows: [], error: message });
     setRows([]);
     setError(message);
-  }, [plugin, view, username]);
+  }, [plugin, view, username, showingSettings]);
 
   useEffect(() => {
+    if (viewId === SETTINGS_TAB) return;
     if (views.length && !views.some((item) => item.id === viewId)) {
       setViewId(views[0].id);
     }
@@ -324,26 +336,31 @@ const PluginTablePage = ({ plugin }) => {
         </SimpleGrid>
       )}
 
-      <Tabs value={view?.id} onChange={setViewId}>
+      <Tabs value={showingSettings ? SETTINGS_TAB : view?.id} onChange={setViewId}>
         <Tabs.List>
           {views.map((item) => (
             <Tabs.Tab key={item.id} value={item.id}>
               {item.label}
             </Tabs.Tab>
           ))}
+          {hasSettings && (
+            <Tabs.Tab value={SETTINGS_TAB}>{settingsLabel}</Tabs.Tab>
+          )}
         </Tabs.List>
       </Tabs>
 
-      {error && <Text c="red">{error}</Text>}
+      {showingSettings && <PluginSettingsForm plugin={plugin} presentation="accordion" />}
 
-      {!error && rows.length === 0 && !loading && (
+      {!showingSettings && error && <Text c="red">{error}</Text>}
+
+      {!showingSettings && !error && rows.length === 0 && !loading && (
         <Text c="dimmed" size="sm">{emptyMessage}</Text>
       )}
-      {!error && rows.length === 0 && loading && (
+      {!showingSettings && !error && rows.length === 0 && loading && (
         <Text c="dimmed" size="sm">Loading…</Text>
       )}
 
-      {rows.length > 0 && (
+      {!showingSettings && rows.length > 0 && (
         <Stack gap="sm">
           <Table.ScrollContainer minWidth={720} maxHeight={520}>
             <Table stickyHeader striped highlightOnHover withTableBorder>
@@ -401,8 +418,7 @@ const PluginTablePage = ({ plugin }) => {
   );
 };
 
-const PluginSettingsPage = ({ plugin }) => {
-  const page = plugin.page;
+const PluginSettingsForm = ({ plugin, presentation = 'tabs' }) => {
   const [settings, setSettings] = useState(plugin.settings || {});
   const [saving, setSaving] = useState(false);
   const [runningId, setRunningId] = useState('');
@@ -467,23 +483,12 @@ const PluginSettingsPage = ({ plugin }) => {
   };
 
   return (
-    <Stack gap="md" p="md">
-      {plugin.logo_url && (
-        <Image src={plugin.logo_url} alt="" radius="md" mah={200} fit="cover" />
-      )}
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <div>
-          <Title order={2}>{page.title || plugin.name}</Title>
-          {plugin.description && <Text size="sm" c="dimmed" mt={4}>{plugin.description}</Text>}
-        </div>
-        <HelpButton sections={page.help} />
-      </Group>
-      <PluginEnableBar plugin={plugin} />
+    <Stack gap="md">
       <PluginFieldList
         plugin={plugin}
         settings={settings}
         updateField={(id, value) => setSettings((current) => ({ ...current, [id]: value }))}
-        presentation="tabs"
+        presentation={presentation}
         toolbar={(
           <Group>
             <Button onClick={() => save()} loading={saving}>Save</Button>
@@ -506,6 +511,27 @@ const PluginSettingsPage = ({ plugin }) => {
           <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{result}</Text>
         </Paper>
       )}
+    </Stack>
+  );
+};
+
+const PluginSettingsPage = ({ plugin }) => {
+  const page = plugin.page;
+
+  return (
+    <Stack gap="md" p="md">
+      {plugin.logo_url && (
+        <Image src={plugin.logo_url} alt="" radius="md" mah={200} fit="cover" />
+      )}
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <div>
+          <Title order={2}>{page.title || plugin.name}</Title>
+          {plugin.description && <Text size="sm" c="dimmed" mt={4}>{plugin.description}</Text>}
+        </div>
+        <HelpButton sections={page.help} />
+      </Group>
+      <PluginEnableBar plugin={plugin} />
+      <PluginSettingsForm plugin={plugin} />
     </Stack>
   );
 };

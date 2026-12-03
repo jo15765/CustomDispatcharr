@@ -145,7 +145,7 @@ const PluginFieldList = ({
   return (
     <Stack gap="md">
       {ungroupedFields.map(renderField)}
-
+      {toolbar}
       {sectionMarkers.length > 0 && (
         <Accordion
           multiple
