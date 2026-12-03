@@ -1,16 +1,13 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../store/useVODStore', () => ({ default: vi.fn() }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   CircleCheck: () => <svg data-testid="icon-circle-check" />,
   CircleX: () => <svg data-testid="icon-circle-x" />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children }) => <div>{children}</div>,
   Button: ({ children, onClick, disabled, color, variant }) => (
@@ -93,11 +90,9 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useVODStore from '../../../store/useVODStore';
 import VODCategoryFilter from '../VODCategoryFilter';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeCategories = () => [
   {
     id: 1,
@@ -168,21 +163,16 @@ const defaultProps = (overrides = {}) => {
   };
 };
 
-// setCategoryStates may receive an array or a functional updater.
 const latestCategoryStates = (setCategoryStates, previous) => {
   const next = setCategoryStates.mock.calls.at(-1)[0];
   return typeof next === 'function' ? next(previous) : next;
 };
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('VODCategoryFilter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupMocks();
   });
-
-  // ── Rendering ─────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders without crashing', () => {
@@ -230,8 +220,6 @@ describe('VODCategoryFilter', () => {
       ).toBeInTheDocument();
     });
   });
-
-  // ── Text filter ───────────────────────────────────────────────────────────
 
   describe('text filter', () => {
     it('hides categories that do not match the filter', () => {
@@ -283,8 +271,6 @@ describe('VODCategoryFilter', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Status filter ─────────────────────────────────────────────────────────
 
   describe('status filter', () => {
     it('shows only enabled categories when "Enabled" segment is selected', () => {
@@ -344,8 +330,6 @@ describe('VODCategoryFilter', () => {
     });
   });
 
-  // ── Combined filters ──────────────────────────────────────────────────────
-
   describe('combined text + status filters', () => {
     it('applies both text and status filters simultaneously', () => {
       const props = defaultProps();
@@ -354,7 +338,7 @@ describe('VODCategoryFilter', () => {
         target: { value: 'o' },
       });
       fireEvent.click(screen.getByTestId('segment-disabled'));
-      // "Comedy" matches "o" AND is disabled; "Action" matches "o" but is enabled
+
       expect(
         screen.getByRole('button', { name: 'Comedy' })
       ).toBeInTheDocument();
@@ -363,8 +347,6 @@ describe('VODCategoryFilter', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Enable All / Disable All ──────────────────────────────────────────────
 
   describe('Enable All button', () => {
     it('calls setCategoryStates with all visible categories set to true', () => {
@@ -404,7 +386,7 @@ describe('VODCategoryFilter', () => {
       fireEvent.click(screen.getByText('Select Visible'));
       const called = latestCategoryStates(setCategoryStates, categoryStates);
       expect(called.find((s) => s.id === 1).enabled).toBe(true);
-      // Comedy and Drama were filtered out — their state should be unchanged
+
       expect(called.find((s) => s.id === 2).enabled).toBe(false);
       expect(called.find((s) => s.id === 3).enabled).toBe(false);
     });
@@ -448,8 +430,6 @@ describe('VODCategoryFilter', () => {
     });
   });
 
-  // ── Auto-enable new groups ────────────────────────────────────────────────
-
   describe('autoEnableNewGroups checkbox', () => {
     it('calls setAutoEnableNewGroups(true) when checked', () => {
       const setAutoEnableNewGroups = vi.fn();
@@ -479,8 +459,6 @@ describe('VODCategoryFilter', () => {
       expect(setAutoEnableNewGroups).toHaveBeenCalledWith(false);
     });
   });
-
-  // ── No playlist / empty categories ───────────────────────────────────────
 
   describe('edge cases', () => {
     it('renders no category buttons when categories list is empty', () => {
@@ -517,8 +495,6 @@ describe('VODCategoryFilter', () => {
     });
   });
 
-  // ── Language / quality ────────────────────────────────────────────────────
-
   describe('language and quality selects', () => {
     it('renders language and quality selects for each visible category', () => {
       render(<VODCategoryFilter {...defaultProps()} />);
@@ -530,7 +506,7 @@ describe('VODCategoryFilter', () => {
       render(<VODCategoryFilter {...defaultProps()} />);
       const languageSelects = screen.getAllByLabelText('Language');
       const qualitySelects = screen.getAllByLabelText('Quality');
-      // Categories render sorted by name: Action, Comedy, Drama
+
       expect(languageSelects[0]).toHaveValue('en');
       expect(qualitySelects[0]).toHaveValue('1080p');
       expect(languageSelects[1]).toHaveValue('');

@@ -40,7 +40,6 @@ class HlsURLConfTests(SimpleTestCase):
 
     def test_no_xc_shaped_hls_follow_up_routes(self):
         match = resolve("/live/alice/secret/5/client_1/index.m3u8")
-        # Falls through to the React catch-all, not an HLS view.
         self.assertNotEqual(match.url_name, "hls_playlist")
         self.assertNotIn("hls", (match.url_name or ""))
 
@@ -151,8 +150,6 @@ class StreamTsHlsRedirectTests(SimpleTestCase):
         user.stream_limit = 0
 
         with self._hls_setup() as (_proxy, mint):
-            # stream_ts accepts user= for XC/native callers; DRF would
-            # otherwise replace RequestFactory.user with AnonymousUser.
             response = stream_ts(self._request(), self.channel_id, user=user)
 
         self.assertIsInstance(response, HttpResponseRedirect)

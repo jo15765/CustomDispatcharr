@@ -37,10 +37,10 @@ export const getStreamFilterOptions = (params) => {
 };
 
 export const getStatsTooltip = (stats) => {
-  // Build compact display (resolution + video codec)
+
   const parts = [];
   if (stats.resolution) {
-    // Convert "1920x1080" to "1080p" format
+
     const height = stats.resolution.split('x')[1];
     if (height) parts.push(`${height}p`);
   }
@@ -49,7 +49,6 @@ export const getStatsTooltip = (stats) => {
   }
   const compactDisplay = parts.length > 0 ? parts.join(' ') : '-';
 
-  // Build tooltip content with friendly labels
   const tooltipLines = [];
   if (stats.resolution) tooltipLines.push(`Resolution: ${stats.resolution}`);
   if (stats.video_codec)
@@ -106,7 +105,7 @@ export const appendFetchPageParams = (params, pagination, sorting) => {
 };
 
 export const getChannelProfileIds = (profileIds, selectedProfileId) => {
-  // Convert profile selection: 'all' means all profiles (null), 'none' means no profiles ([]), specific IDs otherwise
+
   if (profileIds) {
     if (profileIds.includes('none')) {
       return [];

@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import NetworkAccessForm from '../NetworkAccessForm';
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../../constants.js', () => ({
   NETWORK_ACCESS_OPTIONS: {
     M3U_EPG: {
@@ -15,10 +14,8 @@ vi.mock('../../../../constants.js', () => ({
   },
 }));
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   checkSetting: vi.fn(),
   updateSetting: vi.fn(),
@@ -30,10 +27,8 @@ vi.mock('../../../../utils/forms/settings/NetworkAccessFormUtils.js', () => ({
   getNetworkAccessDefaults: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({ useForm: vi.fn() }));
 
-// ── ConfirmationDialog mock ────────────────────────────────────────────────────
 vi.mock('../../../ConfirmationDialog.jsx', () => ({
   default: ({ opened, onConfirm, onClose, title, message }) =>
     opened ? (
@@ -50,7 +45,6 @@ vi.mock('../../../ConfirmationDialog.jsx', () => ({
     ) : null,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ title, children }) => (
     <div data-testid="alert">
@@ -99,9 +93,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../../../store/settings.jsx';
 import { useForm } from '@mantine/form';
 import {
@@ -114,9 +105,6 @@ import {
   getNetworkAccessDefaults,
 } from '../../../../utils/forms/settings/NetworkAccessFormUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const mockInitialValues = {
   M3U_EPG: ['127.0.0.0/8', '192.168.0.0/16'],
   STREAMS: ['0.0.0.0/0', '::/0'],
@@ -176,9 +164,6 @@ const setupMocks = ({ settings = makeSettings(), formOverrides = {} } = {}) => {
   return { formMock };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('NetworkAccessForm', () => {
   let formMock;
 
@@ -187,7 +172,6 @@ describe('NetworkAccessForm', () => {
     ({ formMock } = setupMocks());
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
   describe('rendering', () => {
     it('renders without crashing', () => {
       render(<NetworkAccessForm active={true} />);
@@ -217,7 +201,6 @@ describe('NetworkAccessForm', () => {
     });
   });
 
-  // ── Initialization ─────────────────────────────────────────────────────────
   describe('initialization', () => {
     it('calls getNetworkAccessFormInitialValues on mount', () => {
       render(<NetworkAccessForm active={true} />);
@@ -260,7 +243,6 @@ describe('NetworkAccessForm', () => {
     });
   });
 
-  // ── active prop ────────────────────────────────────────────────────────────
   describe('active prop', () => {
     it('resets saved state when active becomes false', async () => {
       vi.mocked(updateSetting).mockResolvedValue(undefined);
@@ -283,7 +265,6 @@ describe('NetworkAccessForm', () => {
     });
   });
 
-  // ── Form submission ────────────────────────────────────────────────────────
   describe('form submission', () => {
     it('opens confirmation dialog on Save click', async () => {
       render(<NetworkAccessForm active={true} />);
@@ -363,7 +344,6 @@ describe('NetworkAccessForm', () => {
     });
   });
 
-  // ── Client IP display ──────────────────────────────────────────────────────
   describe('client IP display', () => {
     it('displays client IP address fetched on submit', async () => {
       render(<NetworkAccessForm active={true} />);
@@ -387,7 +367,6 @@ describe('NetworkAccessForm', () => {
     });
   });
 
-  // ── Network access error ───────────────────────────────────────────────────
   describe('network access error state', () => {
     it('clears error state after successful save', async () => {
       vi.mocked(checkSetting).mockResolvedValue({
@@ -398,7 +377,6 @@ describe('NetworkAccessForm', () => {
 
       render(<NetworkAccessForm active={true} />);
 
-      // First save — fails
       fireEvent.click(screen.getByText('Save'));
       await waitFor(() => screen.getByTestId('alert'));
 
@@ -407,7 +385,6 @@ describe('NetworkAccessForm', () => {
         UI: ['192.168.0.0/16'],
       });
 
-      // Second save — succeeds
       fireEvent.click(screen.getByText('Save'));
       await waitFor(() => screen.getByTestId('confirmation-dialog'));
       fireEvent.click(screen.getByTestId('confirm-ok'));

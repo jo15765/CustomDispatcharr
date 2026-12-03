@@ -68,6 +68,4 @@ class FetchXmltvXzLocalFileTests(TestCase):
         with open(self.source.extracted_file_path, "r", encoding="utf-8") as f:
             self.assertEqual(f.read(), SAMPLE_XML)
 
-        # The original compressed file is kept - fetch_xmltv extracts
-        # without deleting the source upload.
         self.assertTrue(os.path.exists(self.xz_path))

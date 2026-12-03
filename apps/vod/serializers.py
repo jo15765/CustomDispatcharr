@@ -97,11 +97,11 @@ class VODLogoSerializer(serializers.ModelSerializer):
         names = []
 
         if hasattr(obj, 'movie'):
-            for movie in obj.movie.all()[:10]:  # Limit to 10 items for performance
+            for movie in obj.movie.all()[:10]:
                 names.append(f"Movie: {movie.name}")
 
         if hasattr(obj, 'series'):
-            for series in obj.series.all()[:10]:  # Limit to 10 items for performance
+            for series in obj.series.all()[:10]:
                 names.append(f"Series: {series.name}")
 
         return names
@@ -193,7 +193,6 @@ class M3UMovieRelationSerializer(serializers.ModelSerializer):
         """Extract quality information from various sources"""
         quality_info = {}
 
-        # 1. Check custom_properties first
         if obj.custom_properties:
             if obj.custom_properties.get('quality'):
                 quality_info['quality'] = obj.custom_properties['quality']
@@ -202,7 +201,6 @@ class M3UMovieRelationSerializer(serializers.ModelSerializer):
                 quality_info['resolution'] = obj.custom_properties['resolution']
                 return quality_info
 
-        # 2. Try to get detailed info from the movie if available
         movie = obj.movie
         if hasattr(movie, 'video') and movie.video:
             video_data = movie.video
@@ -211,7 +209,6 @@ class M3UMovieRelationSerializer(serializers.ModelSerializer):
                 height = video_data['height']
                 quality_info['resolution'] = f"{width}x{height}"
 
-                # Convert to common quality names (prioritize width for ultrawide/cinematic content)
                 if width >= 3840:
                     quality_info['quality'] = '4K'
                 elif width >= 1920:
@@ -224,7 +221,6 @@ class M3UMovieRelationSerializer(serializers.ModelSerializer):
                     quality_info['quality'] = f"{width}x{height}"
                 return quality_info
 
-        # 3. Extract from movie name/title
         if movie and movie.name:
             name = movie.name
             if '4K' in name or '2160p' in name:
@@ -240,7 +236,6 @@ class M3UMovieRelationSerializer(serializers.ModelSerializer):
                 quality_info['quality'] = '480p'
                 return quality_info
 
-        # 4. Try bitrate as last resort
         if hasattr(movie, 'bitrate') and movie.bitrate and movie.bitrate > 0:
             bitrate = movie.bitrate
             if bitrate >= 6000:
@@ -253,7 +248,6 @@ class M3UMovieRelationSerializer(serializers.ModelSerializer):
                 quality_info['bitrate'] = f"{round(bitrate/1000)}Mbps"
             return quality_info
 
-        # 5. Fallback - no quality info available
         return None
 
 
@@ -272,7 +266,6 @@ class M3UEpisodeRelationSerializer(serializers.ModelSerializer):
         """Extract quality information from various sources"""
         quality_info = {}
 
-        # 1. Check custom_properties first
         if obj.custom_properties:
             if obj.custom_properties.get('quality'):
                 quality_info['quality'] = obj.custom_properties['quality']
@@ -281,7 +274,6 @@ class M3UEpisodeRelationSerializer(serializers.ModelSerializer):
                 quality_info['resolution'] = obj.custom_properties['resolution']
                 return quality_info
 
-        # 2. Try to get detailed info from the episode if available
         episode = obj.episode
         if hasattr(episode, 'video') and episode.video:
             video_data = episode.video
@@ -290,7 +282,6 @@ class M3UEpisodeRelationSerializer(serializers.ModelSerializer):
                 height = video_data['height']
                 quality_info['resolution'] = f"{width}x{height}"
 
-                # Convert to common quality names (prioritize width for ultrawide/cinematic content)
                 if width >= 3840:
                     quality_info['quality'] = '4K'
                 elif width >= 1920:
@@ -303,7 +294,6 @@ class M3UEpisodeRelationSerializer(serializers.ModelSerializer):
                     quality_info['quality'] = f"{width}x{height}"
                 return quality_info
 
-        # 3. Extract from episode name/title
         if episode and episode.name:
             name = episode.name
             if '4K' in name or '2160p' in name:
@@ -319,7 +309,6 @@ class M3UEpisodeRelationSerializer(serializers.ModelSerializer):
                 quality_info['quality'] = '480p'
                 return quality_info
 
-        # 4. Try bitrate as last resort
         if hasattr(episode, 'bitrate') and episode.bitrate and episode.bitrate > 0:
             bitrate = episode.bitrate
             if bitrate >= 6000:
@@ -332,7 +321,6 @@ class M3UEpisodeRelationSerializer(serializers.ModelSerializer):
                 quality_info['bitrate'] = f"{round(bitrate/1000)}Mbps"
             return quality_info
 
-        # 5. Fallback - no quality info available
         return None
 
 
@@ -397,7 +385,6 @@ class MovieProviderInfoSerializer(serializers.Serializer):
 
 
 class SeriesProviderInfoCoverSerializer(serializers.Serializer):
-    # Proxy path may set id to null when cover is relation artwork without a VODLogo.
     id = serializers.IntegerField(allow_null=True)
     url = serializers.CharField()
     cache_url = serializers.CharField(required=False, allow_blank=True)
@@ -449,7 +436,6 @@ class SeriesProviderInfoSerializer(serializers.Serializer):
     m3u_account = VODProviderAccountSerializer()
     episodes_fetched = serializers.BooleanField()
     detailed_fetched = serializers.BooleanField()
-    # Keys are season numbers as strings; values are episode lists.
     episodes = serializers.DictField(
         child=SeriesProviderInfoEpisodeSerializer(many=True),
         required=False,
@@ -474,7 +460,6 @@ class UnifiedContentItemSerializer(serializers.Serializer):
     name = serializers.CharField()
     description = serializers.CharField(allow_blank=True)
     year = serializers.IntegerField(allow_null=True)
-    # Unified list coerces rating to float; standard Movie/Series keep string.
     rating = serializers.FloatField()
     genre = serializers.CharField(allow_blank=True)
     duration = serializers.IntegerField(allow_null=True)

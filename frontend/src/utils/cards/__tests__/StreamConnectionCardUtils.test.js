@@ -56,7 +56,7 @@ describe('StreamConnectionCardUtils', () => {
 
   describe('getStartDate', () => {
     it('should calculate start date from uptime in seconds', () => {
-      const uptime = 3600; // 1 hour
+      const uptime = 3600;
       const result = StreamConnectionCardUtils.getStartDate(uptime);
       expect(typeof result).toBe('string');
       expect(result.length).toBeGreaterThan(0);
@@ -200,7 +200,7 @@ describe('StreamConnectionCardUtils', () => {
       dateTimeUtils.toFriendlyDuration.mockReturnValue('2h 30m');
 
       const accessor = StreamConnectionCardUtils.durationAccessor();
-      // connected_at 9000 seconds before "now" (Date.now() / 1000)
+
       const connectedAt = Date.now() / 1000 - 9000;
       const result = accessor({ connected_at: connectedAt });
 

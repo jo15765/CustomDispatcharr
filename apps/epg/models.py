@@ -29,7 +29,7 @@ class EPGSource(models.Model):
 
     name = models.CharField(max_length=255, unique=True)
     source_type = models.CharField(max_length=20, choices=SOURCE_TYPE_CHOICES)
-    url = models.URLField(max_length=1000, blank=True, null=True)  # For XMLTV
+    url = models.URLField(max_length=1000, blank=True, null=True)
     username = models.CharField(max_length=255, blank=True, null=True,
                                help_text='Username for credential-based EPG sources (e.g. Schedules Direct)')
     password = models.CharField(max_length=255, blank=True, null=True,

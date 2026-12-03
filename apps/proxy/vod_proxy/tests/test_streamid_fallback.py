@@ -35,14 +35,11 @@ def _wire_m3u_relations(content_mock, relations):
     return qs
 
 
-# ---------- Movie branch --------------------------------------------------
 
 class TestStreamIdFallbackMovie(SimpleTestCase):
     """Movie UUID dead -> fall back to M3UMovieRelation.stream_id."""
 
     def _call(self, **kwargs):
-        # Imported inside each test so the module-level Movie / Episode /
-        # M3U*Relation references can be patched per test without leaking.
         from apps.proxy.vod_proxy.views import _get_content_and_relation
         return _get_content_and_relation(
             kwargs.pop('content_type', 'movie'),
@@ -57,9 +54,6 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
         and only the stream_id-specific relation selection runs."""
         live_movie = MagicMock(name='Movie', uuid='live-uuid', id=42)
         live_movie.name = 'Live Movie'
-        # The existing relation-selection logic walks
-        # content_obj.m3u_relations; give it a relation matching the requested
-        # stream_id so we exit cleanly.
         live_relation = MagicMock(stream_id='S1')
         live_relation.m3u_account.name = 'AcmeProvider'
         _wire_m3u_relations(live_movie, [live_relation])
@@ -73,8 +67,6 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
             self.assertIs(content, live_movie)
             self.assertIs(relation, live_relation)
             self.assertEqual(candidates, [live_relation])
-            # Fallback path must not have queried the relation table directly
-            # — happy path is unchanged.
             RelMock.objects.filter.assert_not_called()
 
     def test_uuid_miss_resolves_via_stream_id(self):
@@ -84,15 +76,12 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
         recovered_movie.name = 'Recovered Movie'
         fallback_rel = MagicMock(movie=recovered_movie, stream_id='S1')
         fallback_rel.m3u_account.name = 'AcmeProvider'
-        # The fallback only sets content_obj; relation selection then re-discovers
-        # the same relation from the materialised candidate list.
         _wire_m3u_relations(recovered_movie, [fallback_rel])
 
         with patch('apps.proxy.vod_proxy.views.Movie') as MovieMock, \
              patch('apps.proxy.vod_proxy.views.M3UMovieRelation') as RelMock, \
              self.assertLogs('apps.proxy.vod_proxy.views', level='WARNING') as logs:
             MovieMock.objects.filter.return_value.first.return_value = None
-            # The non-account-scoped fallback chain returns our rel.
             RelMock.objects.filter.return_value.select_related.return_value.order_by.return_value.first.return_value = fallback_rel
             content, relation, _ = self._call(
                 content_type='movie', content_id='dead-uuid', preferred_stream_id='S1',
@@ -118,21 +107,15 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
              patch('apps.proxy.vod_proxy.views.M3UMovieRelation') as RelMock:
             MovieMock.objects.filter.return_value.first.return_value = None
 
-            # Two distinct fallback chains share the same RelMock — we
-            # distinguish them by which `.filter(...)` call they emerged from.
-            # The account-scoped query is the FIRST .filter() call (with the
-            # m3u_account_id kw); the unrestricted ordered query is the SECOND.
             unrestricted_movie = MagicMock(uuid='other-uuid', id=2)
             unrestricted_movie.name = 'OtherMovie'
             unrestricted_rel = MagicMock(movie=unrestricted_movie)
 
             def filter_router(**kwargs):
-                # First chain: scoped to m3u_account_id -> returns preferred_rel
                 if 'm3u_account_id' in kwargs:
                     chain = MagicMock()
                     chain.select_related.return_value.first.return_value = preferred_rel
                     return chain
-                # Second chain: no account scope -> returns unrestricted_rel
                 chain = MagicMock()
                 chain.select_related.return_value.order_by.return_value.first.return_value = unrestricted_rel
                 return chain
@@ -144,8 +127,6 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
                 preferred_stream_id='S1',
                 preferred_m3u_account_id=7,
             )
-            # The account-scoped relation wins; the unrestricted-ordered one
-            # is never consulted because the strict match succeeded.
             self.assertIs(content, preferred_movie)
             self.assertIs(relation, preferred_rel)
 
@@ -156,9 +137,6 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
             content, relation, candidates = self._call(
                 content_type='movie', content_id='dead-uuid', preferred_stream_id=None,
             )
-            # _get_content_and_relation swallows exceptions and returns
-            # (None, None, []) for any error including Http404 — caller checks
-            # for that. Verify the fallback was NEVER attempted.
             self.assertIsNone(content)
             self.assertIsNone(relation)
             self.assertEqual(candidates, [])
@@ -168,7 +146,6 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
         with patch('apps.proxy.vod_proxy.views.Movie') as MovieMock, \
              patch('apps.proxy.vod_proxy.views.M3UMovieRelation') as RelMock:
             MovieMock.objects.filter.return_value.first.return_value = None
-            # Both the account-scoped and unrestricted chains return None.
             RelMock.objects.filter.return_value.select_related.return_value.order_by.return_value.first.return_value = None
             RelMock.objects.filter.return_value.select_related.return_value.first.return_value = None
             content, relation, candidates = self._call(
@@ -181,7 +158,6 @@ class TestStreamIdFallbackMovie(SimpleTestCase):
             self.assertEqual(candidates, [])
 
 
-# ---------- Episode branch ------------------------------------------------
 
 class TestStreamIdFallbackEpisode(SimpleTestCase):
     """Episode UUID dead -> fall back to M3UEpisodeRelation.stream_id.

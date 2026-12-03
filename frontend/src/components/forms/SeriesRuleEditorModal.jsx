@@ -66,8 +66,7 @@ export default function SeriesRuleEditorModal({
   const [previewError, setPreviewError] = useState(null);
   const [saving, setSaving] = useState(false);
   const abortRef = useRef(null);
-  // Once the station is set by the user, or auto-bound from the rule, the
-  // late-arriving channel summary must not change it again.
+
   const tvgBoundRef = useRef(false);
 
   const mappedEpgDataIds = useMemo(
@@ -75,7 +74,6 @@ export default function SeriesRuleEditorModal({
     [allChannels]
   );
 
-  // Hydrate state when opened or initial rule changes
   useEffect(() => {
     if (!opened) return;
     tvgBoundRef.current = false;
@@ -91,9 +89,6 @@ export default function SeriesRuleEditorModal({
     setPreviewError(null);
   }, [opened, initialRule]);
 
-  // A legacy rule stores no source, so its station can only be resolved once
-  // the channel summary says which EPG copies are actually mapped. This only
-  // ever fills a value in, never clears one.
   useEffect(() => {
     if (!opened || tvgBoundRef.current) return;
     const bound = tvgSelectValueFromRule(initialRule, tvgs, mappedEpgDataIds);
@@ -103,7 +98,6 @@ export default function SeriesRuleEditorModal({
     }
   }, [opened, initialRule, tvgs, mappedEpgDataIds]);
 
-  // Load channels from the summary API on modal open (same as Recording.jsx).
   useEffect(() => {
     if (!opened) return;
     let cancelled = false;
@@ -123,12 +117,7 @@ export default function SeriesRuleEditorModal({
     () => parseTvgOptionValue(tvgSelectValue),
     [tvgSelectValue]
   );
-  // If an unsourced legacy rule could not unique-bind (same tvg_id on more
-  // than one source), keep that tvg_id in the payload so saving does not
-  // accidentally turn it into a title-only all-channels rule.
-  // Keep a legacy unsourced tvg_id in the payload only while the station
-  // picker has not been resolved or touched. After the user clears it, this
-  // must become a title-only rule rather than silently keeping the old id.
+
   const tvgId =
     parsedTvg.tvg_id ||
     (!tvgSelectValue &&
@@ -139,7 +128,6 @@ export default function SeriesRuleEditorModal({
       : '');
   const epgSourceId = parsedTvg.epg_source_id;
 
-  // Build the payload for both preview and save
   const payload = useMemo(
     () => ({
       tvg_id: String(tvgId || '').trim(),
@@ -165,7 +153,6 @@ export default function SeriesRuleEditorModal({
     ]
   );
 
-  // Debounce the part of the payload that affects preview
   const debouncedPreviewKey = useDebounce(payload, 500);
 
   useEffect(() => {
@@ -178,7 +165,7 @@ export default function SeriesRuleEditorModal({
       setPreview({ matches: [], total: 0, epg_found: true });
       return;
     }
-    // Abort any in-flight request
+
     if (abortRef.current) abortRef.current.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -218,7 +205,7 @@ export default function SeriesRuleEditorModal({
     setSaving(true);
     try {
       await createSeriesRule(payload);
-      // Trigger evaluation so matching upcoming programs get scheduled.
+
       try {
         await evaluateSeriesRulesByTvgId(payload.tvg_id);
         await useChannelsStore.getState().fetchRecordings();

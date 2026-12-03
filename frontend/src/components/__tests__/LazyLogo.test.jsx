@@ -5,17 +5,14 @@ import '@testing-library/jest-dom';
 import LazyLogo from '../LazyLogo';
 import useLogosStore from '../../store/logos';
 
-// Mock the logos store
 vi.mock('../../store/logos', () => ({
   default: vi.fn(),
 }));
 
-// Mock the logo import
 vi.mock('../../images/logo.png', () => ({
   default: 'mocked-default-logo.png',
 }));
 
-// Mock Mantine Skeleton component
 vi.mock('@mantine/core', async () => {
   return {
     Skeleton: ({ height, width, style, ...props }) => {
@@ -298,7 +295,6 @@ describe('LazyLogo', () => {
 
       const img = screen.getByAltText('logo');
 
-      // Simulate image load error
       img.dispatchEvent(new Event('error'));
 
       expect(img).toHaveAttribute('src', 'mocked-default-logo.png');
@@ -328,14 +324,11 @@ describe('LazyLogo', () => {
 
       const img = screen.getByAltText('logo');
 
-      // First error - should set fallback
       img.dispatchEvent(new Event('error'));
       expect(img).toHaveAttribute('src', 'mocked-default-logo.png');
 
-      // Reset src to test second error
       img.src = 'https://example.com/another-invalid.png';
 
-      // Second error - should not change src again
       img.dispatchEvent(new Event('error'));
       expect(img).toHaveAttribute('src', 'mocked-default-logo.png');
     });
@@ -364,7 +357,6 @@ describe('LazyLogo', () => {
 
       unmount();
 
-      // Should not throw errors after unmount
       vi.advanceTimersByTime(100);
     });
 
@@ -390,7 +382,6 @@ describe('LazyLogo', () => {
 
       expect(screen.getByTestId('skeleton')).toBeInTheDocument();
 
-      // Update store with logo data
       mockStore.logos = {
         'logo-1': { cache_url: 'https://example.com/logo.png' },
       };

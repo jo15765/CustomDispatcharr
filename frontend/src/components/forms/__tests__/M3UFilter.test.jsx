@@ -2,10 +2,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import M3UFilter from '../M3UFilter';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/M3uFilterUtils.js', () => ({
   addM3UFilter: vi.fn(),
   updateM3UFilter: vi.fn(),
@@ -15,7 +13,6 @@ vi.mock('../../../utils', () => ({
   setCustomProperty: vi.fn((obj, key, value) => ({ ...obj, [key]: value })),
 }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../constants', () => ({
   M3U_FILTER_TYPES: [
     { value: 'include', label: 'Include' },
@@ -23,7 +20,6 @@ vi.mock('../../../constants', () => ({
   ],
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => {
   let _values = null;
 
@@ -74,7 +70,6 @@ vi.mock('@mantine/form', () => {
   };
 });
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children }) => <div>{children}</div>,
   Button: ({ children, onClick, type, loading, disabled, variant, color }) => (
@@ -162,14 +157,10 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import usePlaylistsStore from '../../../store/playlists';
 import * as M3uFilterUtils from '../../../utils/forms/M3uFilterUtils.js';
 import * as mantineForm from '@mantine/form';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeM3U = (overrides = {}) => ({
   id: 1,
   name: 'Test Playlist',
@@ -204,8 +195,6 @@ const setupStores = ({
   return { fetchPlaylist };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('M3UFilter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -213,8 +202,6 @@ describe('M3UFilter', () => {
     vi.mocked(M3uFilterUtils.addM3UFilter).mockResolvedValue({ id: 99 });
     vi.mocked(M3uFilterUtils.updateM3UFilter).mockResolvedValue({});
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true', () => {
@@ -279,8 +266,6 @@ describe('M3UFilter', () => {
     });
   });
 
-  // ── Form reset on open/filter change ──────────────────────────────────────
-
   describe('form reset behaviour', () => {
     it('shows empty pattern field for a new filter', () => {
       setupStores();
@@ -288,8 +273,6 @@ describe('M3UFilter', () => {
       expect(screen.getByRole('textbox')).toHaveValue('');
     });
   });
-
-  // ── Cancel behaviour ───────────────────────────────────────────────────────
 
   describe('cancel behaviour', () => {
     it('calls onClose when modal X is clicked', () => {
@@ -300,8 +283,6 @@ describe('M3UFilter', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Adding a filter ────────────────────────────────────────────────────────
 
   describe('adding a new filter', () => {
     const fillForm = () => {
@@ -355,8 +336,6 @@ describe('M3UFilter', () => {
       });
     });
   });
-
-  // ── Updating a filter ──────────────────────────────────────────────────────
 
   describe('updating an existing filter', () => {
     it('calls updateM3UFilter on submit for an existing filter', async () => {

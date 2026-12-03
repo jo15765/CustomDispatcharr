@@ -48,8 +48,6 @@ describe('guideUtils', () => {
     vi.clearAllMocks();
   });
 
-  // ── buildChannelIdMap ──────────────────────────────────────────────────────
-
   describe('buildChannelIdMap', () => {
     it('should create map with channel UUIDs when no EPG data', () => {
       const channels = [
@@ -124,8 +122,6 @@ describe('guideUtils', () => {
       expect(result.get('uuid-1')).toEqual([1]);
     });
   });
-
-  // ── mapProgramsByChannel ───────────────────────────────────────────────────
 
   describe('mapProgramsByChannel', () => {
     it('should return empty map when no programs', () => {
@@ -261,8 +257,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── computeRowHeights ─────────────────────────────────────────────────────
-
   describe('computeRowHeights', () => {
     it('should return empty array when no channels', () => {
       expect(guideUtils.computeRowHeights([])).toEqual([]);
@@ -281,8 +275,6 @@ describe('guideUtils', () => {
       expect(result).toEqual([60, 60]);
     });
   });
-
-  // ── fetchPrograms ─────────────────────────────────────────────────────────
 
   describe('fetchPrograms', () => {
     it('should fetch and transform programs', async () => {
@@ -309,8 +301,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── sortChannels ──────────────────────────────────────────────────────────
-
   describe('sortChannels', () => {
     it('should sort channels by channel number', () => {
       const channels = {
@@ -334,8 +324,6 @@ describe('guideUtils', () => {
       expect(result[2].channel_number).toBeNull();
     });
   });
-
-  // ── filterGuideChannels ───────────────────────────────────────────────────
 
   describe('filterGuideChannels', () => {
     const channels = [
@@ -434,8 +422,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── calculateEarliestProgramStart ─────────────────────────────────────────
-
   describe('calculateEarliestProgramStart', () => {
     it('should return default when no programs', () => {
       const defaultStart = dayjs('2024-01-01T10:00:00Z');
@@ -468,8 +454,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── calculateLatestProgramEnd ─────────────────────────────────────────────
-
   describe('calculateLatestProgramEnd', () => {
     it('should return default when no programs', () => {
       const defaultEnd = dayjs('2024-01-01T22:00:00Z');
@@ -499,8 +483,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── calculateStart ────────────────────────────────────────────────────────
-
   describe('calculateStart', () => {
     it('should return earliest when before default', () => {
       const earliest = dayjs('2024-01-01T08:00:00Z');
@@ -520,8 +502,6 @@ describe('guideUtils', () => {
       expect(result).toBe(defaultStart);
     });
   });
-
-  // ── calculateEnd ──────────────────────────────────────────────────────────
 
   describe('calculateEnd', () => {
     it('should return latest when after default', () => {
@@ -543,8 +523,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── mapChannelsById ───────────────────────────────────────────────────────
-
   describe('mapChannelsById', () => {
     it('should create map of channels by id', () => {
       const channels = [
@@ -556,8 +534,6 @@ describe('guideUtils', () => {
       expect(result.get(2)).toEqual({ id: 2, name: 'CNN' });
     });
   });
-
-  // ── mapRecordingsByProgramId ───────────────────────────────────────────────
 
   describe('mapRecordingsByProgramId', () => {
     it('should return empty map for null recordings', () => {
@@ -607,8 +583,6 @@ describe('guideUtils', () => {
       expect(result.size).toBe(2);
     });
   });
-
-  // ── formatTime ────────────────────────────────────────────────────────────
 
   describe('formatTime', () => {
     it('should return "Today" for today', () => {
@@ -701,8 +675,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── calculateHourTimeline ─────────────────────────────────────────────────
-
   describe('calculateHourTimeline', () => {
     it('should generate hours between start and end', () => {
       const start = dayjs('2024-01-01T10:00:00Z');
@@ -756,13 +728,11 @@ describe('guideUtils', () => {
       );
 
       expect(result).toHaveLength(3);
-      expect(result[0].isNewDay).toBe(true); // 23:00 UTC — first entry, always new day
-      expect(result[1].isNewDay).toBe(true); // 00:00 UTC — crosses into Jan 2
-      expect(result[2].isNewDay).toBe(false); // 01:00 UTC — same day as 00:00
+      expect(result[0].isNewDay).toBe(true);
+      expect(result[1].isNewDay).toBe(true);
+      expect(result[2].isNewDay).toBe(false);
     });
   });
-
-  // ── calculateNowPosition ──────────────────────────────────────────────────
 
   describe('calculateNowPosition', () => {
     it('should return -1 when now is before start', () => {
@@ -793,15 +763,13 @@ describe('guideUtils', () => {
       const end = dayjs('2024-01-01T22:00:00Z');
       vi.mocked(dateTimeUtils.isBefore).mockReturnValue(false);
       vi.mocked(dateTimeUtils.isAfter).mockReturnValue(false);
-      vi.mocked(dateTimeUtils.diff).mockReturnValue(60); // 60 minutes
+      vi.mocked(dateTimeUtils.diff).mockReturnValue(60);
 
       const result = guideUtils.calculateNowPosition(now, start, end);
-      // 60 minutes / 15 min increment * MINUTE_BLOCK_WIDTH(112.5)
+
       expect(result).toBe((60 / 15) * guideUtils.MINUTE_BLOCK_WIDTH);
     });
   });
-
-  // ── calculateScrollPosition ───────────────────────────────────────────────
 
   describe('calculateScrollPosition', () => {
     it('should calculate scroll position for current time', () => {
@@ -824,8 +792,6 @@ describe('guideUtils', () => {
       expect(result).toBe(0);
     });
   });
-
-  // ── matchChannelByTvgId ───────────────────────────────────────────────────
 
   describe('matchChannelByTvgId', () => {
     it('should return null when no matching channel ids', () => {
@@ -868,8 +834,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── fetchRules ────────────────────────────────────────────────────────────
-
   describe('fetchRules', () => {
     it('should fetch series rules from API', async () => {
       const rules = [{ tvg_id: 'tvg-1', title: 'Show' }];
@@ -881,8 +845,6 @@ describe('guideUtils', () => {
       expect(result).toEqual(rules);
     });
   });
-
-  // ── getRuleByProgram ──────────────────────────────────────────────────────
 
   describe('getRuleByProgram', () => {
     it('should return null when no rules', () => {
@@ -934,8 +896,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── createRecording ───────────────────────────────────────────────────────
-
   describe('createRecording', () => {
     it('should create recording via API', async () => {
       vi.mocked(API.createRecording).mockResolvedValue({});
@@ -946,8 +906,6 @@ describe('guideUtils', () => {
       expect(API.createRecording).toHaveBeenCalledWith(values);
     });
   });
-
-  // ── createSeriesRule ──────────────────────────────────────────────────────
 
   describe('createSeriesRule', () => {
     it('should create series rule via API', async () => {
@@ -960,26 +918,23 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── calculateLeftScrollPosition ───────────────────────────────────────────
-
   describe('calculateLeftScrollPosition', () => {
     it('should calculate left position using startMs', () => {
-      const startMs = 60 * 60 * 1000; // 1 hour in ms
+      const startMs = 60 * 60 * 1000;
       const start = '2024-01-01T00:00:00Z';
       vi.mocked(dateTimeUtils.convertToMs).mockReturnValue(0);
 
       const program = { startMs };
       const result = guideUtils.calculateLeftScrollPosition(program, start);
 
-      // (60 min / 15 min increment) * MINUTE_BLOCK_WIDTH
       expect(result).toBe((60 / 15) * guideUtils.MINUTE_BLOCK_WIDTH);
     });
 
     it('should calculate left position from start_time when no startMs', () => {
-      const startTimeMs = 30 * 60 * 1000; // 30 min
+      const startTimeMs = 30 * 60 * 1000;
       vi.mocked(dateTimeUtils.convertToMs)
-        .mockReturnValueOnce(startTimeMs) // program start_time
-        .mockReturnValueOnce(0); // guide start
+        .mockReturnValueOnce(startTimeMs)
+        .mockReturnValueOnce(0);
 
       const program = { start_time: '2024-01-01T00:30:00Z' };
       const result = guideUtils.calculateLeftScrollPosition(
@@ -990,8 +945,6 @@ describe('guideUtils', () => {
       expect(result).toBe((30 / 15) * guideUtils.MINUTE_BLOCK_WIDTH);
     });
   });
-
-  // ── calculateDesiredScrollPosition ────────────────────────────────────────
 
   describe('calculateDesiredScrollPosition', () => {
     it('should subtract 20 from left position', () => {
@@ -1004,8 +957,6 @@ describe('guideUtils', () => {
       expect(result).toBe(0);
     });
   });
-
-  // ── calculateScrollPositionByTimeClick ────────────────────────────────────
 
   describe('calculateScrollPositionByTimeClick', () => {
     const makeEvent = (clientX, rectLeft, rectWidth) => ({
@@ -1024,7 +975,7 @@ describe('guideUtils', () => {
 
       const clickedTime = { minute: vi.fn().mockReturnThis() };
       const start = dayjs('2024-01-01T10:00:00Z');
-      // Click at 50% of a 600px element → 30 min into hour → snaps to 30
+
       const event = makeEvent(350, 100, 500);
 
       vi.mocked(dateTimeUtils.diff).mockReturnValue(90);
@@ -1038,7 +989,7 @@ describe('guideUtils', () => {
     });
 
     it('should snap to 15-minute increments', () => {
-      // Click at 10% of a 600px element → 6 min → snaps to 0
+
       const event = makeEvent(160, 100, 600);
       const clickedTime = { minute: vi.fn().mockReturnThis() };
       vi.mocked(dateTimeUtils.diff).mockReturnValue(0);
@@ -1052,7 +1003,7 @@ describe('guideUtils', () => {
     });
 
     it('should handle click at end of hour (snappedMinute === 60)', () => {
-      // 100% across the element → 60 min → snappedMinute = 60 → use add(1, hour).minute(0)
+
       const event = makeEvent(700, 100, 600);
       const nextHour = dayjs('2024-01-01T11:00:00Z');
       const addResult = { minute: vi.fn().mockReturnValue(nextHour) };
@@ -1067,8 +1018,6 @@ describe('guideUtils', () => {
       expect(result).toBeGreaterThanOrEqual(0);
     });
   });
-
-  // ── getGroupOptions ───────────────────────────────────────────────────────
 
   describe('getGroupOptions', () => {
     it('should return only "All" when no channel groups', () => {
@@ -1121,8 +1070,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── getProfileOptions ─────────────────────────────────────────────────────
-
   describe('getProfileOptions', () => {
     it('should return only "All" when no profiles', () => {
       const result = guideUtils.getProfileOptions(null);
@@ -1137,14 +1084,12 @@ describe('guideUtils', () => {
       };
 
       const result = guideUtils.getProfileOptions(profiles);
-      expect(result).toHaveLength(3); // All + Kids + Sports
+      expect(result).toHaveLength(3);
       expect(result.map((o) => o.label)).not.toContain('Default');
       expect(result.map((o) => o.label)).toContain('Kids');
       expect(result.map((o) => o.label)).toContain('Sports');
     });
   });
-
-  // ── calcProgressPct ───────────────────────────────────────────────────────
 
   describe('calcProgressPct', () => {
     it('should return 0 when now is at start', () => {
@@ -1153,25 +1098,23 @@ describe('guideUtils', () => {
     });
 
     it('should return 1 when now is at or past end', () => {
-      // nowMs >= startMs + durationMs → elapsed >= duration → clamped to 1
+
       const startMs = 0;
-      const durationMs = 60 * 60 * 1000; // 1 hour
-      const nowMs = startMs + durationMs + 1000; // past the end
+      const durationMs = 60 * 60 * 1000;
+      const nowMs = startMs + durationMs + 1000;
       const result = guideUtils.calcProgressPct(nowMs, startMs, durationMs);
       expect(result).toBe(1);
     });
 
     it('should return value between 0 and 1 for midpoint', () => {
       const startMs = 0;
-      const durationMs = 60 * 60 * 1000; // 1 hour
-      const nowMs = 30 * 60 * 1000; // 30 minutes in
+      const durationMs = 60 * 60 * 1000;
+      const nowMs = 30 * 60 * 1000;
       const result = guideUtils.calcProgressPct(nowMs, startMs, durationMs);
       expect(result).toBeGreaterThan(0);
       expect(result).toBeLessThan(1);
     });
   });
-
-  // ── formatSeasonEpisode ───────────────────────────────────────────────────
 
   describe('formatSeasonEpisode', () => {
     it('should format both season and episode', () => {
@@ -1223,8 +1166,6 @@ describe('guideUtils', () => {
     });
   });
 
-  // ── deleteSeriesRuleByTvgId ───────────────────────────────────────────────
-
   describe('deleteSeriesRuleByTvgId', () => {
     it('should delete series rule via API with tvg_id and title', async () => {
       vi.mocked(API.deleteSeriesRule).mockResolvedValue({});
@@ -1270,8 +1211,6 @@ describe('guideUtils', () => {
       expect(API.deleteSeriesRule).toHaveBeenCalledWith('tvg-1', 'My Show', 11);
     });
   });
-
-  // ── evaluateSeriesRulesByTvgId ────────────────────────────────────────────
 
   describe('evaluateSeriesRulesByTvgId', () => {
     it('should evaluate series rules via API', async () => {

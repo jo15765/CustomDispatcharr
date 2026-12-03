@@ -29,8 +29,6 @@ def _make_profile(exp_date, profile_id=1, profile_name="Test Profile",
 class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
 
     def setUp(self):
-        # These three names are local imports inside evaluate_profile_expiration_notification,
-        # so we must patch them at their source modules rather than on apps.m3u.tasks.
         self.mock_sn = MagicMock()
         self.mock_send_ws = patch("core.utils.send_websocket_notification").start()
         self.mock_dismissed = patch("core.utils.send_notification_dismissed").start()
@@ -43,9 +41,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
         from apps.m3u.tasks import evaluate_profile_expiration_notification
         return evaluate_profile_expiration_notification(profile)
 
-    # ------------------------------------------------------------------ #
-    # No expiration date
-    # ------------------------------------------------------------------ #
 
     def test_no_exp_date_returns_none(self):
         profile = _make_profile(exp_date=None)
@@ -54,9 +49,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
         self.mock_sn.objects.update_or_create.assert_not_called()
         self.mock_send_ws.assert_not_called()
 
-    # ------------------------------------------------------------------ #
-    # Already expired
-    # ------------------------------------------------------------------ #
 
     @patch("apps.m3u.tasks.timezone")
     def test_expired_creates_expired_notification(self, mock_tz):
@@ -65,7 +57,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
         mock_tz.timedelta = timedelta
 
         profile = _make_profile(exp_date=now - timedelta(days=1))
-        # No existing warning notification to delete
         self.mock_sn.objects.filter.return_value.values_list.return_value = []
         notification = MagicMock()
         self.mock_sn.objects.update_or_create.return_value = (notification, True)
@@ -87,7 +78,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
 
         profile = _make_profile(exp_date=now - timedelta(hours=1))
         warning_key = f"xc-exp-warning-{profile.id}"
-        # Simulate an existing warning notification
         self.mock_sn.objects.filter.return_value.values_list.return_value = [warning_key]
         self.mock_sn.objects.update_or_create.return_value = (MagicMock(), False)
 
@@ -95,9 +85,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
 
         self.mock_dismissed.assert_any_call(warning_key)
 
-    # ------------------------------------------------------------------ #
-    # Expiring within 7 days
-    # ------------------------------------------------------------------ #
 
     @patch("apps.m3u.tasks.timezone")
     def test_warning_window_creates_warning_notification(self, mock_tz):
@@ -163,9 +150,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
 
         self.mock_dismissed.assert_any_call(expired_key)
 
-    # ------------------------------------------------------------------ #
-    # Not expiring soon (> 7 days away)
-    # ------------------------------------------------------------------ #
 
     @patch("apps.m3u.tasks.timezone")
     def test_not_expiring_soon_returns_none(self, mock_tz):
@@ -196,9 +180,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
 
         self.mock_dismissed.assert_called_once_with(warning_key)
 
-    # ------------------------------------------------------------------ #
-    # Boundary: exactly at the 7-day warning threshold
-    # ------------------------------------------------------------------ #
 
     @patch("apps.m3u.tasks.timezone")
     def test_exactly_7_days_away_triggers_warning(self, mock_tz):
@@ -206,7 +187,6 @@ class EvaluateProfileExpirationNotificationTests(SimpleTestCase):
         mock_tz.now.return_value = now
         mock_tz.timedelta = timedelta
 
-        # exp_date == now + 7 days  →  exp <= warning_threshold  →  warning
         profile = _make_profile(exp_date=now + timedelta(days=7))
         self.mock_sn.objects.filter.return_value.values_list.return_value = []
         self.mock_sn.objects.update_or_create.return_value = (MagicMock(), True)

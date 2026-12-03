@@ -2,10 +2,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import RecordingModal from '../Recording';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   RECURRING_DAY_OPTIONS: [
     { value: 'mon', label: 'Monday' },
@@ -49,7 +47,6 @@ vi.mock('../../../utils/forms/RecordingUtils.js', () => ({
   updateRecording: vi.fn(),
 }));
 
-// ── @mantine/form ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   useForm: vi.fn(({ initialValues }) => {
     const values = { ...initialValues };
@@ -75,7 +72,6 @@ vi.mock('@mantine/form', () => ({
   }),
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ children, title }) => (
     <div data-testid="alert">
@@ -158,7 +154,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── @mantine/dates ─────────────────────────────────────────────────────────────
 vi.mock('@mantine/dates', () => ({
   DatePickerInput: ({ label, value, onChange, valueFormat }) => (
     <div>
@@ -196,12 +191,10 @@ vi.mock('@mantine/dates', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   CircleAlert: () => <svg data-testid="icon-circle-alert" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import * as RecordingUtils from '../../../utils/forms/RecordingUtils.js';
@@ -247,8 +240,6 @@ describe('RecordingModal', () => {
     setupStoreMock();
   });
 
-  // ── Visibility ─────────────────────────────────────────────────────────────
-
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
       render(<RecordingModal isOpen onClose={vi.fn()} />);
@@ -261,8 +252,6 @@ describe('RecordingModal', () => {
     });
   });
 
-  // ── Alert ──────────────────────────────────────────────────────────────────
-
   describe('scheduling conflict alert', () => {
     it('renders the scheduling conflicts alert', () => {
       render(<RecordingModal isOpen onClose={vi.fn()} />);
@@ -272,8 +261,6 @@ describe('RecordingModal', () => {
       );
     });
   });
-
-  // ── Mode switching ─────────────────────────────────────────────────────────
 
   describe('mode switching', () => {
     it('defaults to "single" mode', () => {
@@ -353,8 +340,6 @@ describe('RecordingModal', () => {
     });
   });
 
-  // ── Channel loading ────────────────────────────────────────────────────────
-
   describe('channel loading', () => {
     it('calls getChannelsSummary when modal opens', async () => {
       render(<RecordingModal isOpen onClose={vi.fn()} />);
@@ -393,8 +378,6 @@ describe('RecordingModal', () => {
       expect(RecordingUtils.getChannelsSummary).not.toHaveBeenCalled();
     });
   });
-
-  // ── Single form submit (create) ────────────────────────────────────────────
 
   describe('single mode – create recording', () => {
     it('calls buildSinglePayload with form values on submit', async () => {
@@ -456,8 +439,6 @@ describe('RecordingModal', () => {
     });
   });
 
-  // ── Single form submit (update) ────────────────────────────────────────────
-
   describe('single mode – update recording', () => {
     it('calls updateRecording when editing an existing recording', async () => {
       render(
@@ -497,8 +478,6 @@ describe('RecordingModal', () => {
       });
     });
   });
-
-  // ── Recurring form submit ──────────────────────────────────────────────────
 
   describe('recurring mode – create rule', () => {
     it('calls buildRecurringPayload with form values on submit', async () => {
@@ -567,8 +546,6 @@ describe('RecordingModal', () => {
     });
   });
 
-  // ── Form initialization ────────────────────────────────────────────────────
-
   describe('form initialization', () => {
     it('calls getSingleFormDefaults with recording and channel when opening with existing recording', () => {
       const recording = makeRecording();
@@ -603,8 +580,6 @@ describe('RecordingModal', () => {
       );
     });
   });
-
-  // ── Close / reset ──────────────────────────────────────────────────────────
 
   describe('close and reset', () => {
     it('calls onClose when modal close button is clicked', () => {

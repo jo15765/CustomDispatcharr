@@ -6,7 +6,6 @@ from unittest.mock import patch, MagicMock
 
 from redis.exceptions import ConnectionError
 
-# Ensure the scripts directory is importable
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 
 

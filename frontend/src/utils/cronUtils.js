@@ -1,9 +1,3 @@
-/**
- * Cron expression validation utility.
- *
- * Shared across CronModal, BackupManager, and any other component
- * that needs to validate 5-part cron expressions.
- */
 
 export function validateCronExpression(expression) {
   if (!expression || expression.trim() === '') {
@@ -40,7 +34,6 @@ export function validateCronExpression(expression) {
       };
     }
 
-    // Extra numeric-range check for plain numbers
     if (
       !(
         value === '*' ||

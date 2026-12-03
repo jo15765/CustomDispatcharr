@@ -1,4 +1,4 @@
-// Modal.js
+
 import React, { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button, Checkbox, Flex, Modal, Space, TextInput } from '@mantine/core';

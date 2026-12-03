@@ -404,7 +404,6 @@ class GeneratorAndStatusDbCleanupTests(SimpleTestCase):
 
         from apps.proxy.live_proxy.views import stream_ts
 
-        # @api_view converts Http404 into a 404 response; finally still releases.
         response = stream_ts(request, "missing")
 
         self.assertEqual(response.status_code, 404)

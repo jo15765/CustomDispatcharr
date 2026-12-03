@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ProxySettingsForm from '../ProxySettingsForm';
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../../constants.js', () => ({
   PROXY_SETTINGS_OPTIONS: {
     buffering_timeout: {
@@ -32,10 +31,8 @@ vi.mock('../../../../constants.js', () => ({
   },
 }));
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   updateSetting: vi.fn(),
 }));
@@ -45,10 +42,8 @@ vi.mock('../../../../utils/forms/settings/ProxySettingsFormUtils.js', () => ({
   getProxySettingDefaults: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({ useForm: vi.fn() }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ title, children }) => (
     <div data-testid="alert">
@@ -115,9 +110,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../../../store/settings.jsx';
 import { useForm } from '@mantine/form';
 import { updateSetting } from '../../../../utils/pages/SettingsUtils.js';
@@ -126,9 +118,6 @@ import {
   getProxySettingDefaults,
 } from '../../../../utils/forms/settings/ProxySettingsFormUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const mockInitialValues = {
   buffering_timeout: 30,
   buffering_speed: 1.0,
@@ -179,9 +168,6 @@ const setupMocks = ({ settings = makeSettings(), formOverrides = {} } = {}) => {
   return { formMock };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('ProxySettingsForm', () => {
   let formMock;
 
@@ -190,7 +176,6 @@ describe('ProxySettingsForm', () => {
     ({ formMock } = setupMocks());
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
   describe('rendering', () => {
     it('does not show success alert on initial render', () => {
       render(<ProxySettingsForm active={true} />);
@@ -222,7 +207,6 @@ describe('ProxySettingsForm', () => {
     });
   });
 
-  // ── Initialization ─────────────────────────────────────────────────────────
   describe('initialization', () => {
     it('calls getProxySettingsFormInitialValues on mount', () => {
       render(<ProxySettingsForm active={true} />);
@@ -265,13 +249,11 @@ describe('ProxySettingsForm', () => {
     });
   });
 
-  // ── active prop ────────────────────────────────────────────────────────────
   describe('active prop', () => {
     it('clears saved state when active becomes false', async () => {
       vi.mocked(updateSetting).mockResolvedValue({ success: true });
       const { rerender } = render(<ProxySettingsForm active={true} />);
 
-      // Trigger a successful save
       fireEvent.submit(screen.getByText('Save').closest('form'));
       await waitFor(() => {
         expect(screen.getByTestId('alert')).toBeInTheDocument();
@@ -285,7 +267,6 @@ describe('ProxySettingsForm', () => {
     });
   });
 
-  // ── Form submission ────────────────────────────────────────────────────────
   describe('form submission', () => {
     it('calls updateSetting with proxy_settings on Save', async () => {
       render(<ProxySettingsForm active={true} />);
@@ -344,11 +325,9 @@ describe('ProxySettingsForm', () => {
     it('resets saved to false at the start of a new submission', async () => {
       render(<ProxySettingsForm active={true} />);
 
-      // First save — succeeds
       fireEvent.submit(screen.getByText('Save').closest('form'));
       await waitFor(() => screen.getByTestId('alert'));
 
-      // Second save — returns undefined (no result)
       vi.mocked(updateSetting).mockResolvedValue(undefined);
       fireEvent.submit(screen.getByText('Save').closest('form'));
 
@@ -358,7 +337,6 @@ describe('ProxySettingsForm', () => {
     });
   });
 
-  // ── Reset to Defaults ──────────────────────────────────────────────────────
   describe('Reset to Defaults', () => {
     it('calls getProxySettingDefaults when Reset to Defaults is clicked', () => {
       render(<ProxySettingsForm active={true} />);
@@ -381,7 +359,6 @@ describe('ProxySettingsForm', () => {
     });
   });
 
-  // ── ProxySettingsOptions field routing ─────────────────────────────────────
   describe('ProxySettingsOptions field routing', () => {
     it('binds main settings on initial render', () => {
       render(<ProxySettingsForm active={true} />);

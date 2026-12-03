@@ -28,9 +28,6 @@ vi.mock('lucide-react', () => ({
   ),
 }));
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-/** Build a minimal header object that matches what TanStack Table provides */
 const makeHeader = ({ id = 'name', label = 'Name', sortable = true } = {}) => ({
   id,
   column: {
@@ -40,8 +37,6 @@ const makeHeader = ({ id = 'name', label = 'Name', sortable = true } = {}) => ({
     },
   },
 });
-
-// ── makeHeaderCellRenderer ───────────────────────────────────────────────────
 
 describe('makeHeaderCellRenderer', () => {
   describe('with no active sort', () => {
@@ -145,8 +140,6 @@ describe('makeHeaderCellRenderer', () => {
     });
   });
 });
-
-// ── makeSortingChangeHandler ─────────────────────────────────────────────────
 
 describe('makeSortingChangeHandler', () => {
   let setSorting;

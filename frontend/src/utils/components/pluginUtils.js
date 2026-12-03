@@ -1,11 +1,4 @@
-/**
- * Compare two semver-like version strings.
- * Returns negative if a < b, 0 if equal, positive if a > b.
- *
- * If either version is a prerelease (any dot-segment contains non-digit
- * characters), numeric ordering is meaningless. Fall back to exact string
- * equality: 0 if identical, non-zero otherwise.
- */
+
 export function compareVersions(a, b) {
   if (!a || !b) return 0;
   const normalize = (v) => v.replace(/^v/, '');
@@ -114,8 +107,6 @@ export function buildVersionSelectItems(
       ? ' (installed)'
       : '');
 
-  // Selection resolves to the first matching manifest entry, so keep the same
-  // entry when a repository advertises the same version more than once.
   const seen = new Set();
   let sorted = versions.filter((v) => {
     if (seen.has(v.version)) return false;

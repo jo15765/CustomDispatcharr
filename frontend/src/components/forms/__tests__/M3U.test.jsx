@@ -9,13 +9,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import M3U from '../M3U';
 import { useDateTimeFormat } from '../../../utils/dateTimeUtils.js';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/userAgents', () => ({ default: vi.fn() }));
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/epgs', () => ({ default: vi.fn() }));
 vi.mock('../../../store/useVODStore', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/M3uUtils.js', () => ({
   addPlaylist: vi.fn(),
   getPlaylist: vi.fn(),
@@ -50,7 +48,6 @@ vi.mock('../../../utils/dateTimeUtils.js', () => ({
   useDateTimeFormat: vi.fn(),
 }));
 
-// ── Sub-component mocks ────────────────────────────────────────────────────────
 vi.mock('../M3UProfiles', () => ({
   default: ({ onChange }) => (
     <div data-testid="m3u-profiles">
@@ -87,7 +84,6 @@ vi.mock('../ScheduleInput', () => ({
   ),
 }));
 
-// ── Mantine dates ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/dates', () => ({
   DateTimePicker: ({ label, value, onChange, placeholder, valueFormat }) => (
     <div>
@@ -107,7 +103,6 @@ vi.mock('@mantine/dates', () => ({
   ),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => {
   let _values = null;
 
@@ -151,7 +146,6 @@ vi.mock('@mantine/form', () => {
   };
 });
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children }) => <div>{children}</div>,
   Button: ({ children, onClick, type, loading, disabled, variant, color }) => (
@@ -371,9 +365,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useUserAgentsStore from '../../../store/userAgents';
 import useChannelsStore from '../../../store/channels';
 import useEPGsStore from '../../../store/epgs';
@@ -383,7 +374,6 @@ import * as M3uUtils from '../../../utils/forms/M3uUtils.js';
 import * as DummyEpgUtils from '../../../utils/forms/DummyEpgUtils.js';
 import * as mantineForm from '@mantine/form';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeM3uAccount = (overrides = {}) => ({
   id: 1,
   name: 'Test M3U',
@@ -461,8 +451,6 @@ const setupStores = (overrides = {}) => {
   };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('M3U', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -482,8 +470,6 @@ describe('M3U', () => {
       name: 'Dummy EPG',
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true', () => {
@@ -596,8 +582,6 @@ describe('M3U', () => {
     });
   });
 
-  // ── Hash key override ────────────────────────────────────────────────────
-
   describe('hash key override', () => {
     it('shows the "use global default" placeholder for a new account', () => {
       setupStores();
@@ -618,11 +602,7 @@ describe('M3U', () => {
     });
 
     it('hides the placeholder when editing an account with an override set', () => {
-      // Regression test: the modal used to keep showing "Use global
-      // default" even with fields selected, because the form runs in
-      // Mantine's uncontrolled mode - the placeholder was originally
-      // computed from form.values.hash_key, which does not reflect the
-      // bulk form.setValues() call used to populate an existing account.
+
       setupStores();
       render(
         <M3U
@@ -693,8 +673,6 @@ describe('M3U', () => {
     });
   });
 
-  // ── Cancel behaviour ───────────────────────────────────────────────────────
-
   describe('cancel behaviour', () => {
     it('calls onClose when modal X is clicked', () => {
       const onClose = vi.fn();
@@ -704,8 +682,6 @@ describe('M3U', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Adding a playlist ──────────────────────────────────────────────────────
 
   describe('adding a new playlist', () => {
     const fillRequiredFields = () => {
@@ -759,8 +735,6 @@ describe('M3U', () => {
     });
   });
 
-  // ── Updating a playlist ────────────────────────────────────────────────────
-
   describe('updating an existing playlist', () => {
     it('calls updatePlaylist on submit', async () => {
       setupStores();
@@ -794,13 +768,11 @@ describe('M3U', () => {
     });
   });
 
-  // ── Form validation ────────────────────────────────────────────────────────
-
   describe('form validation', () => {
     it('does not call addPlaylist when Name is empty', async () => {
       setupStores();
       render(<M3U {...defaultProps()} />);
-      // Clear name if pre-filled, then submit
+
       const nameInput = screen.getByTestId('text-input-name');
       fireEvent.change(nameInput, { target: { value: '' } });
       fireEvent.click(screen.getByRole('button', { name: /add|create|save/i }));
@@ -809,8 +781,6 @@ describe('M3U', () => {
     });
   });
 
-  // ── Refresh / schedule behaviour ───────────────────────────────────────────
-
   describe('schedule and refresh', () => {
     it('renders the ScheduleInput', () => {
       setupStores();
@@ -818,8 +788,6 @@ describe('M3U', () => {
       expect(screen.getByTestId('schedule-input')).toBeInTheDocument();
     });
   });
-
-  // ── Max streams ────────────────────────────────────────────────────────────
 
   describe('max streams field', () => {
     it('renders max streams number input', () => {
@@ -841,8 +809,6 @@ describe('M3U', () => {
     });
   });
 
-  // ── User agent select ──────────────────────────────────────────────────────
-
   describe('user agent select', () => {
     it('renders user agent select', () => {
       setupStores();
@@ -852,8 +818,6 @@ describe('M3U', () => {
       ).toBeInTheDocument();
     });
   });
-
-  // ── Credential fields ──────────────────────────────────────────────────────
 
   describe('credential fields', () => {
     it('renders username input', () => {
@@ -877,8 +841,6 @@ describe('M3U', () => {
     });
   });
 
-  // ── Dummy EPG creation ─────────────────────────────────────────────────────
-
   describe('dummy EPG auto-creation', () => {
     it('calls addEPG after successfully adding a playlist', async () => {
       setupStores();
@@ -898,7 +860,7 @@ describe('M3U', () => {
       await waitFor(() => {
         expect(M3uUtils.addPlaylist).toHaveBeenCalled();
       });
-      // addEPG may be called conditionally — assert it was called or not based on a checkbox
+
     });
   });
 });

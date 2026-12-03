@@ -71,10 +71,6 @@ export default function PluginBrowsePage() {
     }
   }, [fetchRepos, fetchAvailablePlugins]);
 
-  // Checks every enabled repo for updates. Deliberately does NOT trigger a
-  // full Python reload of installed plugins (that's a separate, disruptive
-  // action on the My Plugins page); this only refreshes manifest/version
-  // data.
   const handleRefreshAll = useCallback(async () => {
     setRefreshingAll(true);
     try {
@@ -97,7 +93,6 @@ export default function PluginBrowsePage() {
 
   const loading = availableLoading && availablePlugins.length === 0;
 
-  // Build repo filter options from available plugins
   const repoOptions = React.useMemo(() => {
     const seen = new Map();
     availablePlugins.forEach((p) => {
@@ -120,11 +115,9 @@ export default function PluginBrowsePage() {
     [availablePlugins]
   );
 
-  // Filter and sort plugins
   const filteredPlugins = React.useMemo(() => {
     let list = [...availablePlugins];
 
-    // Text search
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter(
@@ -135,12 +128,10 @@ export default function PluginBrowsePage() {
       );
     }
 
-    // Repo filter
     if (filterRepo !== 'all') {
       list = list.filter((p) => String(p.repo_id) === filterRepo);
     }
 
-    // Status filter
     if (filterStatus === 'installed') {
       list = list.filter((p) => p.installed);
     } else if (filterStatus === 'not-installed') {
@@ -163,10 +154,8 @@ export default function PluginBrowsePage() {
       });
     }
 
-    // Sort
     list.sort((a, b) => {
-      // Pre-sort weights: deprecated → installed → incompatible sink to bottom (in that order)
-      // Recently installed plugins are exempt so they don't jump away after install
+
       const weight = (p) => {
         if (p.install_status === 'update_available') return -1;
         if (recentlyUpdatedSlugs.current.has(p.slug)) return -1;
@@ -227,7 +216,6 @@ export default function PluginBrowsePage() {
     appVersionTimestamp,
   ]);
 
-  // Reset to page 1 when filters/search/page-size change
   React.useEffect(() => {
     setPage(1);
   }, [searchQuery, filterRepo, filterStatus, sortBy, perPage]);

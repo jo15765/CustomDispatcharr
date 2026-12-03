@@ -7,7 +7,6 @@ from .utils import get_logger
 
 logger = get_logger()
 
-# Drop marks more than this many chunk indexes behind the newest. The key's TTL is separate.
 _SIDECAR_WINDOW_CHUNKS = 10000
 
 

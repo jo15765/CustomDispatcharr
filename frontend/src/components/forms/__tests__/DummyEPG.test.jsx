@@ -2,10 +2,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DummyEPGForm from '../DummyEPG';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/epgs', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -137,12 +135,10 @@ vi.mock('../../../utils/forms/DummyEpgUtils.js', () => ({
   validateCustomTitlePattern: vi.fn(() => null),
 }));
 
-// ── Mantine notifications ──────────────────────────────────────────────────────
 vi.mock('@mantine/notifications', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   Accordion: ({ children }) => <div data-testid="accordion">{children}</div>,
   AccordionControl: ({ children }) => (
@@ -271,17 +267,14 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Info: () => <svg data-testid="icon-info" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useEPGsStore from '../../../store/epgs';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import * as DummyEpgUtils from '../../../utils/forms/DummyEpgUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeEPG = (overrides = {}) => ({
   id: 1,
   name: 'Test EPG',
@@ -344,9 +337,6 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('DummyEPGForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -360,8 +350,6 @@ describe('DummyEPGForm', () => {
     });
     setupMocks();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the form when isOpen is true', () => {
@@ -394,8 +382,6 @@ describe('DummyEPGForm', () => {
     });
   });
 
-  // ── Form initialization ────────────────────────────────────────────────────
-
   describe('form initialization', () => {
     it('calls getDummyEpgFormInitialValues on mount without epg', () => {
       render(<DummyEPGForm {...defaultProps()} />);
@@ -414,8 +400,6 @@ describe('DummyEPGForm', () => {
       expect(screen.getByDisplayValue('Test Show 9:00 PM')).toBeInTheDocument();
     });
   });
-
-  // ── Timezone loading ───────────────────────────────────────────────────────
 
   describe('timezone loading', () => {
     it('calls getTimezones on mount', async () => {
@@ -444,7 +428,7 @@ describe('DummyEPGForm', () => {
           expect.objectContaining({ color: 'yellow' })
         );
       });
-      // Fallback options should still be rendered
+
       await waitFor(() => {
         expect(
           screen.getAllByRole('option', { name: 'UTC' }).length
@@ -452,8 +436,6 @@ describe('DummyEPGForm', () => {
       });
     });
   });
-
-  // ── Template import ────────────────────────────────────────────────────────
 
   describe('template import', () => {
     it('shows the import select when dummyEpgs are available', () => {
@@ -527,8 +509,6 @@ describe('DummyEPGForm', () => {
       });
     });
   });
-
-  // ── Pattern validation ─────────────────────────────────────────────────────
 
   describe('pattern validation', () => {
     it('shows title match section when title pattern matches sample title', async () => {
@@ -633,8 +613,6 @@ describe('DummyEPGForm', () => {
       });
     });
   });
-
-  // ── Form submission ────────────────────────────────────────────────────────
 
   describe('form submission', () => {
     it('calls addEPG when submitting a new EPG', async () => {
@@ -748,8 +726,6 @@ describe('DummyEPGForm', () => {
     });
   });
 
-  // ── Modal close ────────────────────────────────────────────────────────────
-
   describe('modal close', () => {
     it('calls onClose when the modal close button is clicked', () => {
       const onClose = vi.fn();
@@ -765,8 +741,6 @@ describe('DummyEPGForm', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Checkbox toggles ───────────────────────────────────────────────────────
 
   describe('checkbox toggles', () => {
     it('renders include_date checkbox', () => {
@@ -784,8 +758,6 @@ describe('DummyEPGForm', () => {
       expect(screen.getByText('Include New Tag')).toBeInTheDocument();
     });
   });
-
-  // ── Program duration ───────────────────────────────────────────────────────
 
   describe('program duration input', () => {
     it('renders the program duration field', () => {

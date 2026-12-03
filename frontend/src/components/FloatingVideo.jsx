@@ -1,4 +1,4 @@
-// frontend/src/components/FloatingVideo.js
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Draggable from 'react-draggable';
 import useVideoStore from '../store/useVideoStore';
@@ -17,9 +17,6 @@ import {
 } from '../utils/components/FloatingVideoUtils.js';
 import { computeBackoffDelay } from '../utils/backoff';
 
-// Native <video src> cannot send Authorization headers. Append ?token= at playback
-// time (not when building the URL in cards/modals) so the JWT is fresh. hls.js
-// paths authenticate via xhrSetup instead and do not need this helper.
 const withRecordingAuthToken = (url) => {
   if (!url || typeof url !== 'string') return url;
   if (!url.includes('/api/channels/recordings/')) return url;
@@ -110,7 +107,7 @@ const ResizeHandles = ({ startResize }) => {
 
   return (
     <>
-      {/* Resize handles */}
+      {}
       {resizeHandles.map((handle) => (
         <Box
           key={handle.id}
@@ -144,8 +141,7 @@ export default function FloatingVideo() {
   const dragPositionRef = useRef(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const initialPositionRef = useRef(null);
-  // Ref kept in sync with videoSize state for use inside event handlers
-  // where closures over state would be stale.
+
   const videoSizeRef = useRef(null);
   const reconnectAttemptsRef = useRef(0);
   const reconnectTimeoutRef = useRef(null);
@@ -159,10 +155,9 @@ export default function FloatingVideo() {
     const saved = prefs.size;
     if (saved?.width >= 220 && saved?.height >= 124) {
       if (typeof window !== 'undefined') {
-        // Cap to viewport minus a margin so the header is always reachable on
-        // first render even if the saved size was set on a larger display.
-        const maxW = window.innerWidth - 48; // VISIBLE_MARGIN
-        const maxH = window.innerHeight - 83; // HEADER_HEIGHT(38) + VISIBLE_MARGIN(48) - 1 extra row
+
+        const maxW = window.innerWidth - 48;
+        const maxH = window.innerHeight - 83;
         if (saved.width > maxW || saved.height > maxH) {
           const scale = Math.min(maxW / saved.width, maxH / saved.height);
           return {
@@ -180,14 +175,13 @@ export default function FloatingVideo() {
 
   const MIN_WIDTH = 220;
   const MIN_HEIGHT = 124;
-  const VISIBLE_MARGIN = 48; // keep part of the window visible when dragging
-  const HEADER_HEIGHT = 38; // height of the close button header area
-  const ERROR_HEIGHT = 45; // approximate height of error message area when displayed
+  const VISIBLE_MARGIN = 48;
+  const HEADER_HEIGHT = 38;
+  const ERROR_HEIGHT = 45;
   const MAX_LIVE_RECONNECT_ATTEMPTS = 5;
   const LIVE_RECONNECT_BASE_DELAY_MS = 1000;
   const LIVE_RECONNECT_MAX_DELAY_MS = 10000;
 
-  // Safely destroy the mpegts player to prevent errors
   const safeDestroyPlayer = () => {
     try {
       if (playerRef.current) {
@@ -202,7 +196,7 @@ export default function FloatingVideo() {
         try {
           playerRef.current.pause();
         } catch (e) {
-          // Ignore pause errors
+
         }
 
         try {
@@ -223,7 +217,6 @@ export default function FloatingVideo() {
       playerRef.current = null;
     }
 
-    // Clear overlay timer
     if (overlayTimeoutRef.current) {
       clearTimeout(overlayTimeoutRef.current);
       overlayTimeoutRef.current = null;
@@ -235,17 +228,15 @@ export default function FloatingVideo() {
     }
   };
 
-  // Start overlay auto-hide timer
   const startOverlayTimer = () => {
     if (overlayTimeoutRef.current) {
       clearTimeout(overlayTimeoutRef.current);
     }
     overlayTimeoutRef.current = setTimeout(() => {
       setShowOverlay(false);
-    }, 4000); // Hide after 4 seconds
+    }, 4000);
   };
 
-  // Initialize VOD player (native HTML5 with enhanced controls)
   const initializeVODPlayer = () => {
     if (!videoRef.current || !streamUrl) return;
 
@@ -258,15 +249,13 @@ export default function FloatingVideo() {
 
     const video = videoRef.current;
 
-    // Enhanced video element configuration for VOD
     video.preload = 'metadata';
     video.crossOrigin = 'anonymous';
 
-    // Restore saved volume
     const { volume: savedVolume, muted: savedMuted } = getPlayerPrefs();
     if (typeof savedVolume === 'number') video.volume = savedVolume;
     if (typeof savedMuted === 'boolean') video.muted = savedMuted;
-    // Always start playback from the beginning of the seekable range.
+
     let hasSeekedToStart = false;
     const seekToStart = () => {
       if (hasSeekedToStart) return;
@@ -275,8 +264,7 @@ export default function FloatingVideo() {
         if (video.seekable && video.seekable.length > 0) {
           target = video.seekable.start(0);
         }
-        // Only apply if we're not already at/near the start.  Avoid
-        // setting currentTime when the video has no duration yet.
+
         if (
           Number.isFinite(target) &&
           Math.abs((video.currentTime || 0) - target) > 0.25
@@ -285,7 +273,7 @@ export default function FloatingVideo() {
         }
         hasSeekedToStart = true;
       } catch {
-        // ignore
+
       }
     };
 
@@ -295,23 +283,19 @@ export default function FloatingVideo() {
     };
     const handleLoadedData = () => {
       setIsLoading(false);
-      // hls.js applies its `startPosition` after MEDIA_ATTACHED, which can
-      // run later than `loadedmetadata`. Re-seek here as a safety net so a
-      // hls.js live playlist doesn't snap to the live edge after our first
-      // seek attempt happened against an empty seekable range.
+
       seekToStart();
     };
     const handleCanPlay = () => {
       setIsLoading(false);
-      // Final fallback for the Safari native-HLS path where seekable.start(0)
-      // is sometimes only valid by the time `canplay` fires.
+
       seekToStart();
-      // Auto-play for VOD content
+
       video.play().catch((e) => {
         console.log('Auto-play prevented:', e);
         setLoadError('Auto-play was prevented. Click play to start.');
       });
-      // Show overlay briefly when video is ready, then auto-hide
+
       setShowOverlay(true);
       startOverlayTimer();
     };
@@ -321,19 +305,10 @@ export default function FloatingVideo() {
       setLoadError(getVODPlayerErrorMessage(e.target.error));
     };
 
-    // Enhanced progress tracking for VOD
     const handleProgress = () => {
-      // if (video.buffered.length > 0) {
-      //   const bufferedEnd = video.buffered.end(video.buffered.length - 1);
-      //   const duration = video.duration;
-      //   if (duration > 0) {
-      //     const bufferedPercent = (bufferedEnd / duration) * 100;
-      //     // You could emit this to a store for UI feedback
-      //   }
-      // }
+
     };
 
-    // Add event listeners
     video.addEventListener('loadstart', handleLoadStart);
     video.addEventListener('loadedmetadata', handleLoadedMetadata);
     video.addEventListener('loadeddata', handleLoadedData);
@@ -341,15 +316,6 @@ export default function FloatingVideo() {
     video.addEventListener('error', handleError);
     video.addEventListener('progress', handleProgress);
 
-    // HLS handling: in-progress recordings expose .m3u8 playlists (and ended
-    // recordings whose MKV concat hasn't completed yet still serve via /hls/).
-    // Native <video src="*.m3u8"> only works on Safari/iOS, and even there it
-    // cannot follow a growing playlist with a useful seekable window.  Use
-    // hls.js when supported so the user gets a full DVR/timeshift window
-    // across all browsers.  The HLS playlist uses #EXT-X-PLAYLIST-TYPE=EVENT-
-    // style growth (omit_endlist + hls_list_size 0), so hls.js will treat the
-    // entire recorded duration as the seekable range while the recording is
-    // still in progress and as a complete VOD once it ends.
     const isHls =
       typeof streamUrl === 'string' &&
       (streamUrl.includes('.m3u8') ||
@@ -360,29 +326,16 @@ export default function FloatingVideo() {
     if (isHls && Hls.isSupported()) {
       try {
         hls = new Hls({
-          // Open at the very beginning of the recording rather than the live
-          // edge.  Without this, an in-progress recording would start at "now"
-          // and hide everything already recorded.  hls.js applies this AFTER
-          // MEDIA_ATTACHED, so the listener-driven `seekToStart()` above is
-          // also kept as a safety net for the Safari native-HLS path and for
-          // edge cases where this initial-position logic loses to the user's
-          // first interaction.
+
           startPosition: 0,
-          // Allow seeking back to the start of the recording, regardless of
-          // current playhead position.  Recordings can be hours long and the
-          // user may want to scrub anywhere; we explicitly disable buffer
-          // eviction by setting a very large back-buffer length.
-          backBufferLength: 90 * 60, // 90 minutes
+
+          backBufferLength: 90 * 60,
           maxBufferLength: 60,
           maxMaxBufferLength: 600,
-          // Leave liveMaxLatencyDurationCount at the hls.js default (Infinity).
-          // A finite value forces the playhead to the live edge during playback.
+
           enableWorker: true,
           lowLatencyMode: false,
-          // Inject the JWT into every playlist + segment XHR.  Read the token
-          // from the auth store at request time rather than capturing the
-          // closure value at hls.js init, so a refreshed access token mid-
-          // playback is picked up on the next segment fetch.
+
           xhrSetup: (xhr) => {
             const token = useAuthStore.getState().accessToken;
             if (token) {
@@ -392,19 +345,19 @@ export default function FloatingVideo() {
         });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (data.fatal) {
-            // eslint-disable-next-line no-console
+
             console.error('HLS fatal error:', data.type, data.details);
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
               try {
                 hls.startLoad();
               } catch {
-                // ignore
+
               }
             } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
               try {
                 hls.recoverMediaError();
               } catch {
-                // ignore
+
               }
             } else {
               setLoadError(`HLS playback error: ${data.details || data.type}`);
@@ -421,16 +374,15 @@ export default function FloatingVideo() {
         return;
       }
     } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
-      // Safari path: native HLS support, including seekable DVR windows.
+
       video.src = withRecordingAuthToken(streamUrl);
       video.load();
     } else {
-      // Plain progressive file (MKV/MP4): native HTML5.
+
       video.src = withRecordingAuthToken(streamUrl);
       video.load();
     }
 
-    // Store cleanup function
     playerRef.current = {
       destroy: () => {
         video.removeEventListener('loadstart', handleLoadStart);
@@ -443,7 +395,7 @@ export default function FloatingVideo() {
           try {
             hls.destroy();
           } catch {
-            // ignore
+
           }
         }
         video.removeAttribute('src');
@@ -452,7 +404,6 @@ export default function FloatingVideo() {
     };
   };
 
-  // Initialize live stream player (mpegts.js)
   const initializeLivePlayer = () => {
     if (!videoRef.current || !streamUrl) return;
 
@@ -469,19 +420,11 @@ export default function FloatingVideo() {
         return;
       }
 
-      // mpegts.js workers run in WorkerGlobalScope where relative URLs are
-      // not resolved against the page origin. Always pass an absolute URL.
       const absoluteStreamUrl =
         streamUrl.startsWith('/') && typeof window !== 'undefined'
           ? `${window.location.origin}${streamUrl}`
           : streamUrl;
 
-      // Read the JWT from the auth store at player-creation time rather than
-      // relying on the closure-captured `accessToken` value.  mpegts.js has
-      // no per-request setup hook (unlike hls.js's xhrSetup), so this header
-      // is baked into the IO loader for the life of the player; we just want
-      // to be sure we use the freshest token available at the moment of
-      // connection rather than whatever React-render snapshot we closed over.
       const liveAccessToken = useAuthStore.getState().accessToken;
 
       const player = mpegts.createPlayer(
@@ -508,17 +451,15 @@ export default function FloatingVideo() {
 
       player.attachMediaElement(videoRef.current);
 
-      // Restore saved volume
       const { volume: savedVolume, muted: savedMuted } = getPlayerPrefs();
       if (typeof savedVolume === 'number')
         videoRef.current.volume = savedVolume;
       if (typeof savedMuted === 'boolean') videoRef.current.muted = savedMuted;
 
-      // Active before load() so sync events from this instance pass the guard.
       playerRef.current = player;
 
       player.on(mpegts.Events.LOADING_COMPLETE, () => {
-        // Ignore events from a player that reconnect already replaced.
+
         if (playerRef.current !== player) return;
         setIsLoading(false);
       });
@@ -538,8 +479,6 @@ export default function FloatingVideo() {
 
         console.error('Player error:', errorType, errorDetail);
 
-        // mpegts.js has no partial recovery; NetworkError is the only transient
-        // class worth a full destroy + rebuild.
         if (
           errorType === 'NetworkError' &&
           reconnectAttemptsRef.current < MAX_LIVE_RECONNECT_ATTEMPTS
@@ -548,8 +487,7 @@ export default function FloatingVideo() {
 
           reconnectAttemptsRef.current += 1;
           const attempt = reconnectAttemptsRef.current;
-          // attempt is 1-based; backoff helper is 0-based. No jitter: live
-          // playback prefers a predictable recreate cadence.
+
           const delay = computeBackoffDelay(attempt - 1, {
             initialMs: LIVE_RECONNECT_BASE_DELAY_MS,
             maxMs: LIVE_RECONNECT_MAX_DELAY_MS,
@@ -557,8 +495,6 @@ export default function FloatingVideo() {
             jitter: 0,
           });
 
-          // Destroy first (frees the failed session); set message after because
-          // safeDestroyPlayer clears loadError.
           safeDestroyPlayer();
           setLoadError(
             `Connection lost, reconnecting... (attempt ${attempt}/${MAX_LIVE_RECONNECT_ATTEMPTS})`
@@ -613,18 +549,15 @@ export default function FloatingVideo() {
       return;
     }
 
-    // Clean up any existing player
     safeDestroyPlayer();
     reconnectAttemptsRef.current = 0;
 
-    // Initialize the appropriate player based on content type
     if (contentType === 'vod') {
       initializeVODPlayer();
     } else {
       initializeLivePlayer();
     }
 
-    // Attach volume-change listener now that the video element is in the DOM
     const video = videoRef.current;
     const handleVolumeChange = () =>
       savePlayerPrefs({ volume: video.volume, muted: video.muted });
@@ -636,7 +569,6 @@ export default function FloatingVideo() {
     };
   }, [isVisible, streamUrl, contentType]);
 
-  // Modified hideVideo handler to clean up player first
   const handleClose = (e) => {
     if (e) {
       e.stopPropagation();
@@ -654,8 +586,7 @@ export default function FloatingVideo() {
 
       const totalHeight = videoSize.height + HEADER_HEIGHT + ERROR_HEIGHT;
       const minX = 0;
-      // minY = 0 ensures the header row is always within the viewport so the
-      // user can always grab and reposition the window.
+
       const minY = 0;
       const maxX = Math.max(0, window.innerWidth - videoSize.width);
       const maxY = Math.max(0, window.innerHeight - totalHeight);
@@ -673,8 +604,8 @@ export default function FloatingVideo() {
       if (typeof window === 'undefined') return { x, y };
 
       const totalHeight = height + HEADER_HEIGHT + ERROR_HEIGHT;
-      const minX = 0; // left edge must stay in viewport
-      const minY = 0; // header must always be reachable
+      const minX = 0;
+      const minY = 0;
       const maxX = Math.max(0, window.innerWidth - width);
       const maxY = Math.max(0, window.innerHeight - totalHeight);
 
@@ -690,9 +621,6 @@ export default function FloatingVideo() {
     (event) => {
       if (!resizeStateRef.current) return;
 
-      // If the mouse button was released outside the window, stop resizing.
-      // Remove the move listeners immediately; the mouseup/touchend listener
-      // (endResize) will clean itself up the next time the user clicks.
       if (event.type === 'mousemove' && event.buttons === 0) {
         resizeStateRef.current = null;
         setIsResizing(false);
@@ -829,13 +757,10 @@ export default function FloatingVideo() {
     dragPositionRef.current = dragPosition;
   }, [dragPosition]);
 
-  // Keep videoSizeRef current so the window-resize handler never closes over
-  // a stale videoSize value.
   useEffect(() => {
     videoSizeRef.current = videoSize;
   }, [videoSize]);
 
-  // Re-clamp size and position when the browser viewport changes
   useEffect(() => {
     const handleWindowResize = () => {
       const maxW = window.innerWidth - VISIBLE_MARGIN;
@@ -879,26 +804,21 @@ export default function FloatingVideo() {
     return () => window.removeEventListener('resize', handleWindowResize);
   }, [MIN_WIDTH, MIN_HEIGHT, VISIBLE_MARGIN, HEADER_HEIGHT, ERROR_HEIGHT]);
 
-  // Persist size whenever it changes, but skip high-frequency writes during
-  // an active resize drag — the final value is captured when isResizing clears.
   useEffect(() => {
     if (!isResizing) {
       savePlayerPrefs({ size: videoSize });
     }
   }, [videoSize, isResizing]);
 
-  // Persist position when a resize ends
   useEffect(() => {
     if (!isResizing && dragPositionRef.current) {
       savePlayerPrefs({ position: dragPositionRef.current });
     }
   }, [isResizing]);
 
-  // Initialize the floating window near bottom-right once
   useEffect(() => {
     if (initialPositionRef.current || typeof window === 'undefined') return;
 
-    // Try to restore the last saved position
     const savedPos = getPlayerPrefs().position;
     if (savedPos) {
       const clamped = clampToVisible(savedPos.x, savedPos.y);
@@ -948,9 +868,7 @@ export default function FloatingVideo() {
 
   const handleDrag = useCallback(
     (event) => {
-      // If the mouse button was released outside the browser window the
-      // mouseup event is never delivered to react-draggable. Detect this on
-      // the next mousemove and fire a synthetic mouseup so it stops dragging.
+
       if (event.type === 'mousemove' && event.buttons === 0) {
         window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         return;
@@ -978,7 +896,6 @@ export default function FloatingVideo() {
     [clampToVisible]
   );
 
-  // If the floating video is hidden or no URL is selected, do not render
   if (!isVisible || !streamUrl) {
     return null;
   }
@@ -1008,7 +925,7 @@ export default function FloatingVideo() {
           boxShadow: '0 2px 10px rgba(0,0,0,0.7)',
         }}
       >
-        {/* Header row with optional title and close button */}
+        {}
         <Flex
           justify="space-between"
           align="center"
@@ -1054,7 +971,7 @@ export default function FloatingVideo() {
           />
         </Flex>
 
-        {/* Video container with relative positioning for the overlay */}
+        {}
         <Box
           style={{ position: 'relative' }}
           onMouseEnter={() => {
@@ -1072,7 +989,7 @@ export default function FloatingVideo() {
             }
           }}
         >
-          {/* Enhanced video element with better controls for VOD */}
+          {}
           <video
             ref={videoRef}
             controls={showControls}
@@ -1082,19 +999,19 @@ export default function FloatingVideo() {
               height: `${videoSize.height}px`,
               backgroundColor: '#000',
               borderRadius: '0 0 8px 8px',
-              // Better controls styling for VOD
+
               ...(contentType === 'vod' && {
                 controlsList: 'nodownload',
                 playsInline: true,
               }),
             }}
-            // Add poster for VOD if available
+
             {...(contentType === 'vod' && {
-              poster: metadata?.logo?.url, // Use VOD poster if available
+              poster: metadata?.logo?.url,
             })}
           />
 
-          {/* VOD title overlay when not loading - auto-hides after 4 seconds */}
+          {}
           {!isLoading && metadata && contentType === 'vod' && showOverlay && (
             <Box
               style={{
@@ -1105,7 +1022,7 @@ export default function FloatingVideo() {
                 background: 'linear-gradient(rgba(0,0,0,0.8), transparent)',
                 padding: '10px 10px 20px',
                 color: 'white',
-                pointerEvents: 'none', // Allow clicks to pass through to video controls
+                pointerEvents: 'none',
                 transition: 'opacity 0.3s ease-in-out',
                 opacity: showOverlay ? 1 : 0,
               }}
@@ -1120,7 +1037,7 @@ export default function FloatingVideo() {
               {metadata.year && (
                 <Text
                   size="xs"
-                  color="dimmed"
+                  c="dimmed"
                   style={{ textShadow: '1px 1px 2px rgba(0,0,0,0.8)' }}
                 >
                   {metadata.year}
@@ -1129,7 +1046,7 @@ export default function FloatingVideo() {
             </Box>
           )}
 
-          {/* Loading overlay - only show when loading */}
+          {}
           {isLoading && (
             <Box
               style={{
@@ -1154,7 +1071,7 @@ export default function FloatingVideo() {
           )}
         </Box>
 
-        {/* Error message below video - doesn't block controls */}
+        {}
         {!isLoading && loadError && (
           <Box
             style={{

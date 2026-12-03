@@ -1,6 +1,4 @@
-// Shared preview box for include and exclude filters. The marker and
-// color reflect whether matched names are kept (teal check) or dropped
-// (red x); empty/loading/error states mirror the find preview.
+
 import {
   Box,
   Button,
@@ -24,7 +22,7 @@ import {
 import { getRegexOptions } from '../../utils/forms/LiveGroupFilterUtils.js';
 import React from 'react';
 import useChannelsStore from '../../store/channels.jsx';
-import { FixedSizeList as List } from 'react-window';
+import { PickerList } from '../PickerList';
 import logo from '../../images/logo.png';
 import LazyLogo from '../LazyLogo.jsx';
 import { RefreshCw } from 'lucide-react';
@@ -142,9 +140,6 @@ const RegexPreviewBox = ({ group, kind, regexPreviewState }) => {
   );
 };
 
-// Advanced Options form rendered inside the gear modal. A field's
-// presence in custom_properties activates it; blanking returns the
-// group to default behavior.
 const AutoSyncAdvanced = ({
   group,
   epgSources,
@@ -167,8 +162,6 @@ const AutoSyncAdvanced = ({
     clears.forEach((k) => delete next[k]);
     onApplyGroupChange({ ...group, custom_properties: next });
   };
-
-  // --- Name Transforms ---
 
   const findValue = cp.name_regex_pattern ?? '';
   const replaceValue = cp.name_replace_pattern ?? '';
@@ -219,8 +212,6 @@ const AutoSyncAdvanced = ({
     );
   };
 
-  // --- EPG ---
-
   const epgValue = getEpgSourceValue(cp);
   const updateEpg = (value) => {
     const next = { ...cp };
@@ -235,8 +226,6 @@ const AutoSyncAdvanced = ({
     onApplyGroupChange({ ...group, custom_properties: next });
   };
 
-  // --- Channel Assignment ---
-
   const groupOverrideValue = cp.group_override
     ? cp.group_override.toString()
     : '';
@@ -245,8 +234,6 @@ const AutoSyncAdvanced = ({
     else setCp({ group_override: parseInt(value) });
   };
 
-  // MultiSelect requires string values; "none" is a UI-only option while
-  // real profile IDs are persisted as integers.
   const profileValue =
     cp.skip_channel_profile_memberships === true
       ? ['none']
@@ -294,8 +281,6 @@ const AutoSyncAdvanced = ({
   const updateSortReverse = (checked) => {
     setCp({ channel_sort_reverse: checked });
   };
-
-  // --- Custom Logo ---
 
   const logoValue = cp.custom_logo_id;
 
@@ -499,18 +484,14 @@ const AutoSyncAdvanced = ({
                         );
                       }
                       return (
-                        <List
+                        <PickerList
                           height={200}
-                          itemCount={filteredLogos.length}
                           itemSize={55}
-                          style={{ width: '100%' }}
+                          items={filteredLogos}
                         >
-                          {({ index, style }) => {
-                            const logoItem = filteredLogos[index];
-                            return (
+                          {(logoItem) => (
                               <div
                                 style={{
-                                  ...style,
                                   cursor: 'pointer',
                                   padding: '5px',
                                   borderRadius: '4px',
@@ -572,9 +553,8 @@ const AutoSyncAdvanced = ({
                                   </Text>
                                 </Center>
                               </div>
-                            );
-                          }}
-                        </List>
+                          )}
+                        </PickerList>
                       );
                     })()}
                   </ScrollArea>

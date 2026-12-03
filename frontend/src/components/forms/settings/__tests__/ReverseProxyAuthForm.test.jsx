@@ -1,21 +1,17 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   createSetting: vi.fn(),
   updateSetting: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   useForm: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ title, children }) => (
     <div data-testid="alert">
@@ -46,9 +42,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import ReverseProxyAuthForm from '../ReverseProxyAuthForm';
 import useSettingsStore from '../../../../store/settings.jsx';
 import {
@@ -57,9 +50,6 @@ import {
 } from '../../../../utils/pages/SettingsUtils.js';
 import { useForm } from '@mantine/form';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const setupMocks = ({ settings = {}, formValues = {} } = {}) => {
   const values = { enabled: false, header: '', ...formValues };
 

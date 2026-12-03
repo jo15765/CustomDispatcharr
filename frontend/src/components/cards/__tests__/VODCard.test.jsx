@@ -1,14 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── VODCardUtils ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/cards/VODCardUtils.js', () => ({
   formatDuration: vi.fn((mins) => (mins ? `${mins}m` : null)),
   getSeasonLabel: vi.fn(() => 'S01E02'),
   vodLogoSrc: vi.fn((logo) => logo?.cache_url || logo?.url || null),
 }));
 
-// ── Mantine core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, variant, size }) => (
     <button
@@ -90,7 +88,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ──────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
   Calendar: () => <svg data-testid="icon-calendar" />,
@@ -99,14 +96,11 @@ vi.mock('lucide-react', () => ({
   Star: () => <svg data-testid="icon-star" />,
 }));
 
-// ── Imports after mocks ───────────────────────────────────────────────────────
 import {
   formatDuration,
   getSeasonLabel,
 } from '../../../utils/cards/VODCardUtils.js';
 import VODCard from '../VODCard';
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeMovie = (overrides = {}) => ({
   type: 'movie',
@@ -136,8 +130,6 @@ const makeEpisode = (overrides = {}) => ({
   ...overrides,
 });
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
 describe('VODCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -146,8 +138,6 @@ describe('VODCard', () => {
     );
     vi.mocked(getSeasonLabel).mockReturnValue('S01E02');
   });
-
-  // ── Rendering: movie ───────────────────────────────────────────────────────
 
   describe('movie rendering', () => {
     it('renders the card element', () => {
@@ -213,8 +203,6 @@ describe('VODCard', () => {
     });
   });
 
-  // ── Rendering: episode ─────────────────────────────────────────────────────
-
   describe('episode rendering', () => {
     it('renders the series name for an episode', () => {
       render(<VODCard vod={makeEpisode()} onClick={vi.fn()} />);
@@ -236,9 +224,9 @@ describe('VODCard', () => {
 
     it('does not render a plain title text when it is an episode with a series', () => {
       render(<VODCard vod={makeEpisode()} onClick={vi.fn()} />);
-      // Series name and episode name are shown, not the bare vod.name alone as a standalone text
+
       const texts = screen.getAllByTestId('text').map((el) => el.textContent);
-      // The series name should appear
+
       expect(texts.some((t) => t.includes('Test Series'))).toBe(true);
     });
 
@@ -247,8 +235,6 @@ describe('VODCard', () => {
       expect(screen.getByText('Pilot')).toBeInTheDocument();
     });
   });
-
-  // ── Poster fallback ────────────────────────────────────────────────────────
 
   describe('poster image', () => {
     it('renders an image when logo.url is present', () => {
@@ -287,8 +273,6 @@ describe('VODCard', () => {
     });
   });
 
-  // ── Optional metadata ──────────────────────────────────────────────────────
-
   describe('optional metadata', () => {
     it('does not render year when absent', () => {
       render(<VODCard vod={makeMovie({ year: null })} onClick={vi.fn()} />);
@@ -315,8 +299,6 @@ describe('VODCard', () => {
       expect(dimmedBadges.length).toBe(0);
     });
   });
-
-  // ── Click handling ─────────────────────────────────────────────────────────
 
   describe('click handling', () => {
     it('calls onClick with the vod object when card is clicked', async () => {

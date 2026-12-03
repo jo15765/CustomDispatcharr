@@ -17,7 +17,6 @@ import useVODStore from '../../store/useVODStore';
 
 export const VOD_CATEGORY_QUALITIES = ['4K', '1080p', '720p', '480p', 'SD'];
 
-// Common ISO 639-1 codes for IPTV VOD catalogs.
 export const VOD_CATEGORY_LANGUAGES = [
   { value: 'en', label: 'English (en)' },
   { value: 'es', label: 'Spanish (es)' },
@@ -183,7 +182,7 @@ const VODCategoryFilter = ({
   const updateCustomProperty = useCallback(
     (id, key, value) => {
       const nextValue = value === '' || value == null ? null : value;
-      // Keep the Select close/selection responsive; list paint can wait a frame.
+
       startTransition(() => {
         setCategoryStates((prev) =>
           prev.map((state) => {
@@ -192,7 +191,7 @@ const VODCategoryFilter = ({
               ...state,
               custom_properties: {
                 ...(state.custom_properties || {}),
-                // null clears the key on the API merge path
+
                 [key]: nextValue,
               },
             };

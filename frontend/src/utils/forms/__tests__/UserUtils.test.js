@@ -39,7 +39,6 @@ import {
 } from '../UserUtils.js';
 
 describe('UserUtils', () => {
-  // ─── createUser ───────────────────────────────────────────────────────────────
 
   describe('createUser', () => {
     beforeEach(() => vi.clearAllMocks());
@@ -59,8 +58,6 @@ describe('UserUtils', () => {
       expect(createUser({})).toBe(resolved);
     });
   });
-
-  // ─── updateUser ───────────────────────────────────────────────────────────────
 
   describe('updateUser', () => {
     beforeEach(() => vi.clearAllMocks());
@@ -102,8 +99,6 @@ describe('UserUtils', () => {
     });
   });
 
-  // ─── generateApiKey ───────────────────────────────────────────────────────────
-
   describe('generateApiKey', () => {
     beforeEach(() => vi.clearAllMocks());
 
@@ -120,8 +115,6 @@ describe('UserUtils', () => {
     });
   });
 
-  // ─── revokeApiKey ─────────────────────────────────────────────────────────────
-
   describe('revokeApiKey', () => {
     beforeEach(() => vi.clearAllMocks());
 
@@ -137,8 +130,6 @@ describe('UserUtils', () => {
       expect(revokeApiKey({})).toBe(resolved);
     });
   });
-
-  // ─── userToFormValues ─────────────────────────────────────────────────────────
 
   describe('userToFormValues', () => {
     const makeUser = (overrides = {}) => ({
@@ -270,8 +261,6 @@ describe('UserUtils', () => {
       expect(result.allowed_ips).toEqual([]);
     });
   });
-
-  // ─── formValuesToPayload ──────────────────────────────────────────────────────
 
   describe('formValuesToPayload', () => {
     const makeValues = (overrides = {}) => ({
@@ -414,7 +403,7 @@ describe('UserUtils', () => {
     });
 
     it('forces dvr_access none when saving a streamer', () => {
-      // This file mocks USER_LEVELS.STREAMER as 2 (see vi.mock above).
+
       const result = formValuesToPayload(
         makeValues({
           user_level: '2',
@@ -508,8 +497,6 @@ describe('UserUtils', () => {
     });
   });
 
-  // ─── getFormInitialValues ─────────────────────────────────────────────────────
-
   describe('getFormInitialValues', () => {
     it('returns the expected default structure', () => {
       const result = getFormInitialValues();
@@ -543,8 +530,6 @@ describe('UserUtils', () => {
       expect(a).not.toBe(b);
     });
   });
-
-  // ─── getFormValidators ────────────────────────────────────────────────────────
 
   describe('getFormValidators', () => {
     const validate = (user, values) => getFormValidators(user)(values);

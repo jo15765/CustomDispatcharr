@@ -124,8 +124,6 @@ class RefreshPluginReposNotificationSweepTests(TestCase):
         )
         self._make_config(repo, version="1.0.0")
 
-        # Simulate a leftover notification from a previous refresh, before the
-        # plugin was updated to the latest version.
         SystemNotification.objects.create(
             notification_key="plugin-update-my-plugin",
             notification_type=SystemNotification.NotificationType.PLUGIN_UPDATE,
@@ -155,8 +153,6 @@ class RefreshPluginReposNotificationSweepTests(TestCase):
         repo = self._make_repo(cached_manifest={"manifest": {"plugins": []}})
         mock_fetch.return_value = ({}, True)
 
-        # No PluginConfig exists for this key anymore (e.g. uninstalled), but
-        # a stale "update available" notification is still active.
         SystemNotification.objects.create(
             notification_key="plugin-update-removed-plugin",
             notification_type=SystemNotification.NotificationType.PLUGIN_UPDATE,

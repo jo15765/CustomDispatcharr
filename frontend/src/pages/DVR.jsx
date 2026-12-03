@@ -91,7 +91,6 @@ const DVRPage = () => {
   const [ruleModal, setRuleModal] = useState({ open: false, ruleId: null });
   const [editRecording, setEditRecording] = useState(null);
 
-  // Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedChannelId, setSelectedChannelId] = useState(null);
   const [selectedStatus, setSelectedStatus] = useState(null);
@@ -140,7 +139,6 @@ const DVRPage = () => {
     }
   }, [fetchRecordings, fetchRecurringRules, canManage]);
 
-  // Load channel details for recordings via lightweight summary API
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -159,7 +157,6 @@ const DVRPage = () => {
     };
   }, []);
 
-  // Re-render every second so time-based bucketing updates without a refresh
   const [now, setNow] = useState(userNow());
   useEffect(() => {
     const interval = setInterval(() => setNow(userNow()), 1000);
@@ -170,17 +167,14 @@ const DVRPage = () => {
     setNow(userNow());
   }, [userNow]);
 
-  // Categorize recordings
   const { inProgress, upcoming, completed } = useMemo(() => {
     return categorizeRecordings(recordings, toUserTime, now);
   }, [recordings, now, toUserTime]);
 
-  // Channel options for filter dropdown (from raw unfiltered data)
   const channelOptions = useMemo(() => {
     return buildChannelOptions(channelsById, inProgress, upcoming, completed);
   }, [channelsById, inProgress, upcoming, completed]);
 
-  // Filtered buckets
   const hasActiveFilters =
     searchQuery !== '' || selectedChannelId !== null || selectedStatus !== null;
 
@@ -206,7 +200,7 @@ const DVRPage = () => {
         (rec) => rec.custom_properties?.status === 'interrupted'
       );
     } else if (selectedStatus === 'completed') {
-      // "Completed" includes both completed and stopped recordings
+
       filtered = filtered.filter(
         (rec) => rec.custom_properties?.status !== 'interrupted'
       );
@@ -214,7 +208,6 @@ const DVRPage = () => {
     return filtered;
   }, [completed, searchQuery, selectedChannelId, selectedStatus]);
 
-  // Filter handlers
   const clearFilters = () => {
     setSearchQuery('');
     setSelectedChannelId(null);
@@ -227,7 +220,7 @@ const DVRPage = () => {
     const s = toUserTime(rec.start_time);
     const e = toUserTime(rec.end_time);
     if (isAfter(now, s) && isBefore(now, e)) {
-      // call into child RecordingCard behavior by constructing a URL like there
+
       const channel = channelsById[rec.channel];
       if (!channel) return;
       const url = getShowVideoUrl(
@@ -438,7 +431,7 @@ const DVRPage = () => {
         />
       )}
 
-      {/* Details Modal */}
+      {}
       {detailsRecording && (
         <ErrorBoundary inline>
           <Suspense fallback={<Text>Loading...</Text>}>

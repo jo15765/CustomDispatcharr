@@ -10,7 +10,6 @@ logger = logging.getLogger(__name__)
 
 PLUGIN_REPO_REFRESH_TASK_NAME = "plugin-repo-refresh-task"
 
-# opt in via env var if you want one anyway.
 PLUGIN_TASK_SOFT_TIME_LIMIT = os.environ.get("CELERY_PLUGIN_TASK_SOFT_TIME_LIMIT_SECONDS")
 PLUGIN_TASK_TIME_LIMIT = os.environ.get("CELERY_PLUGIN_TASK_TIME_LIMIT_SECONDS")
 
@@ -175,8 +174,6 @@ def refresh_plugin_repos():
             repo.save(update_fields=["last_fetch_status", "last_fetched", "updated_at"])
             logger.warning("Failed to refresh plugin repo '%s': %s", repo.name, e)
 
-    # Evaluate plugin-update notifications for every managed plugin against
-    # the freshly-refreshed repo manifests.
     active_keys = set()
     manifest_by_repo = {}
     for repo in repos:

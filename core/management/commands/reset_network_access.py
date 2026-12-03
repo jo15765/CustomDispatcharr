@@ -1,4 +1,3 @@
-# your_app/management/commands/update_column.py
 
 from django.core.management.base import BaseCommand
 from core.models import CoreSettings, NETWORK_ACCESS_KEY

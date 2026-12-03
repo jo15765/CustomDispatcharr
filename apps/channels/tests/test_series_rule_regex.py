@@ -21,7 +21,6 @@ User = get_user_model()
 PREVIEW_URL = "/api/channels/series-rules/preview/"
 RULES_URL = "/api/channels/series-rules/"
 LOOKAHEAD = r"^(?!.*upcoming).*Devils"
-# Postgres rejects Python-style named groups. Used to exercise invalid-query paths.
 INVALID_REGEX = r"(?<league>x)"
 
 

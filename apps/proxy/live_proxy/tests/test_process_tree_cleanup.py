@@ -99,8 +99,6 @@ class PosixSpawnProcProcessGroupTests(SimpleTestCase):
             proc.kill()
             proc.wait(timeout=2)
 
-            # Former shell children must not keep running after the group is killed.
-            # Zombies (killed, waiting for init to reap) are not survivors.
             time.sleep(0.1)
             survivors = [pid for pid in children if _pid_is_alive(pid)]
             self.assertEqual(

@@ -8,7 +8,6 @@ import {
 } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
@@ -20,19 +19,16 @@ vi.mock('../../../api.js', () => ({
   default: { queryStreams: vi.fn() },
 }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn((key, defaultValue) => [defaultValue, vi.fn()]),
 }));
 
-// ── Router mock ────────────────────────────────────────────────────────────────
 vi.mock('react-router-dom', () => ({
   useNavigate: vi.fn(() => vi.fn()),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils', () => ({
   copyToClipboard: vi.fn().mockResolvedValue(undefined),
   useDebounce: vi.fn((value) => value),
@@ -78,7 +74,6 @@ vi.mock(
   })
 );
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/Stream', () => ({
   default: ({ isOpen, onClose, stream }) =>
     isOpen ? (
@@ -141,7 +136,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, ...rest }) => (
     <button
@@ -279,7 +273,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ArrowDownWideNarrow: () => <svg data-testid="icon-arrow-down" />,
   ArrowUpDown: () => <svg data-testid="icon-arrow-up-down" />,
@@ -298,7 +291,6 @@ vi.mock('lucide-react', () => ({
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import usePlaylistsStore from '../../../store/playlists';
 import useChannelsStore from '../../../store/channels';
 import useSettingsStore from '../../../store/settings';
@@ -313,7 +305,6 @@ import { useTable } from '../CustomTable';
 import * as StreamsTableUtils from '../../../utils/tables/StreamsTableUtils.js';
 import StreamsTable, { StreamRowActions } from '../StreamsTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeStream = (overrides = {}) => ({
   id: 1,
   name: 'Test Stream',
@@ -403,7 +394,6 @@ const setupMocks = ({
     sel({ suppressWarning, isWarningSuppressed })
   );
 
-  // useBrowserStorage: return defaults by key (filters, column-sizing, visibility)
   const storedDefaults = {};
   vi.mocked(useBrowserStorage).mockImplementation((key, defaultValue) => {
     if (key === 'streams-table-column-visibility') {
@@ -423,10 +413,6 @@ const setupMocks = ({
     };
   });
 };
-
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
 
 describe('StreamsTable', () => {
   beforeEach(() => {
@@ -450,8 +436,6 @@ describe('StreamsTable', () => {
     );
     vi.mocked(StreamsTableUtils.requeryStreams).mockResolvedValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('keeps a restored nonmatching filter accessible when streams exist', async () => {
@@ -702,14 +686,12 @@ describe('StreamsTable', () => {
     it('loading overlay is not visible after data finishes loading', async () => {
       setupMocks({ totalCount: 5, streams: [makeStream()] });
       render(<StreamsTable />);
-      // After the initial fetch resolves, the overlay is hidden
+
       await waitFor(() => {
         expect(screen.queryByTestId('loading-overlay')).not.toBeInTheDocument();
       });
     });
   });
-
-  // ── Stream form (Create/Edit) ──────────────────────────────────────────────
 
   describe('Create Stream modal', () => {
     it('opens the stream form with no stream when "Create Stream" is clicked', () => {
@@ -741,8 +723,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── Delete button state ────────────────────────────────────────────────────
-
   describe('"Delete" button', () => {
     it('is disabled when no streams are selected', () => {
       setupMocks({ selectedStreamIds: [] });
@@ -762,8 +742,6 @@ describe('StreamsTable', () => {
       expect(deleteBtn).not.toBeDisabled();
     });
   });
-
-  // ── "Add to Channel" button state ──────────────────────────────────────────
 
   describe('"Add to Channel" button', () => {
     it('is disabled when no streams are selected', () => {
@@ -843,8 +821,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── Single delete confirmation dialog ─────────────────────────────────────
-
   describe('single stream delete', () => {
     it('opens ConfirmationDialog when delete is clicked and warning is not suppressed', () => {
       setupMocks({
@@ -910,8 +886,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── "Create Channel" button and modal ─────────────────────────────────────
-
   describe('Create Channel modal', () => {
     it('opens CreateChannelModal when "Create Channel" is clicked with 1+ streams selected and warning not suppressed', () => {
       setupMocks({
@@ -967,8 +941,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── Getting started card navigation ───────────────────────────────────────
-
   describe('getting started card', () => {
     const renderEmpty = async () => {
       vi.mocked(API.queryStreams).mockResolvedValue({ count: 0, results: [] });
@@ -1005,8 +977,6 @@ describe('StreamsTable', () => {
       expect(screen.getByTestId('stream-form')).toBeInTheDocument();
     });
   });
-
-  // ── Pagination ─────────────────────────────────────────────────────────────
 
   describe('pagination', () => {
     it('renders pagination controls when totalCount > 0', async () => {
@@ -1048,13 +1018,11 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── Column visibility (Table Settings menu) ────────────────────────────────
-
   describe('column visibility toggle menu', () => {
     it('renders "Toggle Columns" label in the settings menu', () => {
       setupMocks({ totalCount: 5, streams: [makeStream()] });
       render(<StreamsTable />);
-      // Menu label is always rendered even in collapsed state due to mock
+
       expect(screen.getByText('Toggle Columns')).toBeInTheDocument();
     });
 
@@ -1068,8 +1036,6 @@ describe('StreamsTable', () => {
       expect(screen.getByText('Stats')).toBeInTheDocument();
     });
   });
-
-  // ── useTable integration ───────────────────────────────────────────────────
 
   describe('useTable integration', () => {
     it('passes stream data to useTable', async () => {
@@ -1107,8 +1073,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── Initial data fetch ─────────────────────────────────────────────────────
-
   describe('initial data fetch', () => {
     it('calls queryStreamsTable on mount', async () => {
       setupMocks();
@@ -1144,8 +1108,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── "Add to Channel" action ────────────────────────────────────────────────
-
   describe('"Add to Channel" action', () => {
     it('calls addStreamsToChannel with selected streams', async () => {
       const stream = makeStream({ id: 5 });
@@ -1168,8 +1130,6 @@ describe('StreamsTable', () => {
     });
   });
 
-  // ── handleWatchStream ──────────────────────────────────────────────────────
-
   describe('handleWatchStream (via row actions)', () => {
     it('calls buildLiveStreamUrl and showVideo via the actions cell renderer', async () => {
       const mockShowVideo = vi.fn();
@@ -1184,13 +1144,11 @@ describe('StreamsTable', () => {
       const actionsCell = capturedTableOptions.bodyCellRenderFns?.actions;
       expect(actionsCell).toBeDefined();
 
-      // Render the actions cell to get the StreamRowActions component
       const row = {
         original: makeStream({ stream_hash: 'hash-abc', name: 'My Stream' }),
       };
       const cell = { column: { id: 'actions' } };
 
-      // Open the lazily mounted overflow menu before selecting Preview Stream.
       const { container, getByText } = render(actionsCell({ cell, row }));
       fireEvent.click(
         container

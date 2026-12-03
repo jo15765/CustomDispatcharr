@@ -74,7 +74,6 @@ const ConnectionForm = ({ connection = null, isOpen, onClose }) => {
   const [payloadTemplates, setPayloadTemplates] = useState({});
   const [apiError, setApiError] = useState('');
 
-  // One-time form
   const form = useForm({
     mode: 'controlled',
     initialValues: {
@@ -118,14 +117,13 @@ const ConnectionForm = ({ connection = null, isOpen, onClose }) => {
           return acc;
         }, [])
       );
-      // Initialize headers array from config.headers object
+
       const cfgHeaders = connection.config?.headers || {};
       const hdrs = Object.keys(cfgHeaders).length
         ? Object.entries(cfgHeaders).map(([k, v]) => ({ key: k, value: v }))
         : [{ key: '', value: '' }];
       setHeaders(hdrs);
 
-      // Initialize payload templates per subscription
       const templates = {};
       connection.subscriptions.forEach((sub) => {
         if (sub.payload_template) templates[sub.event] = sub.payload_template;

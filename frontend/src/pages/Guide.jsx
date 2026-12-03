@@ -1,8 +1,9 @@
-// frontend/src/pages/Guide.js
+
 import React, {
   useMemo,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
   Suspense,
@@ -30,7 +31,7 @@ import { Clock, Search, X } from 'lucide-react';
 import './guide.css';
 import useEPGsStore from '../store/epgs';
 import { useElementSize } from '@mantine/hooks';
-import { VariableSizeList } from 'react-window';
+import { List } from 'react-window';
 import {
   buildChannelIdMap,
   calculateEarliestProgramStart,
@@ -129,7 +130,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
 
   const [programs, setPrograms] = useState([]);
   const [guideChannels, setGuideChannels] = useState([]);
-  // Contiguous program window loaded from the grid API (ms since epoch).
+
   const [loadedRange, setLoadedRange] = useState(null);
   const loadedRangeRef = useRef(null);
   const programProfileRef = useRef(null);
@@ -148,7 +149,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
   const [rules, setRules] = useState([]);
   const [initialScrollComplete, setInitialScrollComplete] = useState(false);
 
-  // New filter states
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState('all');
   const [selectedProfileId, setSelectedProfileId] = useState('all');
@@ -156,9 +156,9 @@ export default function TVChannelGuide({ startDate, endDate }) {
   const env_mode = useSettingsStore((s) => s.environment.env_mode);
 
   const guideRef = useRef(null);
-  const timelineRef = useRef(null); // New ref for timeline scrolling
+  const timelineRef = useRef(null);
   const listRef = useRef(null);
-  const tvGuideRef = useRef(null); // Ref for the main tv-guide wrapper
+  const tvGuideRef = useRef(null);
   const isSyncingScroll = useRef(false);
   const guideScrollLeftRef = useRef(0);
   const nowLineRef = useRef(null);
@@ -170,7 +170,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     height: guideHeight,
   } = useElementSize();
 
-  // Decide if 'All Channel Groups' should be enabled (based on total channel count)
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -186,7 +185,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
           : (ids?.length ?? ids?.count ?? 0);
         setAllowAllGroups(total <= MAX_ALL_CHANNELS);
       } catch (e) {
-        // If we cannot determine, keep current default (true)
+
         console.error('Failed to get total channel IDs', e);
       }
     })();
@@ -195,7 +194,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     };
   }, []);
 
-  // If 'All' is not allowed, default to the first available group
   useEffect(() => {
     if (!allowAllGroups && selectedGroupId === 'all') {
       const firstGroup = Object.values(channelGroups).find(
@@ -207,21 +205,15 @@ export default function TVChannelGuide({ startDate, endDate }) {
     }
   }, [allowAllGroups, channelGroups, selectedGroupId]);
 
-  // Group changes are client-side when All is allowed; only refetch when the
-  // forced single-group API path needs a different group.
   const groupRefetchKey = allowAllGroups ? 'all' : selectedGroupId;
 
-  // Fetch channels on demand based on filters
   useEffect(() => {
     let cancelled = false;
     const loadGuideData = async () => {
       try {
         setIsChannelsLoading(true);
         const params = new URLSearchParams();
-        // When All groups is allowed, fetch the whole profile-scoped channel
-        // set and apply the group dropdown filter in the browser. Only ask the
-        // API for a specific group when All is disabled (channel count above
-        // MAX_ALL_CHANNELS).
+
         if (!allowAllGroups) {
           const group =
             selectedGroupId !== 'all'
@@ -230,7 +222,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
           if (group?.name) params.set('channel_group', group.name);
         }
 
-        // Profile filter (shared with the programs request so scopes match).
         const profileParam =
           selectedProfileId && selectedProfileId !== 'all'
             ? String(selectedProfileId)
@@ -239,12 +230,10 @@ export default function TVChannelGuide({ startDate, endDate }) {
           params.set('channel_profile_id', profileParam);
         }
 
-        // Search filter
         if (searchQuery && searchQuery.trim() !== '') {
           params.set('search', searchQuery.trim());
         }
 
-        // Fetch channels and programs in parallel.
         const programParams = new URLSearchParams();
         if (profileParam) {
           programParams.set('channel_profile_id', profileParam);
@@ -285,10 +274,9 @@ export default function TVChannelGuide({ startDate, endDate }) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [allowAllGroups, channelGroups, searchQuery, selectedProfileId, groupRefetchKey]);
 
-  // Apply filters when search, group, or profile changes
   const filteredChannels = useMemo(() => {
     if (!guideChannels.length) return [];
 
@@ -307,7 +295,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     profiles,
   ]);
 
-  // Groups present on the loaded (profile-scoped) channels only.
   const groupOptions = useMemo(() => {
     const opts = getGroupOptions(channelGroups, guideChannels);
     if (!allowAllGroups) {
@@ -316,7 +303,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     return opts;
   }, [channelGroups, guideChannels, allowAllGroups]);
 
-  // Drop a selected group that is no longer in the visible set (profile change).
   useEffect(() => {
     if (selectedGroupId === 'all') return;
     const stillVisible = groupOptions.some(
@@ -327,9 +313,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     }
   }, [groupOptions, selectedGroupId]);
 
-  // Timeline follows the loaded grid window (now−1h → now+24h initially),
-  // expanding slightly when programs overhang chunk edges. Align the display
-  // origin to the hour so hour ticks match clock labels; API windows stay exact.
   const defaultStart = loadedRange
     ? initializeTime(loadedRange.startMs)
     : initializeTime(startDate || startOfDay(getNow()));
@@ -339,7 +322,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
       ? initializeTime(endDate)
       : add(defaultStart, 24, 'hour');
 
-  // Expand timeline if needed based on actual earliest/ latest program
   const earliestProgramStart = useMemo(
     () => calculateEarliestProgramStart(programs, defaultStart),
     [programs, defaultStart]
@@ -355,7 +337,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
   );
   const end = calculateEnd(latestProgramEnd, defaultEnd);
 
-  // Pre-compute timeline origin in ms for horizontal culling in GuideRow
   const timelineStartMs = useMemo(() => convertToMs(start), [start]);
 
   const channelIdByTvgId = useMemo(
@@ -363,7 +344,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     [guideChannels, tvgsById, epgs]
   );
 
-  // Local map of channel id -> channel object for quick lookup
   const channelById = useMemo(() => {
     const map = new Map();
     for (const ch of guideChannels) {
@@ -396,20 +376,22 @@ export default function TVChannelGuide({ startDate, endDate }) {
 
   const { timeFormat, dateFormat, dateYearFormat } = useDateTimeFormat();
 
-  // Format day label using relative terms when possible (Today, Tomorrow, etc)
   const formatDayLabel = useCallback(
     (time) => formatTime(time, dateFormat),
     [dateFormat]
   );
 
-  // Hourly marks with day labels
   const hourTimeline = useMemo(
     () => calculateHourTimeline(start, end, formatDayLabel),
     [start, end, formatDayLabel]
   );
 
+  useLayoutEffect(() => {
+    guideRef.current = listRef.current?.element ?? null;
+  });
+
   useEffect(() => {
-    const node = guideRef.current;
+    const node = listRef.current?.element;
     if (!node) return undefined;
 
     const handleScroll = () => {
@@ -419,7 +401,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
 
       const { scrollLeft } = node;
 
-      // Always sync if timeline is out of sync, even if ref matches
       if (
         timelineRef.current &&
         timelineRef.current.scrollLeft !== scrollLeft
@@ -432,7 +413,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
           isSyncingScroll.current = false;
         });
       } else if (scrollLeft !== guideScrollLeftRef.current) {
-        // Update ref even if timeline was already synced
+
         guideScrollLeftRef.current = scrollLeft;
         updateNowLine();
       }
@@ -443,9 +424,8 @@ export default function TVChannelGuide({ startDate, endDate }) {
     return () => {
       node.removeEventListener('scroll', handleScroll);
     };
-  }, []);
+  }, [filteredChannels.length]);
 
-  // Update "now" every 60 seconds (on a 24h guide, per-second is imperceptible)
   useEffect(() => {
     const interval = setInterval(() => {
       setNow(getNow());
@@ -453,8 +433,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     return () => clearInterval(interval);
   }, []);
 
-  // Recover from browser tab throttling — when the user returns to the tab,
-  // force-refresh "now" so programs are remapped with current time values.
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (!document.hidden) {
@@ -466,24 +444,20 @@ export default function TVChannelGuide({ startDate, endDate }) {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
-  // Pixel offset for the "now" vertical line
   const nowPosition = useMemo(
     () => calculateNowPosition(now, start, end),
     [now, start, end]
   );
 
-  // Keep timelineStartMs in a ref for real-time now-line calculation
   const timelineStartMsRef = useRef(timelineStartMs);
   timelineStartMsRef.current = timelineStartMs;
 
-  // Update the now-line DOM element directly (no React re-render)
-  // Uses Date.now() for sub-minute precision to stay aligned with progress bars
   const updateNowLine = useCallback(() => {
     if (nowLineRef.current) {
       const nowPx = (Date.now() - timelineStartMsRef.current) * PX_PER_MS;
       nowLineRef.current.style.left = `${Math.round(nowPx + CHANNEL_WIDTH - guideScrollLeftRef.current)}px`;
     }
-    // Debounce horizontal culling update — fires 150ms after scrolling stops
+
     if (scrollDebounceRef.current) {
       clearTimeout(scrollDebounceRef.current);
     }
@@ -492,11 +466,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     }, 150);
   }, []);
 
-  // Advance now-line and all progress bars every second via direct DOM updates
-  // (no React re-renders). Using a single Date.now() per tick keeps everything in sync.
-  // Pixel positions are rounded to avoid sub-pixel rendering artifacts (line pulsing).
-  // Progress bar scaleX is adjusted to account for the card's gap offset so the
-  // fill edge aligns exactly with the now line on the timeline grid.
   useEffect(() => {
     const interval = setInterval(() => {
       const nowMs = Date.now();
@@ -515,7 +484,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     return () => clearInterval(interval);
   }, []);
 
-  // Clear debounce timeout on unmount
   useEffect(() => {
     return () => {
       if (scrollDebounceRef.current) {
@@ -524,7 +492,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     };
   }, []);
 
-  // Sync now-line whenever nowPosition changes (every 60s)
   useEffect(() => {
     updateNowLine();
   }, [nowPosition, updateNowLine]);
@@ -549,14 +516,12 @@ export default function TVChannelGuide({ startDate, endDate }) {
         const delta = event.deltaX !== 0 ? event.deltaX : event.deltaY;
         const newScrollLeft = guide.scrollLeft + delta;
 
-        // Set both guide and timeline scroll positions
         if (typeof guide.scrollTo === 'function') {
           guide.scrollTo({ left: newScrollLeft, behavior: 'auto' });
         } else {
           guide.scrollLeft = newScrollLeft;
         }
 
-        // Also sync timeline immediately
         if (timeline) {
           if (typeof timeline.scrollTo === 'function') {
             timeline.scrollTo({ left: newScrollLeft, behavior: 'auto' });
@@ -565,7 +530,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
           }
         }
 
-        // Update the ref to keep state in sync
         guideScrollLeftRef.current = newScrollLeft;
         updateNowLine();
       }
@@ -583,13 +547,12 @@ export default function TVChannelGuide({ startDate, endDate }) {
     };
   }, []);
 
-  // Fallback: continuously monitor for any scroll changes
   useEffect(() => {
     let rafId = null;
     let lastCheck = 0;
 
     const checkSync = (timestamp) => {
-      // Throttle to check every 100ms instead of every frame
+
       if (timestamp - lastCheck > 100) {
         const guide = guideRef.current;
         const timeline = timelineRef.current;
@@ -630,22 +593,21 @@ export default function TVChannelGuide({ startDate, endDate }) {
 
       const currentScroll = guide.scrollLeft;
 
-      // Check if scroll position has changed
       if (currentScroll !== lastScrollLeft) {
         timeline.scrollLeft = currentScroll;
         guideScrollLeftRef.current = currentScroll;
         updateNowLine();
         lastScrollLeft = currentScroll;
         stableFrames = 0;
-        return true; // Still scrolling
+        return true;
       } else {
         stableFrames++;
-        return stableFrames < 10; // Continue for 10 stable frames to catch late updates
+        return stableFrames < 10;
       }
     };
 
     const startPolling = () => {
-      if (rafId) return; // Already polling
+      if (rafId) return;
 
       const poll = () => {
         const shouldContinue = isTouching || syncScrollPositions();
@@ -690,7 +652,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
     const handleTouchEnd = () => {
       isTouching = false;
       lastTouchX = null;
-      // Polling continues until scroll stabilizes
+
     };
 
     tvGuide.addEventListener('touchstart', handleTouchStart, { passive: true });
@@ -737,14 +699,8 @@ export default function TVChannelGuide({ startDate, endDate }) {
     });
   }, []);
 
-  // Holds the scroll position to restore after a filter-induced remount.
-  // null means "use the default scroll-to-now on first load".
   const savedScrollLeftRef = useRef(null);
 
-  // When channels become empty (filter transition unmounts the list), save the
-  // current scroll position so we can restore it once new channels arrive.
-  // Only save if the initial scroll has already happened — otherwise the saved
-  // position would be 0 (the DOM default) and we'd skip the scroll-to-now.
   useEffect(() => {
     if (filteredChannels.length === 0) {
       if (initialScrollComplete) {
@@ -754,17 +710,14 @@ export default function TVChannelGuide({ startDate, endDate }) {
     }
   }, [filteredChannels.length, initialScrollComplete]);
 
-  // Scroll on initial load, or restore saved position after a filter transition.
-  // Guard with guideRef.current — the VariableSizeList outer div is null while
-  // unmounted, so we must wait until it remounts before calling syncScrollLeft.
   useEffect(() => {
     if (programs.length > 0 && !initialScrollComplete && guideRef.current) {
       if (savedScrollLeftRef.current !== null) {
-        // Restore where the user was before the filter change
+
         syncScrollLeft(savedScrollLeftRef.current);
         savedScrollLeftRef.current = null;
       } else {
-        // Genuine first load — scroll to current time
+
         syncScrollLeft(calculateScrollPosition(now, start));
       }
       setInitialScrollComplete(true);
@@ -778,8 +731,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
     filteredChannels.length,
   ]);
 
-  // Warm-ahead: when the viewport nears a loaded edge, fetch the adjacent
-  // 12h chunk (programs only). Soft-cull when span exceeds KEEP_MS.
   const extendProgramWindow = useCallback(
     async (direction) => {
       const range = loadedRangeRef.current;
@@ -810,10 +761,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
         const guideNode = guideRef.current;
         const viewportWidth = guideNode?.clientWidth || guideWidth || 0;
 
-        // Functional merge so concurrent forward/backward completes do not
-        // clobber each other. Re-read loadedRange inside the updater for the
-        // same reason. Scroll deltas use hour-aligned display origins so they
-        // track the rendered timeline, not the exact API window.
         let originDelta = 0;
         let cullDelta = 0;
         let finalRange = null;
@@ -902,8 +849,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
     const range = loadedRangeRef.current || loadedRange;
     const guideNode = guideRef.current;
     const viewportWidth = guideNode?.clientWidth || guideWidth || 0;
-    // Prefer the live ref: settledScrollLeft can lag behind syncScrollLeft
-    // on first paint and would falsely trigger a backward prefetch.
+
     const scrollLeft = guideScrollLeftRef.current;
     const view = viewportTimeRange(
       timelineStartMs,
@@ -989,7 +935,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
           : {}),
       });
       await evaluateSeriesRulesByTvgId(program.tvg_id);
-      // recordings_refreshed WS event triggers the debounced fetchRecordings()
+
       showNotification({
         title: mode === 'new' ? 'Record new episodes' : 'Record all episodes',
       });
@@ -1050,8 +996,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
       return;
     }
 
-    // Soft-cull (or a far scroll) dropped "now" out of the loaded window.
-    // Reload the default around-now range, then let the scroll effect jump.
     (async () => {
       const epoch = ++windowEpochRef.current;
       extendInflightRef.current = { forward: false, backward: false };
@@ -1215,7 +1159,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
                 overflow: 'hidden',
               }}
             >
-              {/* Row 1: Title with recording indicator */}
+              {}
               <Text
                 component="div"
                 size="md"
@@ -1243,7 +1187,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
                 </Group>
               </Text>
 
-              {/* Row 2: S/E badge + Subtitle or description fallback */}
+              {}
               {(seasonEpisodeLabel ||
                 program.sub_title ||
                 program.description) && (
@@ -1285,7 +1229,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
                 </Group>
               )}
 
-              {/* Row 3: Time + LIVE/NEW badges */}
+              {}
               <Group gap={4} wrap="nowrap" style={{ overflow: 'hidden' }}>
                 <Text
                   size="sm"
@@ -1330,7 +1274,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
               </Group>
             </Box>
 
-            {/* Progress bar for currently-airing programs — updated every second via DOM */}
+            {}
             {isLive &&
               (() => {
                 const durationMs = programEndMs - programStartMs;
@@ -1411,7 +1355,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         guideWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1200),
       timelineStartMs,
-      settledScrollLeft, // triggers row re-renders after scrolling stops
+      settledScrollLeft,
     }),
     [
       filteredChannels,
@@ -1427,33 +1371,21 @@ export default function TVChannelGuide({ startDate, endDate }) {
   );
 
   useEffect(() => {
-    if (listRef.current) {
-      listRef.current.resetAfterIndex(0, true);
-    }
-  }, [rowHeights]);
-
-  useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollToItem(0);
-    }
+    listRef.current?.scrollToRow({ index: 0, align: 'start' });
   }, [searchQuery, selectedGroupId, selectedProfileId]);
 
-  // Create profile options for dropdown
   const profileOptions = useMemo(() => getProfileOptions(profiles), [profiles]);
 
-  // Clear all filters
   const clearFilters = () => {
     setSearchQuery('');
     setSelectedGroupId('all');
     setSelectedProfileId('all');
   };
 
-  // Handle group selection changes, ensuring null becomes 'all'
   const handleGroupChange = (value) => {
     setSelectedGroupId(value || 'all');
   };
 
-  // Handle profile selection changes, ensuring null becomes 'all'
   const handleProfileChange = (value) => {
     setSelectedProfileId(value || 'all');
   };
@@ -1477,7 +1409,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
       c="#ffffff"
       ff={'Roboto, sans-serif'}
     >
-      {/* Sticky top bar */}
+      {}
       <Flex
         direction="column"
         style={{
@@ -1488,7 +1420,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         p={'12px 20px'}
         top={0}
       >
-        {/* Title and current time */}
+        {}
         <Flex justify="space-between" align="center" mb={12}>
           <Title order={3} fw={'bold'}>
             TV Guide
@@ -1511,13 +1443,13 @@ export default function TVChannelGuide({ startDate, endDate }) {
           </Flex>
         </Flex>
 
-        {/* Filter controls */}
+        {}
         <Flex gap="md" align="center">
           <TextInput
             placeholder="Search channels..."
             value={searchQuery}
             onChange={handleChangeSearchQuery}
-            w={'250px'} // Reduced width from flex: 1
+            w={'250px'}
             leftSection={<Search size={16} />}
             rightSection={
               searchQuery ? (
@@ -1537,18 +1469,18 @@ export default function TVChannelGuide({ startDate, endDate }) {
             placeholder="Filter by group"
             data={groupOptions}
             value={selectedGroupId}
-            onChange={handleGroupChange} // Use the new handler
+            onChange={handleGroupChange}
             w={'220px'}
-            clearable={allowAllGroups} // Allow clearing the selection
+            clearable={allowAllGroups}
           />
 
           <Select
             placeholder="Filter by profile"
             data={profileOptions}
             value={selectedProfileId}
-            onChange={handleProfileChange} // Use the new handler
+            onChange={handleProfileChange}
             w={'180px'}
-            clearable={true} // Allow clearing the selection
+            clearable={true}
           />
 
           {(searchQuery !== '' ||
@@ -1581,7 +1513,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         </Flex>
       </Flex>
 
-      {/* Guide container with headers and scrollable content */}
+      {}
       <Box
         style={{
           flexDirection: 'column',
@@ -1589,7 +1521,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         display={'flex'}
         h={'calc(100vh - 120px)'}
       >
-        {/* Logo header - Sticky, non-scrollable */}
+        {}
         <Box
           style={{
             zIndex: 100,
@@ -1598,13 +1530,13 @@ export default function TVChannelGuide({ startDate, endDate }) {
           display={'flex'}
           top={0}
         >
-          {/* Logo header cell - sticky in both directions */}
+          {}
           <Box
             style={{
               flexShrink: 0,
               backgroundColor: '#18181B',
               borderBottom: '1px solid #27272A',
-              borderRight: '1px solid #27272A', // Increased border width
+              borderRight: '1px solid #27272A',
               zIndex: 200,
             }}
             w={CHANNEL_WIDTH}
@@ -1614,7 +1546,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
             left={0}
           />
 
-          {/* Timeline header with its own scrollbar */}
+          {}
           <Box
             style={{
               flex: 1,
@@ -1630,7 +1562,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
               }}
               pos="relative"
               onScroll={handleTimelineScroll}
-              onWheel={handleTimelineWheel} // Add wheel event handler
+              onWheel={handleTimelineWheel}
             >
               <Box
                 style={{
@@ -1652,7 +1584,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
           </Box>
         </Box>
 
-        {/* Main scrollable container for program content */}
+        {}
         <Box
           ref={guideContainerRef}
           style={{
@@ -1676,7 +1608,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
               bottom={0}
               w={'2px'}
             >
-              {/* Now-marker triangle at top of line */}
+              {}
               <Box
                 pos="absolute"
                 top={-1}
@@ -1694,21 +1626,17 @@ export default function TVChannelGuide({ startDate, endDate }) {
           )}
 
           {filteredChannels.length > 0 ? (
-            <VariableSizeList
+            <List
               className="guide-list-outer"
-              height={virtualizedHeight}
-              width={virtualizedWidth}
-              itemCount={filteredChannels.length}
-              itemSize={getItemSize}
-              estimatedItemSize={PROGRAM_HEIGHT}
-              itemKey={itemKey}
-              itemData={listData}
-              ref={listRef}
-              outerRef={guideRef}
+              style={{ height: virtualizedHeight, width: virtualizedWidth }}
+              rowCount={filteredChannels.length}
+              rowHeight={getItemSize}
+              rowKey={itemKey}
+              rowProps={listData}
+              listRef={listRef}
               overscanCount={3}
-            >
-              {GuideRow}
-            </VariableSizeList>
+              rowComponent={GuideRow}
+            />
           ) : (
             <Box p={'30px'} ta="center" color="#a0aec0">
               <Text size="lg">No channels match your filters</Text>
@@ -1720,7 +1648,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         </Box>
       </Box>
 
-      {/* Record choice modal */}
+      {}
       {recordChoiceOpen && recordChoiceProgram && (
         <ErrorBoundary inline>
           <Suspense fallback={<LoadingOverlay />}>
@@ -1751,7 +1679,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         </ErrorBoundary>
       )}
 
-      {/* Series rules modal */}
+      {}
       {rulesOpen && (
         <ErrorBoundary inline>
           <Suspense fallback={<LoadingOverlay />}>
@@ -1765,7 +1693,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         </ErrorBoundary>
       )}
 
-      {/* Program detail modal */}
+      {}
       {selectedProgram && (
         <ErrorBoundary inline>
           <Suspense fallback={<LoadingOverlay />}>

@@ -66,7 +66,6 @@ class UpdateChannelMembershipAuthTests(TestCase):
             format="json",
         )
 
-        # Scoped queryset hides foreign profiles rather than returning 403.
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.owner_membership.refresh_from_db()
         self.assertFalse(self.owner_membership.enabled)

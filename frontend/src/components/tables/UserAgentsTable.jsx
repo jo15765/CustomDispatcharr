@@ -24,7 +24,7 @@ const deleteUserAgents = async (ids) => {
     try {
       await API.deleteUserAgent(id);
     } catch {
-      /* empty */
+
     }
   }
 };
@@ -35,8 +35,8 @@ const RowActions = ({ row, editUserAgent, handleDeleteUserAgent }) => {
     <>
       <ActionIcon
         variant="transparent"
-        size="sm" // Makes the button smaller
-        color="yellow.5" // Red color for delete actions
+        size="sm"
+        color="yellow.5"
         onClick={() => {
           editUserAgent(row.original);
         }}
@@ -46,7 +46,7 @@ const RowActions = ({ row, editUserAgent, handleDeleteUserAgent }) => {
       <ActionIcon
         variant="transparent"
         size="sm"
-        color="red.9" // Red color for delete actions
+        color="red.9"
         onClick={() => handleDeleteUserAgent(row.original.id)}
       >
         <SquareMinus size="18" /> {/* Small icon size */}
@@ -64,7 +64,7 @@ const UserAgentsTable = () => {
   const [tableSize] = useBrowserStorage('table-size', 'default');
 
   const columns = useMemo(
-    //column definitions...
+
     () => [
       {
         header: 'Name',

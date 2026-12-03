@@ -109,15 +109,12 @@ export default function BackupManager() {
   const [restoring, setRestoring] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Read user's preferences from settings
   const { fullDateTimeFormat, timeFormatSetting } = useDateTimeFormat();
   const [userTimezone] = useBrowserStorage('time-zone', getDefaultTimeZone());
   const is12Hour = timeFormatSetting === '12h';
 
-  // Warning suppression for confirmation dialogs
   const suppressWarning = useWarningsStore((s) => s.suppressWarning);
 
-  // Schedule state
   const [schedule, setSchedule] = useState({
     enabled: false,
     frequency: 'daily',
@@ -131,7 +128,6 @@ export default function BackupManager() {
   const [scheduleChanged, setScheduleChanged] = useState(false);
   const [scheduleType, setScheduleType] = useState('interval');
 
-  // For 12-hour display mode
   const [displayTime, setDisplayTime] = useState('3:00');
   const [timePeriod, setTimePeriod] = useState('AM');
 
@@ -242,14 +238,13 @@ export default function BackupManager() {
       setSchedule(settings);
       setScheduleType(settings.cron_expression ? 'cron' : 'interval');
 
-      // Initialize 12-hour display values
       const { time, period } = to12Hour(settings.time);
       setDisplayTime(time);
       setTimePeriod(period);
 
       setScheduleChanged(false);
     } catch {
-      // Ignore errors on initial load - settings may not exist yet
+
     } finally {
       setScheduleLoading(false);
     }
@@ -265,21 +260,19 @@ export default function BackupManager() {
     setScheduleChanged(true);
   };
 
-  // Handle time changes in 12-hour mode
   const handleTimeChange12h = (newTime, newPeriod) => {
     const time = newTime ?? displayTime;
     const period = newPeriod ?? timePeriod;
     setDisplayTime(time);
     setTimePeriod(period);
-    // Convert to 24h and update schedule
+
     const time24 = to24Hour(time, period);
     handleScheduleChange('time', time24);
   };
 
-  // Handle time changes in 24-hour mode
   const handleTimeChange24h = (value) => {
     handleScheduleChange('time', value);
-    // Also update 12h display state in case user switches formats
+
     const { time, period } = to12Hour(value);
     setDisplayTime(time);
     setTimePeriod(period);
@@ -288,7 +281,7 @@ export default function BackupManager() {
   const handleSaveSchedule = async () => {
     setScheduleSaving(true);
     try {
-      // Clear cron_expression if not in cron mode
+
       const scheduleToSave =
         scheduleType === 'cron'
           ? schedule
@@ -436,7 +429,7 @@ export default function BackupManager() {
 
   return (
     <Stack gap="md">
-      {/* Schedule Settings */}
+      {}
       <Stack gap="sm">
         <Group justify="space-between">
           <Text size="sm" fw={500}>
@@ -465,7 +458,7 @@ export default function BackupManager() {
           switchToCronLabel="Use custom cron schedule"
           switchToIntervalLabel="Use simple schedule"
         >
-          {/* Simple mode: frequency / time / day selectors */}
+          {}
           <Stack gap="sm">
             <Group align="flex-end" gap="xs" wrap="nowrap">
               <Select
@@ -604,7 +597,7 @@ export default function BackupManager() {
               </Button>
             </Group>
 
-            {/* Timezone info - only show in simple mode */}
+            {}
             {scheduleType !== 'cron' && schedule.enabled && schedule.time && (
               <Text size="xs" c="dimmed" mt="xs">
                 System Timezone: {userTimezone} • Backup will run at{' '}
@@ -615,7 +608,7 @@ export default function BackupManager() {
         )}
       </Stack>
 
-      {/* Backups List */}
+      {}
       <Stack gap={0}>
         <Paper>
           <Box

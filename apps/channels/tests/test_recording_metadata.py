@@ -17,9 +17,6 @@ from apps.channels.models import Channel, Recording, Logo
 from apps.channels.api_views import RecordingViewSet, LogoViewSet
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_admin():
     from django.contrib.auth import get_user_model
@@ -33,9 +30,6 @@ def _make_admin():
     return u
 
 
-# ---------------------------------------------------------------------------
-# update_metadata endpoint
-# ---------------------------------------------------------------------------
 
 class UpdateMetadataTests(TestCase):
     """Tests for POST /api/channels/recordings/{id}/update-metadata/"""
@@ -123,7 +117,6 @@ class UpdateMetadataTests(TestCase):
             response = self._update(rec, {"title": "   ", "description": "Valid desc"})
         self.assertEqual(response.status_code, 200)
         rec.refresh_from_db()
-        # Title should remain unchanged since the whitespace-only value is not applied
         self.assertEqual(rec.custom_properties["program"]["title"], "Original")
         self.assertEqual(rec.custom_properties["program"]["description"], "Valid desc")
 
@@ -165,9 +158,6 @@ class UpdateMetadataTests(TestCase):
         self.assertEqual(rec.custom_properties["program"]["title"], "Resilient")
 
 
-# ---------------------------------------------------------------------------
-# refresh_artwork endpoint
-# ---------------------------------------------------------------------------
 
 class RefreshArtworkTests(TestCase):
     """Tests for POST /api/channels/recordings/{id}/refresh-artwork/"""
@@ -223,7 +213,7 @@ class RefreshArtworkTests(TestCase):
         self.channel.logo = logo
         self.channel.save()
         rec = self._make_rec({
-            "poster_logo_id": 999,  # existing real poster
+            "poster_logo_id": 999,
             "poster_url": "https://tmdb.com/real-poster.jpg",
         })
 
@@ -232,7 +222,6 @@ class RefreshArtworkTests(TestCase):
             request = self.factory.post(f"/api/channels/recordings/{rec.id}/refresh-artwork/")
             force_authenticate(request, user=self.user)
 
-            # Run synchronously by intercepting the thread
             captured_fn = None
             def capture_thread(*args, **kwargs):
                 nonlocal captured_fn
@@ -246,7 +235,6 @@ class RefreshArtworkTests(TestCase):
                 view(request, pk=rec.id)
 
         rec.refresh_from_db()
-        # Existing poster should be preserved — not downgraded to channel logo
         self.assertEqual(rec.custom_properties.get("poster_logo_id"), 999)
         self.assertEqual(rec.custom_properties.get("poster_url"), "https://tmdb.com/real-poster.jpg")
 
@@ -277,9 +265,6 @@ class RefreshArtworkTests(TestCase):
         self.assertEqual(rec.custom_properties.get("poster_url"), "https://tmdb.com/new-poster.jpg")
 
 
-# ---------------------------------------------------------------------------
-# Logo proxy negative cache
-# ---------------------------------------------------------------------------
 
 class LogoNegativeCacheTests(TestCase):
     """Tests for the shared image_fetch_failures negative cache via LogoViewSet.cache()."""
@@ -320,7 +305,7 @@ class LogoNegativeCacheTests(TestCase):
     def test_expired_cache_entry_allows_retry(self):
         """After TTL expires, a new request is made."""
         logo = Logo.objects.create(name="Expired", url="https://expired.com/logo.png")
-        self._failures["https://expired.com/logo.png"] = time_mod.monotonic() - 1  # already expired
+        self._failures["https://expired.com/logo.png"] = time_mod.monotonic() - 1
 
         png = b"\x89PNG\r\n\x1a\n" + b"img"
         mock_resp = MagicMock(status_code=200)
@@ -335,7 +320,7 @@ class LogoNegativeCacheTests(TestCase):
         """A successful fetch removes the URL from the failure cache."""
         url = "https://recovered.com/logo.png"
         logo = Logo.objects.create(name="Recovered", url=url)
-        self._failures[url] = time_mod.monotonic() - 1  # expired
+        self._failures[url] = time_mod.monotonic() - 1
 
         png = b"\x89PNG\r\n\x1a\n" + b"img"
         mock_resp = MagicMock(status_code=200)
@@ -359,9 +344,8 @@ class LogoNegativeCacheTests(TestCase):
     def test_eviction_when_cache_exceeds_256(self):
         """Stale entries are evicted when the cache grows past 256."""
         now = time_mod.monotonic()
-        # Fill with 257 expired entries
         for i in range(257):
-            self._failures[f"https://old-{i}.com/x.png"] = now - 1  # already expired
+            self._failures[f"https://old-{i}.com/x.png"] = now - 1
 
         logo = Logo.objects.create(name="Trigger", url="https://trigger-evict.com/logo.png")
         import requests
@@ -369,8 +353,6 @@ class LogoNegativeCacheTests(TestCase):
              patch("core.image_proxy.CoreSettings.get_default_user_agent", return_value="Test/1.0"):
             self._fetch_logo(logo)
 
-        # Expired entries should be evicted
         old_entries = [k for k in self._failures if k.startswith("https://old-")]
         self.assertEqual(len(old_entries), 0)
-        # New failure entry should exist
         self.assertIn("https://trigger-evict.com/logo.png", self._failures)

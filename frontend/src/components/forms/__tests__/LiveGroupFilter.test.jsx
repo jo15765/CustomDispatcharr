@@ -2,16 +2,13 @@ import React, { useState } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ───────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/streamProfiles', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useSmartLogos', () => ({
   useChannelLogoSelection: vi.fn(),
 }));
 
-// ── Child component mocks ─────────────────────────────────────────────────────
 vi.mock('../GroupConfigureModal', () => ({
   default: ({ opened, onDone, onCancel, group, children }) =>
     opened ? (
@@ -100,9 +97,8 @@ vi.mock('../Logo.jsx', () => ({
     ) : null,
 }));
 
-// ── Utility mocks ─────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/LiveGroupFilterUtils.js', () => ({
-  // Real cleanup so debounced regex-preview timers do not leak across tests.
+
   abortTimers: (timerRef, abortRef) => {
     Object.values(timerRef.current).forEach((t) => clearTimeout(t));
     timerRef.current = {};
@@ -110,7 +106,7 @@ vi.mock('../../../utils/forms/LiveGroupFilterUtils.js', () => ({
       try {
         c.abort();
       } catch {
-        // ignore
+
       }
     });
     abortRef.current = {};
@@ -135,7 +131,6 @@ vi.mock('../../../utils/forms/LiveGroupFilterUtils.js', () => ({
   rangeFor: vi.fn(() => null),
 }));
 
-// ── Mantine core mock ─────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   ActionIcon: ({ children, onClick, disabled }) => (
     <button data-testid="action-icon" onClick={onClick} disabled={disabled}>
@@ -206,7 +201,6 @@ vi.mock('@mantine/core', async () => ({
   Tooltip: ({ children }) => <>{children}</>,
 }));
 
-// ── lucide-react mock ─────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   CircleCheck: () => <svg data-testid="icon-circle-check" />,
   CircleX: () => <svg data-testid="icon-circle-x" />,
@@ -214,7 +208,6 @@ vi.mock('lucide-react', () => ({
   Settings: () => <svg data-testid="icon-cog" />,
 }));
 
-// ── Imports after mocks ───────────────────────────────────────────────────────
 import LiveGroupFilter from '../LiveGroupFilter';
 import useChannelsStore from '../../../store/channels';
 import useStreamProfilesStore from '../../../store/streamProfiles';
@@ -226,7 +219,6 @@ import {
   isGroupVisible,
 } from '../../../utils/forms/LiveGroupFilterUtils.js';
 
-// ── Factories ─────────────────────────────────────────────────────────────────
 const makeGroup = (overrides = {}) => ({
   channel_group: 1,
   name: 'Sports',
@@ -247,7 +239,6 @@ const makePlaylist = (overrides = {}) => ({
   ...overrides,
 });
 
-// ── Stateful wrapper ──────────────────────────────────────────────────────────
 const Wrapper = ({
   initialGroups = [],
   initialAutoEnable = true,
@@ -266,7 +257,6 @@ const Wrapper = ({
   );
 };
 
-// ── Test setup helpers ────────────────────────────────────────────────────────
 describe('LiveGroupFilter', () => {
   let mockEnsureLogosLoaded;
   let mockFetchProfiles;
@@ -328,8 +318,6 @@ describe('LiveGroupFilter', () => {
       />
     );
   };
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the info alert', () => {
@@ -427,8 +415,6 @@ describe('LiveGroupFilter', () => {
     });
   });
 
-  // ── Mount effects ──────────────────────────────────────────────────────────
-
   describe('mount effects', () => {
     it('calls ensureLogosLoaded on mount', () => {
       renderWith({ ensureLogosLoaded: mockEnsureLogosLoaded });
@@ -491,12 +477,12 @@ describe('LiveGroupFilter', () => {
         }),
         initialGroups: [],
       });
-      // Init effect bails early — no group cards rendered
+
       expect(screen.queryByTestId('group-card')).not.toBeInTheDocument();
     });
 
     it('does not re-initialize groupStates for the same playlist/channelGroups key', async () => {
-      // Covers the lastInitKey guard preventing re-init on prop-reference changes
+
       const channelGroups = { 1: { id: 1, name: 'Sports' } };
       const playlist = makePlaylist({
         id: 1,
@@ -515,17 +501,14 @@ describe('LiveGroupFilter', () => {
         expect(screen.getByText('Sports')).toBeInTheDocument()
       );
 
-      // Re-render with identical playlist reference — init must not fire again
       vi.mocked(useChannelsStore).mockImplementation((sel) =>
         sel({ channelGroups })
       );
       rerender(<Wrapper initialGroups={[]} playlist={playlist} />);
-      // Still renders Sports; no duplicate init
+
       expect(screen.getAllByText('Sports')).toHaveLength(1);
     });
   });
-
-  // ── autoEnableNewGroupsLive checkbox ──────────────────────────────────────
 
   describe('autoEnableNewGroupsLive checkbox', () => {
     it('toggles off when clicked while checked', () => {
@@ -546,8 +529,6 @@ describe('LiveGroupFilter', () => {
       expect(cb).toBeChecked();
     });
   });
-
-  // ── Group text filter ──────────────────────────────────────────────────────
 
   describe('group text filter', () => {
     it('shows groups matching the filter and hides non-matching groups', () => {
@@ -595,8 +576,6 @@ describe('LiveGroupFilter', () => {
       );
     });
   });
-
-  // ── Status filter ──────────────────────────────────────────────────────────
 
   describe('status filter', () => {
     it('shows only enabled groups when Enabled filter is selected', () => {
@@ -651,8 +630,6 @@ describe('LiveGroupFilter', () => {
     });
   });
 
-  // ── Select Visible / Deselect Visible ─────────────────────────────────────
-
   describe('Select Visible / Deselect Visible', () => {
     it('Select Visible enables all currently visible groups', () => {
       renderWith({
@@ -662,7 +639,7 @@ describe('LiveGroupFilter', () => {
         ],
       });
       fireEvent.click(screen.getByText('Select Visible'));
-      // Both groups remain visible (isGroupVisible still returns true)
+
       expect(screen.getAllByTestId('group-card')).toHaveLength(2);
     });
 
@@ -673,14 +650,13 @@ describe('LiveGroupFilter', () => {
           makeGroup({ channel_group: 2, name: 'News', enabled: true }),
         ],
       });
-      // With status=all, isGroupVisible still returns true after deselect
+
       fireEvent.click(screen.getByText('Deselect Visible'));
       expect(screen.getAllByTestId('group-card')).toHaveLength(2);
     });
 
     it('Select Visible only applies to groups passing the current filter', () => {
-      // With Enabled filter active, only already-enabled groups are "visible"
-      // so disabling one and clicking Select Visible should not re-enable the hidden one
+
       renderWith({
         initialGroups: [
           makeGroup({ channel_group: 1, name: 'Sports', enabled: true }),
@@ -689,12 +665,10 @@ describe('LiveGroupFilter', () => {
       });
       fireEvent.click(screen.getByTestId('seg-enabled'));
       fireEvent.click(screen.getByText('Select Visible'));
-      // News (disabled) is not visible in Enabled filter, so it stays hidden
+
       expect(screen.queryByText('News')).not.toBeInTheDocument();
     });
   });
-
-  // ── Configure modal ────────────────────────────────────────────────────────
 
   describe('configure modal', () => {
     it('opens when the Cog ActionIcon is clicked', () => {
@@ -742,15 +716,13 @@ describe('LiveGroupFilter', () => {
       renderWith({
         initialGroups: [makeGroup({ channel_group: 1, name: 'Sports' })],
       });
-      // Open modal — snapshot is taken
+
       fireEvent.click(screen.getByTestId('icon-cog').closest('button'));
       await waitFor(() => screen.getByTestId('trigger-apply-group'));
 
-      // Mutate the group via AutoSyncAdvanced
       fireEvent.click(screen.getByTestId('trigger-apply-group'));
       expect(screen.getByText('Modified By Advanced')).toBeInTheDocument();
 
-      // Cancel should revert to the snapshot
       fireEvent.click(screen.getByTestId('modal-cancel'));
       expect(screen.getByText('Sports')).toBeInTheDocument();
       expect(
@@ -768,7 +740,6 @@ describe('LiveGroupFilter', () => {
       fireEvent.click(screen.getByTestId('trigger-apply-group'));
       fireEvent.click(screen.getByTestId('modal-done'));
 
-      // The modified name should persist
       expect(screen.getByText('Modified By Advanced')).toBeInTheDocument();
     });
 
@@ -790,8 +761,6 @@ describe('LiveGroupFilter', () => {
       });
     });
   });
-
-  // ── Logo upload modal ──────────────────────────────────────────────────────
 
   describe('logo upload modal', () => {
     const openLogoUpload = async () => {
@@ -832,7 +801,7 @@ describe('LiveGroupFilter', () => {
     });
 
     it('does not apply logo when onSuccess provides no logo', async () => {
-      // Test the logo === null guard: LogoForm calls onSuccess({ logo: null })
+
       vi.mock('./Logo.jsx', () => ({
         default: ({ isOpen, onSuccess }) =>
           isOpen ? (
@@ -844,21 +813,19 @@ describe('LiveGroupFilter', () => {
             </button>
           ) : null,
       }));
-      // Without a valid logo object, ensureLogosLoaded should not be called again
+
       renderWith({
         initialGroups: [makeGroup({ channel_group: 1 })],
         ensureLogosLoaded: mockEnsureLogosLoaded,
       });
       await openLogoUpload();
-      // If the null-logo button renders, click it; otherwise the modal just closes
+
       const nullBtn = screen.queryByTestId('logo-success-null');
       if (nullBtn) fireEvent.click(nullBtn);
-      // ensureLogosLoaded should only have been called once (on mount)
+
       expect(mockEnsureLogosLoaded).toHaveBeenCalledTimes(1);
     });
   });
-
-  // ── scheduleRegexPreview ───────────────────────────────────────────────────
 
   describe('scheduleRegexPreview (via AutoSyncAdvanced)', () => {
     it('passes onScheduleRegexPreview to AutoSyncAdvanced and it triggers without error', async () => {
@@ -871,12 +838,11 @@ describe('LiveGroupFilter', () => {
     });
 
     it('clears regexPreview state when all pattern fields are empty', async () => {
-      // scheduleRegexPreview with empty opts should not call getStreamsRegexPreview
+
       renderWith({ initialGroups: [makeGroup({ channel_group: 1 })] });
       fireEvent.click(screen.getByTestId('icon-cog').closest('button'));
       await waitFor(() => screen.getByTestId('auto-sync-advanced'));
-      // Trigger with empty patterns by mounting a group with no patterns set
-      // (the useEffect on configuringGroup?.channel_group fires getRegexOptions with empty strings)
+
       expect(getStreamsRegexPreview).not.toHaveBeenCalled();
     });
 
@@ -905,8 +871,6 @@ describe('LiveGroupFilter', () => {
     });
   });
 
-  // ── applyGroupChange ───────────────────────────────────────────────────────
-
   describe('applyGroupChange (via AutoSyncAdvanced)', () => {
     it('updates only the target group in groupStates', async () => {
       renderWith({
@@ -915,13 +879,12 @@ describe('LiveGroupFilter', () => {
           makeGroup({ channel_group: 2, name: 'News' }),
         ],
       });
-      // Group cards will be sorted alphabetically, so the first cog button corresponds to the "News" group, not "Sports" — ensure we target the correct one
+
       const cogButtons = screen.getAllByTestId('icon-cog');
       fireEvent.click(cogButtons[1].closest('button'));
       await waitFor(() => screen.getByTestId('trigger-apply-group'));
       fireEvent.click(screen.getByTestId('trigger-apply-group'));
 
-      // Group 1 name changed; Group 2 unchanged
       expect(screen.getByText('Modified By Advanced')).toBeInTheDocument();
       expect(screen.getByText('News')).toBeInTheDocument();
     });

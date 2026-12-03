@@ -1,4 +1,4 @@
-// Deduplicate in-progress and upcoming by program id or channel+slot
+
 const dedupeByProgramOrSlot = (arr) => {
   const out = [];
   const sigs = new Set();
@@ -19,7 +19,7 @@ const dedupeByProgramOrSlot = (arr) => {
 };
 
 const dedupeById = (list, toUserTime, completed, now, inProgress, upcoming) => {
-  // ID-based dedupe guard in case store returns duplicates
+
   const seenIds = new Set();
   for (const rec of list) {
     if (rec && rec.id != null) {
@@ -56,7 +56,6 @@ export const categorizeRecordings = (recordings, toUserTime, now) => {
     (a, b) => toUserTime(b.start_time) - toUserTime(a.start_time)
   );
 
-  // Group upcoming by series title+tvg_id (keep only next episode)
   const upcomingDedup = dedupeByProgramOrSlot(upcoming).sort(
     (a, b) => toUserTime(a.start_time) - toUserTime(b.start_time)
   );

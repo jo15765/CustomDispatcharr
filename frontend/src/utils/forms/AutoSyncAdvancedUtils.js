@@ -1,15 +1,15 @@
 import API from '../../api.js';
 
 export const getEpgSourceValue = (cp) => {
-  // Show custom EPG if set
+
   if (cp?.custom_epg_id !== undefined && cp?.custom_epg_id !== null) {
     return cp.custom_epg_id.toString();
   }
-  // Show "No EPG" if force_dummy_epg is set
+
   if (cp?.force_dummy_epg) {
     return '0';
   }
-  // Otherwise show empty/placeholder
+
   return null;
 };
 
@@ -37,8 +37,6 @@ export const repackGroupChannels = (playlist, group) => {
   return API.repackGroupChannels(playlist.id, group.channel_group);
 };
 
-// Header line for the preview box. Adds a scan-cap suffix when the
-// backend only scanned the first SCAN_CAP streams of the group.
 export const formatPreviewSummary = (label, result) => {
   if (!result) return null;
   const { match_count, total_in_group, total_scanned, scan_limit_hit } = result;

@@ -16,7 +16,6 @@ from dispatcharr.utils import get_client_ip, network_access_allowed
 
 logger = logging.getLogger(__name__)
 
-# Failure markers used when building error responses (and in tests).
 XC_AUTH_NETWORK = "network"
 XC_AUTH_CREDENTIALS = "credentials"
 XC_AUTH_RATE_LIMIT = "rate_limit"
@@ -111,7 +110,6 @@ def authorize_xc_client(request, username, password, network_key):
     cache, scope ``xc_auth``). Successful auth and network denials do not
     consume that budget.
     """
-    # System-wide allowlist (CoreSettings), no user row involved.
     system_network_ok = network_access_allowed(request, network_key, user=None)
     if not system_network_ok:
         return None, xc_auth_error_response(XC_AUTH_NETWORK)
@@ -127,7 +125,6 @@ def authorize_xc_client(request, username, password, network_key):
     if user is None:
         return _xc_credential_failure(request, username)
 
-    # Per-user allowed_networks (and system list again inside the helper).
     user_network_ok = network_access_allowed(request, network_key, user=user)
     if not user_network_ok:
         return None, xc_auth_error_response(XC_AUTH_NETWORK)

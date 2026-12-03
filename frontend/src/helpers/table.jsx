@@ -1,4 +1,3 @@
-// frontend/src/helpers/table.js
 
 export default {
   defaultProperties: {
@@ -45,11 +44,11 @@ export default {
     },
     mantineTableBodyCellProps: {
       style: {
-        // py: 0,
+
         paddingLeft: 10,
         paddingRight: 10,
         borderColor: '#444',
-        // color: '#E0E0E0',
+
         fontSize: '0.85rem',
       },
     },
@@ -60,11 +59,10 @@ export default {
         paddingTop: 2,
         paddingBottom: 2,
         fontWeight: 'normal',
-        // color: '#CFCFCF',
+
         backgroundColor: '#3F3F46',
         borderColor: '#444',
-        // fontWeight: 600,
-        // fontSize: '0.8rem',
+
       },
     },
   },

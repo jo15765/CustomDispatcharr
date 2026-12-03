@@ -8,5 +8,4 @@ class VODConfig(AppConfig):
 
     def ready(self):
         """Initialize VOD app when Django is ready"""
-        # Import models to ensure they're registered
         from . import models

@@ -55,7 +55,7 @@ class LogFilesEndpointTests(TestCase):
         self.assertEqual(names, {"dispatcharr.log", "dispatcharr.log.1"})
         for entry in payload["files"]:
             self.assertGreater(entry["size"], 0)
-            self.assertIn("T", entry["modified"])  # ISO timestamp
+            self.assertIn("T", entry["modified"])
 
     def test_list_reports_whether_anything_is_writing_these_files(self):
         response = self.client.get("/api/core/logs/")
@@ -88,7 +88,6 @@ class LogFilesEndpointTests(TestCase):
         payload = response.json()
         self.assertTrue(payload["truncated"])
         self.assertLessEqual(len(payload["content"]), log_files.MAX_VIEW_BYTES)
-        # Line-boundary start: content begins with a full line
         self.assertTrue(payload["content"].startswith("x"))
         self.assertEqual(len(payload["content"]) % 100, 0)
 
@@ -99,14 +98,12 @@ class LogFilesEndpointTests(TestCase):
             for i in range(10):
                 f.write(b"%d" % i + b"x" * 8 + b"\n")
 
-        # 50 is exactly where line 5 begins.
         with mock.patch.object(log_files, "MAX_VIEW_BYTES", 50):
             payload = self.client.get("/api/core/logs/dispatcharr.log.9/").json()
         self.assertTrue(payload["truncated"])
         self.assertEqual(len(payload["content"]), 50)
         self.assertTrue(payload["content"].startswith("5xxxxxxxx\n"))
 
-        # 45 lands mid-line, and there the partial record has to go.
         with mock.patch.object(log_files, "MAX_VIEW_BYTES", 45):
             payload = self.client.get("/api/core/logs/dispatcharr.log.9/").json()
         self.assertTrue(payload["content"].startswith("6xxxxxxxx\n"))
@@ -126,7 +123,6 @@ class LogFilesEndpointTests(TestCase):
         real_open = open
 
         def rotating_open(path, *args, **kwargs):
-            # Rotate exactly once, the way the collector does, as the view opens.
             if path == live and not getattr(rotating_open, "fired", False):
                 rotating_open.fired = True
                 os.replace(live, live + ".9")
@@ -140,7 +136,6 @@ class LogFilesEndpointTests(TestCase):
             response = self.client.get("/api/core/logs/dispatcharr.log/")
 
         self.assertEqual(response.status_code, 200)
-        # Sized from the handle: the fresh file is served whole, not seeked past.
         self.assertEqual(response.json()["content"], "new\n")
         self.assertFalse(response.json()["truncated"])
 
@@ -162,7 +157,6 @@ class LogFilesEndpointTests(TestCase):
         with open(live, "a") as f:
             f.write("complete\npartial-so-far")
         first = self.client.get("/api/core/logs/dispatcharr.log/").json()
-        # The fragment is held back; the cursor stays in front of it.
         self.assertEqual(first["content"], "line one\nline two\ncomplete\n")
 
         with open(live, "a") as f:
@@ -178,7 +172,6 @@ class LogFilesEndpointTests(TestCase):
         live = os.path.join(self.log_dir, "dispatcharr.log")
         first = self.client.get("/api/core/logs/dispatcharr.log/").json()
 
-        # The collector's rotation, then a new file grown past the old offset.
         os.replace(live, live + ".9")
         with open(live, "w") as f:
             f.write("fresh one\nfresh two\nfresh three\n")
@@ -187,7 +180,6 @@ class LogFilesEndpointTests(TestCase):
             "/api/core/logs/dispatcharr.log/", {"cursor": first["cursor"]}
         ).json()
         self.assertTrue(second["reset"])
-        # Every line of the new file, not the slice past a meaningless offset.
         self.assertEqual(second["content"], "fresh one\nfresh two\nfresh three\n")
 
     def test_cursor_beyond_a_gap_falls_back_to_the_tail(self):
@@ -229,7 +221,6 @@ class LogFilesEndpointTests(TestCase):
     def test_cursor_is_ignored_when_malformed(self):
         inode = os.stat(os.path.join(self.log_dir, "dispatcharr.log")).st_ino
         bad_cursors = ("", "garbage", "12-", "-5", "abc-def")
-        # Characters isdigit() accepts but int() rejects, and int()'s digit limit.
         bad_cursors += (f"{inode}-\u00b2", f"{inode}-" + "9" * 5000)
         for bad in bad_cursors:
             response = self.client.get(
@@ -248,7 +239,6 @@ class LogFilesEndpointTests(TestCase):
         )
 
     def test_endpoints_serve_only_the_log_family(self):
-        # DISPATCHARR_LOG_DIR may point at a data root; view and download are not a file server.
         for name in ("secrets.env", "dispatcharr.logevil", "dispatcharr.log.bak"):
             with open(os.path.join(self.log_dir, name), "w") as f:
                 f.write("nothing to see")
@@ -260,7 +250,6 @@ class LogFilesEndpointTests(TestCase):
                 404,
                 name,
             )
-        # A role-suffixed live file and its rotation are in the family.
         for name in ("dispatcharr.log-celery", "dispatcharr.log-celery.1"):
             with open(os.path.join(self.log_dir, name), "w") as f:
                 f.write("role log\n")
@@ -269,7 +258,6 @@ class LogFilesEndpointTests(TestCase):
             )
 
     def test_resolver_rejects_traversal_and_dotfiles(self):
-        # A traversal URL never reaches this view; it decodes to a slashed path the SPA serves.
         self.assertIsNone(log_files._resolve("../secret.txt"))
         self.assertIsNone(log_files._resolve("..%2f..%2fetc%2fpasswd"))
         self.assertIsNone(log_files._resolve("/etc/passwd"))
@@ -287,7 +275,6 @@ class LogFilesEndpointTests(TestCase):
         fd, outside = tempfile.mkstemp(prefix="dispatcharr-escape-")
         os.close(fd)
         self.addCleanup(os.remove, outside)
-        # Family-named so the realpath gate is load-bearing, not the name filter.
         os.symlink(outside, os.path.join(self.log_dir, "dispatcharr.log.8"))
         self.assertIsNone(log_files._resolve("dispatcharr.log.8"))
 

@@ -1,6 +1,4 @@
-/**
- * Tests for the EPG preview fetch logic used in Channel.jsx.
- */
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 
@@ -145,7 +143,7 @@ describe('Channel EPG preview hook', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    // Backoff ramps to a 15s cap; advance past the 180s deadline that bounds the loop.
+
     for (let elapsed = 0; elapsed <= 190000; elapsed += 15100) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15100);

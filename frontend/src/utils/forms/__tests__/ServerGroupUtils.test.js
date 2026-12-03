@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Mocks ──────────────────────────────────────────────────────────────────────
-
 vi.mock('../../../api', () => ({
   default: {
     addServerGroup: vi.fn(),
@@ -14,8 +12,6 @@ vi.mock('@hookform/resolvers/yup', () => ({
   yupResolver: vi.fn(() => mockResolver),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
-
 import API from '../../../api';
 import { yupResolver } from '@hookform/resolvers/yup';
 import {
@@ -24,15 +20,11 @@ import {
   updateServerGroup,
 } from '../ServerGroupUtils';
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ServerGroupUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(yupResolver).mockReturnValue(mockResolver);
   });
-
-  // ── getResolver ────────────────────────────────────────────────────────────
 
   describe('getResolver', () => {
     it('calls yupResolver with a schema and returns the result', () => {
@@ -52,8 +44,6 @@ describe('ServerGroupUtils', () => {
       expect(resolverB).toBe(mockResolver);
     });
   });
-
-  // ── addServerGroup ─────────────────────────────────────────────────────────
 
   describe('addServerGroup', () => {
     it('calls API.addServerGroup with the provided values', async () => {
@@ -82,8 +72,6 @@ describe('ServerGroupUtils', () => {
       await expect(addServerGroup({ name: 'Test' })).rejects.toThrow('Network error');
     });
   });
-
-  // ── updateServerGroup ──────────────────────────────────────────────────────
 
   describe('updateServerGroup', () => {
     it('calls API.updateServerGroup with the provided values', async () => {

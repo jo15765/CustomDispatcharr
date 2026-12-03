@@ -1,6 +1,5 @@
 import { Text } from '@mantine/core';
 
-// Short preview that triggers the details modal when clicked
 const RecordingSynopsis = ({ description, onOpen }) => {
   const truncated = description?.length > 140;
   const preview = truncated

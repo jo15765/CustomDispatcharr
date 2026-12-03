@@ -2,10 +2,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AccountInfoModal from '../AccountInfoModal';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -16,7 +14,6 @@ vi.mock('../../../utils/forms/AccountInfoModalUtils.js', () => ({
   refreshAccountInfo: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, loading, disabled }) => (
     <button
@@ -62,7 +59,6 @@ vi.mock('@mantine/core', () => ({
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   AlertTriangle: () => <svg data-testid="icon-alert-triangle" />,
   CheckCircle: () => <svg data-testid="icon-check-circle" />,
@@ -73,9 +69,6 @@ vi.mock('lucide-react', () => ({
   XCircle: () => <svg data-testid="icon-x-circle" />,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import usePlaylistsStore from '../../../store/playlists';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import {
@@ -84,9 +77,6 @@ import {
   refreshAccountInfo,
 } from '../../../utils/forms/AccountInfoModalUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const makeUserInfo = (overrides = {}) => ({
   username: 'testuser',
   status: 'Active',
@@ -125,15 +115,10 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('AccountInfoModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
@@ -156,8 +141,6 @@ describe('AccountInfoModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Rendering with profile data ────────────────────────────────────────────
 
   describe('rendering with profile data', () => {
     it('renders the username', () => {
@@ -198,8 +181,6 @@ describe('AccountInfoModal', () => {
     });
   });
 
-  // ── Store-based profile resolution ────────────────────────────────────────
-
   describe('store-based profile resolution', () => {
     it('uses fresh profile from store when available', () => {
       const freshProfile = makeProfile({
@@ -230,7 +211,7 @@ describe('AccountInfoModal', () => {
       setupMocks();
       const profileNoId = makeProfile({ id: undefined });
       render(<AccountInfoModal {...defaultProps({ profile: profileNoId })} />);
-      // Should not throw and should render without crash
+
       expect(screen.getByTestId('modal')).toBeInTheDocument();
     });
 
@@ -243,8 +224,6 @@ describe('AccountInfoModal', () => {
       expect(screen.getByTestId('modal')).toBeInTheDocument();
     });
   });
-
-  // ── Status badge ───────────────────────────────────────────────────────────
 
   describe('status badge', () => {
     it('renders a badge for Active status', () => {
@@ -288,8 +267,6 @@ describe('AccountInfoModal', () => {
     });
   });
 
-  // ── Expiry / time remaining ────────────────────────────────────────────────
-
   describe('expiry display', () => {
     it('renders "Expired" when getTimeRemaining returns "Expired"', () => {
       setupMocks({ timeRemaining: 'Expired' });
@@ -326,8 +303,6 @@ describe('AccountInfoModal', () => {
       expect(screen.getByTestId('modal')).toBeInTheDocument();
     });
   });
-
-  // ── Refresh button ─────────────────────────────────────────────────────────
 
   describe('refresh button', () => {
     it('calls refreshAccountInfo when refresh button is clicked', async () => {
@@ -370,7 +345,6 @@ describe('AccountInfoModal', () => {
       render(<AccountInfoModal {...defaultProps({ onRefresh })} />);
       fireEvent.click(screen.getByTestId('action-icon'));
 
-      // Wait for the async handleRefresh to complete
       await vi.runAllTimersAsync();
 
       expect(onRefresh).toHaveBeenCalled();
@@ -420,8 +394,6 @@ describe('AccountInfoModal', () => {
       consoleSpy.mockRestore();
     });
   });
-
-  // ── Null / missing profile ─────────────────────────────────────────────────
 
   describe('null or missing profile', () => {
     it('renders without crashing when profile is null', () => {

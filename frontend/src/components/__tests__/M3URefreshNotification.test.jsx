@@ -11,7 +11,6 @@ import useVODStore from '../../store/useVODStore';
 import API from '../../api';
 import { showNotification } from '../../utils/notificationUtils';
 
-// Mock all stores
 vi.mock('../../store/playlists', () => ({
   default: vi.fn(),
 }));
@@ -32,7 +31,6 @@ vi.mock('../../store/useVODStore', () => ({
   default: vi.fn(),
 }));
 
-// Mock API
 vi.mock('../../api', () => ({
   default: {
     refreshPlaylist: vi.fn(),
@@ -40,7 +38,6 @@ vi.mock('../../api', () => ({
   },
 }));
 
-// Mock notification utility
 vi.mock('../../utils/notificationUtils', () => ({
   showNotification: vi.fn(),
 }));
@@ -52,7 +49,7 @@ vi.mock('@mantine/core', async () => {
     Button: ({ children, onClick }) => (
       <button onClick={onClick}>{children}</button>
     ),
-    // Stub for the auto-sync failure-details modal.
+
     Modal: ({ children, opened, onClose, title }) =>
       opened ? (
         <div data-testid="modal" role="dialog" aria-label={title}>
@@ -68,7 +65,6 @@ vi.mock('@mantine/core', async () => {
   };
 });
 
-// Mock lucide-react icons
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <div data-testid="icon-list-ordered" />,
   CircleCheck: () => <div data-testid="circle-check-icon" />,
@@ -94,7 +90,6 @@ describe('M3URefreshNotification', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Setup default store mocks
     mockPlaylistsStore = {
       playlists: [mockPlaylist],
       refreshProgress: {},
@@ -471,7 +466,7 @@ describe('M3URefreshNotification', () => {
     });
 
     it('should not show further notifications after error status', async () => {
-      // First update with error
+
       mockPlaylistsStore.refreshProgress = {
         1: {
           account: 1,
@@ -489,7 +484,6 @@ describe('M3URefreshNotification', () => {
 
       vi.clearAllMocks();
 
-      // Second update with success
       mockPlaylistsStore.refreshProgress = {
         1: {
           account: 1,
@@ -505,7 +499,6 @@ describe('M3URefreshNotification', () => {
         </BrowserRouter>
       );
 
-      // Should not show notification due to previous error
       expect(showNotification).not.toHaveBeenCalled();
     });
   });
@@ -584,7 +577,6 @@ describe('M3URefreshNotification', () => {
 
       vi.clearAllMocks();
 
-      // Re-render with same data
       rerender(
         <BrowserRouter>
           <M3URefreshNotification />
@@ -612,7 +604,6 @@ describe('M3URefreshNotification', () => {
 
       vi.clearAllMocks();
 
-      // Update with different progress
       mockPlaylistsStore.refreshProgress = {
         1: {
           account: 1,
@@ -653,7 +644,6 @@ describe('M3URefreshNotification', () => {
 
       vi.clearAllMocks();
 
-      // Change playlists - remove existing playlist
       mockPlaylistsStore.playlists = [];
       mockPlaylistsStore.refreshProgress = {
         2: {
@@ -670,7 +660,6 @@ describe('M3URefreshNotification', () => {
         </BrowserRouter>
       );
 
-      // Should not show notification because playlist doesn't exist
       expect(showNotification).not.toHaveBeenCalled();
     });
 
@@ -728,10 +717,6 @@ describe('M3URefreshNotification', () => {
     });
   });
 
-  // The parsing-complete event payload carries auto-sync counts
-  // (channels_created/updated/deleted/failed) and a failed_stream_details
-  // array. The component surfaces the counts inline in the notification
-  // body and exposes a "Click for details" affordance when failures exist.
   describe('Auto-sync count rendering on parsing complete', () => {
     it('inlines auto-sync summary when counts are present', async () => {
       mockPlaylistsStore.refreshProgress = {
@@ -753,8 +738,7 @@ describe('M3URefreshNotification', () => {
       await waitFor(() => {
         expect(showNotification).toHaveBeenCalled();
       });
-      // The message arg is JSX; render it and confirm both the
-      // base message and the auto-sync summary text appear.
+
       const call = showNotification.mock.calls.find(
         (c) => typeof c[0]?.message === 'object'
       );
@@ -807,8 +791,7 @@ describe('M3URefreshNotification', () => {
     });
 
     it('falls back to plain string body when no auto-sync counts arrive', async () => {
-      // Older payload shape (or non-parsing actions) get the original
-      // simple "X complete!" string body, no JSX wrapping.
+
       mockPlaylistsStore.refreshProgress = {
         1: {
           account: 1,
@@ -846,8 +829,7 @@ describe('M3URefreshNotification', () => {
         expect(showNotification).toHaveBeenCalled();
       });
       const call = showNotification.mock.calls[0];
-      // 12000ms when failures > 0; 4000ms when summary present but no
-      // failures; 2000ms when no auto-sync counts.
+
       expect(call[0].autoClose).toBe(12000);
     });
   });

@@ -31,9 +31,6 @@ const UserLimitsForm = lazy(() => import('../components/forms/settings/UserLimit
 const ReverseProxyAuthForm = lazy(() => import('../components/forms/settings/ReverseProxyAuthForm.jsx'));
 const BackupManager = lazy(() => import('../components/backups/BackupManager.jsx'));
 
-// Component lives on each section so it can never drift out of sync with the
-// id used for routing/lookup (previously a separate COMPONENT_MAP keyed by
-// the same ids, kept in sync only by convention).
 export const SETTINGS_GROUPS = [
   {
     id: 'interface',
@@ -100,6 +97,5 @@ export const SETTINGS_GROUPS = [
   },
 ];
 
-/** Settings groups visible to the current user (non-admin-only, or all if isAdmin). */
 export const getVisibleSettingsGroups = (isAdmin) =>
   SETTINGS_GROUPS.filter((g) => !g.adminOnly || isAdmin);

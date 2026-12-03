@@ -2,26 +2,22 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api', () => ({
   default: {
     deleteStreamProfile: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/streamProfiles', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -30,7 +26,6 @@ vi.mock('../../../utils/forms/StreamProfileUtils.js', () => ({
   updateStreamProfile: vi.fn().mockResolvedValue(undefined),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/StreamProfile', () => ({
   default: ({ isOpen, onClose, profile }) =>
     isOpen ? (
@@ -71,7 +66,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -118,7 +112,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Eye: () => <svg data-testid="icon-eye" />,
   EyeOff: () => <svg data-testid="icon-eye-off" />,
@@ -127,7 +120,6 @@ vi.mock('lucide-react', () => ({
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useStreamProfilesStore from '../../../store/streamProfiles';
 import useSettingsStore from '../../../store/settings';
 import useWarningsStore from '../../../store/warnings';
@@ -137,7 +129,6 @@ import { updateStreamProfile } from '../../../utils/forms/StreamProfileUtils.js'
 import API from '../../../api';
 import StreamProfiles from '../StreamProfilesTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeProfile = (overrides = {}) => ({
   id: 1,
   name: 'Test Profile',
@@ -192,10 +183,6 @@ const makeRowCtx = (profile) => ({
   },
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('StreamProfiles', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -203,8 +190,6 @@ describe('StreamProfiles', () => {
     vi.mocked(API.deleteStreamProfile).mockResolvedValue(undefined);
     vi.mocked(updateStreamProfile).mockResolvedValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the "Add Stream Profile" button', () => {
@@ -245,8 +230,6 @@ describe('StreamProfiles', () => {
     });
   });
 
-  // ── Add Stream Profile ─────────────────────────────────────────────────────
-
   describe('Add Stream Profile', () => {
     it('opens the form with no profile when "Add Stream Profile" is clicked', () => {
       setupMocks();
@@ -266,8 +249,6 @@ describe('StreamProfiles', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Edit profile via RowActions ────────────────────────────────────────────
 
   describe('edit profile via RowActions', () => {
     it('opens the form populated with the profile when edit icon is clicked', () => {
@@ -330,8 +311,6 @@ describe('StreamProfiles', () => {
       ).not.toBeDisabled();
     });
   });
-
-  // ── Delete profile via RowActions ──────────────────────────────────────────
 
   describe('delete profile via RowActions', () => {
     it('opens ConfirmationDialog when delete is clicked and warning is not suppressed', () => {
@@ -484,8 +463,6 @@ describe('StreamProfiles', () => {
     });
   });
 
-  // ── Toggle profile is_active ───────────────────────────────────────────────
-
   describe('toggle profile is_active', () => {
     const renderSwitch = (profile) => {
       const col = getCol('is_active');
@@ -545,8 +522,6 @@ describe('StreamProfiles', () => {
       expect(getByTestId('active-switch')).not.toBeDisabled();
     });
   });
-
-  // ── Hide inactive toggle ───────────────────────────────────────────────────
 
   describe('hide inactive toggle', () => {
     it('shows Eye icon when hideInactive is false (default)', () => {
@@ -613,8 +588,6 @@ describe('StreamProfiles', () => {
     });
   });
 
-  // ── Column cell renderers ──────────────────────────────────────────────────
-
   describe('Name column', () => {
     it('renders the profile name', () => {
       setupMocks();
@@ -650,8 +623,6 @@ describe('StreamProfiles', () => {
       expect(getByText('-c copy -f mpegts')).toBeInTheDocument();
     });
   });
-
-  // ── Store reactivity ───────────────────────────────────────────────────────
 
   describe('store reactivity', () => {
     it('orders locked profiles before unlocked ones, then by name', () => {

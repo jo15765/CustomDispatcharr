@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Dependency mocks ───────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     previewSeriesRule: vi.fn(),
@@ -21,7 +20,6 @@ vi.mock('../RecordingUtils.js', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import API from '../../../api.js';
 import {
   TITLE_MODES,
@@ -40,14 +38,10 @@ import {
   numberedChannelLabel,
 } from '../RecordingUtils.js';
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('SeriesRuleEditorModalUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Constants ──────────────────────────────────────────────────────────────
 
   describe('TITLE_MODES', () => {
     it('exports an array of mode objects', () => {
@@ -112,14 +106,12 @@ describe('SeriesRuleEditorModalUtils', () => {
     });
   });
 
-  // ── formatRange ────────────────────────────────────────────────────────────
-
   describe('formatRange', () => {
     it('formats same-day range as "date startTime - endTime"', () => {
       const start = '2024-06-01T10:00:00';
       const end = '2024-06-01T11:30:00';
       const result = formatRange(start, end);
-      // Must include a dash separating start and end times (not "->")
+
       expect(result).toMatch(/-(?!>)/);
       expect(result).not.toMatch(/->/);
     });
@@ -140,19 +132,17 @@ describe('SeriesRuleEditorModalUtils', () => {
       const start = '2024-06-01T10:00:00';
       const end = '2024-06-01T11:00:00';
       const result = formatRange(start, end);
-      // toLocaleDateString produces something non-empty
+
       expect(result.length).toBeGreaterThan(5);
     });
 
     it('handles ISO strings with timezone offsets', () => {
       const start = '2024-06-01T10:00:00Z';
       const end = '2024-06-01T11:00:00Z';
-      // Should not throw
+
       expect(() => formatRange(start, end)).not.toThrow();
     });
   });
-
-  // ── getTvgOptions ──────────────────────────────────────────────────────────
 
   describe('getTvgOptions', () => {
     it('returns empty array for null input', () => {
@@ -306,8 +296,6 @@ describe('SeriesRuleEditorModalUtils', () => {
     });
   });
 
-  // ── getChannelOptions ──────────────────────────────────────────────────────
-
   describe('getChannelOptions', () => {
     const makeChannels = () => [
       { id: 1, name: 'ESPN', channel_number: 5, epg_data_id: 'epg-1' },
@@ -361,7 +349,7 @@ describe('SeriesRuleEditorModalUtils', () => {
     });
 
     it('places matching channels before non-matching when tvgId set', () => {
-      // Override sortedChannelOptions to return deterministic output
+
       vi.mocked(sortedChannelOptions).mockReturnValueOnce([
         { value: '1', label: 'ESPN' },
         { value: '2', label: 'HBO' },
@@ -371,12 +359,11 @@ describe('SeriesRuleEditorModalUtils', () => {
       const channels = makeChannels();
       const tvgsById = makeTvgsById();
 
-      // tvgId matches ESPN (epg-1 → tvg-espn)
       const result = getChannelOptions(channels, tvgsById, 'tvg-espn');
 
-      expect(result[0].value).toBe('1'); // ESPN first (matching)
-      expect(result[1].value).toBe('2'); // HBO second (non-matching)
-      expect(result[2].value).toBe('3'); // CNN third  (non-matching)
+      expect(result[0].value).toBe('1');
+      expect(result[1].value).toBe('2');
+      expect(result[2].value).toBe('3');
     });
 
     it('returns all in sorted order when no channel matches tvgId', () => {
@@ -388,7 +375,6 @@ describe('SeriesRuleEditorModalUtils', () => {
       const channels = makeChannels();
       const result = getChannelOptions(channels, makeTvgsById(), 'tvg-unknown');
 
-      // No matches → all in others, order preserved from sortedChannelOptions
       expect(result.map((r) => r.value)).toEqual(['1', '2']);
     });
 
@@ -402,7 +388,6 @@ describe('SeriesRuleEditorModalUtils', () => {
 
       const result = getChannelOptions(channels, {}, 'tvg-1');
 
-      // No epg match → goes to others
       expect(result).toHaveLength(1);
       expect(result[0].value).toBe('9');
     });
@@ -455,7 +440,7 @@ describe('SeriesRuleEditorModalUtils', () => {
       ];
       const tvgsById = {
         'epg-1': { tvg_id: 'tvg-espn' },
-        'epg-4': { tvg_id: 'tvg-espn' }, // both ESPN channels share tvg_id
+        'epg-4': { tvg_id: 'tvg-espn' },
         'epg-3': { tvg_id: 'tvg-cnn' },
       };
 
@@ -466,8 +451,6 @@ describe('SeriesRuleEditorModalUtils', () => {
       expect(result[2].value).toBe('3');
     });
   });
-
-  // ── previewSeriesRule ──────────────────────────────────────────────────────
 
   describe('previewSeriesRule', () => {
     it('calls API.previewSeriesRule with the key and abort signal', async () => {

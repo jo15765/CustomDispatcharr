@@ -4,7 +4,6 @@ import EPGMatchModal from '../EPGMatchModal';
 import * as SettingsUtils from '../../../utils/pages/SettingsUtils';
 import API from '../../../api';
 
-// Mock dependencies
 vi.mock('../../../api', () => ({
   default: {
     matchEpg: vi.fn(),
@@ -89,10 +88,10 @@ vi.mock('@mantine/core', () => {
   };
 
   RadioComponent.Group = ({ children, value, onChange, label }) => {
-    // Clone children and inject group props
+
     const enhancedChildren = React.Children.map(children, (child) => {
       if (React.isValidElement(child)) {
-        // If it's a Stack or other container, recursively enhance its children
+
         if (
           child.type?.name === 'Stack' ||
           child.props['data-testid'] === 'stack'
@@ -115,7 +114,7 @@ vi.mock('@mantine/core', () => {
             ),
           });
         }
-        // If it's a Radio component, inject props directly
+
         if (child.type === RadioComponent) {
           return React.cloneElement(child, {
             groupValue: value,
@@ -293,7 +292,7 @@ describe('EPGMatchModal', () => {
 
   describe('Settings Persistence', () => {
     it('should only pass the match fields to the settings save', async () => {
-      // epg_settings also stores the guide-history fields; this dialog must not write them.
+
       const original = SettingsUtils.parseGroupSettings.getMockImplementation();
       SettingsUtils.parseGroupSettings.mockImplementation((settings) => ({
         ...original(settings),

@@ -52,7 +52,6 @@ def assert_error(test, response, status_code, code):
 
 class UserAppDataEndpointTests(TestCase):
     def setUp(self):
-        # API-key auth keeps per-IP failure state in the shared cache; start clean.
         cache.clear()
         self.addCleanup(cache.clear)
         self.client = APIClient()
@@ -107,7 +106,6 @@ class UserAppDataEndpointTests(TestCase):
         missing = self.client.get(me_key_url(key))
         assert_error(self, missing, 404, CODE_KEY_NOT_FOUND)
 
-        # Idempotent delete: missing key is 204, not 404
         delete_again = self.client.delete(me_key_url(key))
         self.assertEqual(delete_again.status_code, 204)
 
@@ -245,8 +243,6 @@ class UserAppDataEndpointTests(TestCase):
         assert_error(self, depth, 400, CODE_VALUE_TOO_DEEP)
 
     def test_rejects_non_finite_numbers_and_lone_surrogates(self):
-        # 1e999 parses to inf, which json.dumps would write as Infinity and
-        # Postgres jsonb would then reject, so it must be a 400, not a 500.
         for raw in (b'{"n": 1e999}', b'{"n": -1e999}', b'{"s": "\\ud800"}'):
             with self.subTest(raw=raw):
                 response = self.client.generic(
@@ -258,8 +254,6 @@ class UserAppDataEndpointTests(TestCase):
                 self.assertEqual(response.status_code, 400)
 
     def test_rejects_pathologically_deep_json_without_500(self):
-        # Stays under the Content-Length guard so the JSON parser itself is
-        # what runs out of recursion room.
         raw = b"[" * 16000 + b"]" * 16000
         self.assertLess(len(raw), APP_DATA_MAX_CONTENT_LENGTH)
         response = self.client.generic(
@@ -271,7 +265,6 @@ class UserAppDataEndpointTests(TestCase):
         assert_error(self, response, 400, CODE_VALUE_TOO_DEEP)
 
     def test_only_json_bodies_are_accepted(self):
-        # A form body would arrive as a QueryDict and store lists of strings.
         response = self.client.put(
             me_key_url("com.example.form"),
             {"theme": "dark"},
@@ -314,7 +307,6 @@ class UserAppDataEndpointTests(TestCase):
         )
 
         self.assertEqual(self.client.delete(me_key_url(gone)).status_code, 204)
-        # Deleting a key that is already gone is still 204.
         self.assertEqual(self.client.delete(me_key_url(gone)).status_code, 204)
 
         remaining = set(
@@ -369,7 +361,6 @@ class UserAppDataEndpointTests(TestCase):
         self.assertEqual(listed["total_bytes"], entry.byte_size)
 
     def test_per_app_size_cap(self):
-        # Compact JSON size of {"d": "<padding>"} must exceed the per-app limit.
         overhead = len('{"d":""}')
         padding = "x" * (APP_DATA_MAX_VALUE_BYTES - overhead + 1)
         response = self.client.put(
@@ -380,7 +371,6 @@ class UserAppDataEndpointTests(TestCase):
         assert_error(self, response, 413, CODE_VALUE_TOO_LARGE)
 
     def test_total_size_cap(self):
-        # Eight max-sized apps fill the 1 MiB user budget; one more tips over.
         overhead = len('{"d":""}')
         padding = "x" * (APP_DATA_MAX_VALUE_BYTES - overhead)
         apps_to_fill = APP_DATA_MAX_TOTAL_BYTES // APP_DATA_MAX_VALUE_BYTES
@@ -544,7 +534,6 @@ class UserAppDataEndpointTests(TestCase):
             listed = self.client.get(ME_APP_DATA)
         self.assertEqual(listed.status_code, 200)
         sql = " ".join(q["sql"] for q in ctx.captured_queries).lower()
-        # values("key", "byte_size") should not pull the JSON payload column.
         self.assertIn("byte_size", sql)
         self.assertNotIn('"value"', sql)
         self.assertNotIn(".value", sql)

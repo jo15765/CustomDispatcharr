@@ -43,8 +43,6 @@ def make_filesystem_context(data_dir, authorize, directories=None):
         ):
             shared = True
         authorize(shared)
-        # Traverse from the filesystem root using directory descriptors and
-        # O_NOFOLLOW. This avoids symlink substitution during traversal.
         if not hasattr(os, "O_NOFOLLOW") or not shutil.rmtree.avoids_symlink_attacks:
             raise NotImplementedError("Safe directory removal is unavailable")
         path = os.path.join(resolved_root, os.path.relpath(path, root))

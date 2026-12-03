@@ -36,16 +36,13 @@ import {
 const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Get fresh profile data from store to ensure we have the latest custom_properties
   const profiles = usePlaylistsStore((state) => state.profiles);
   const currentProfile = useMemo(() => {
     if (!profile?.id || !profile?.account?.id) return profile;
 
-    // Find the current profile in the store by ID
     const accountProfiles = profiles[profile.account.id] || [];
     const freshProfile = accountProfiles.find((p) => p.id === profile.id);
 
-    // Return fresh profile if found, otherwise fall back to the passed profile
     return freshProfile || profile;
   }, [profile, profiles]);
 
@@ -74,9 +71,8 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
           icon: <CheckCircle size={16} />,
         });
 
-        // Call the parent's refresh function if provided
         if (onRefresh) {
-          // Wait a moment for the backend to process, then refresh
+
           setTimeout(onRefresh, 2000);
         }
       } else {
@@ -88,8 +84,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
         });
       }
     } catch {
-      // Error notification is already handled by the API function
-      // Just need to handle the UI state
+
     } finally {
       setIsRefreshing(false);
     }
@@ -115,7 +110,6 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
   const { user_info, server_info, last_refresh } =
     currentProfile.custom_properties || {};
 
-  // Helper function to get status badge
   const getStatusBadge = (status) => {
     const statusConfig = {
       Active: { color: 'green', icon: CheckCircle },
@@ -161,7 +155,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
       size="lg"
     >
       <Stack spacing="md">
-        {/* Account Status Overview */}
+        {}
         <Box>
           <Group justify="space-between" mb="sm">
             <Text fw={600} size="lg">
@@ -184,7 +178,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
 
         <Divider />
 
-        {/* Key Information Cards */}
+        {}
         <Group grow>
           <Box
             p="md"
@@ -243,7 +237,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
           </Box>
         </Group>
 
-        {/* Profile Notes */}
+        {}
         {currentProfile?.custom_properties?.notes && (
           <>
             <Divider />
@@ -269,7 +263,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
 
         <Divider />
 
-        {/* Detailed Information Table */}
+        {}
         <Box>
           <Text fw={600} mb="sm">
             Account Details
@@ -323,7 +317,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
           </Table>
         </Box>
 
-        {/* Server Information */}
+        {}
         {server_info && Object.keys(server_info).length > 0 && (
           <>
             <Divider />
@@ -377,7 +371,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
           </>
         )}
 
-        {/* Last Refresh Info */}
+        {}
         <Divider />
         <Box
           p="sm"
@@ -388,7 +382,7 @@ const AccountInfoModal = ({ isOpen, onClose, profile, onRefresh }) => {
           }}
         >
           <Group spacing="xs" align="center" position="apart">
-            {/* Show refresh button for XtreamCodes accounts */}
+            {}
             {currentProfile?.account?.is_xtream_codes && (
               <Tooltip label="Refresh Account Info Now" position="top">
                 <ActionIcon

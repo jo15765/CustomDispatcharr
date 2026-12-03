@@ -28,7 +28,6 @@ const sessionStorageMock = createStorageMock();
 globalThis.localStorage = localStorageMock;
 globalThis.sessionStorage = sessionStorageMock;
 
-// Mock console.error to avoid cluttering test output
 globalThis.console.error = vi.fn();
 
 describe('readStoredJSON / writeStoredJSON', () => {

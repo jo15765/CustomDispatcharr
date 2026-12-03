@@ -51,7 +51,6 @@ import {
   makeSortingChangeHandler,
 } from './tableSortingUtils.jsx';
 
-// Helper function to get status text color
 const getStatusColor = (status) => {
   switch (status) {
     case 'idle':
@@ -78,47 +77,44 @@ const RowActions = ({ tableSize, row, editEPG, deleteEPG, refreshEPG }) => {
     <>
       <ActionIcon
         variant="transparent"
-        size={iconSize} // Use standardized icon size
-        color="yellow.5" // Red color for delete actions
+        size={iconSize}
+        color="yellow.5"
         onClick={() => editEPG(row.original)}
       >
         <SquarePen size={tableSize === 'compact' ? 16 : 18} />{' '}
-        {/* Small icon size */}
+        {}
       </ActionIcon>
       <ActionIcon
         variant="transparent"
-        size={iconSize} // Use standardized icon size
-        color="red.9" // Red color for delete actions
+        size={iconSize}
+        color="red.9"
         onClick={() => deleteEPG(row.original.id)}
       >
         <SquareMinus size={tableSize === 'compact' ? 16 : 18} />{' '}
-        {/* Small icon size */}
+        {}
       </ActionIcon>
       <ActionIcon
         variant="transparent"
-        size={iconSize} // Use standardized icon size
-        color="blue.5" // Red color for delete actions
+        size={iconSize}
+        color="blue.5"
         onClick={() => refreshEPG(row.original.id)}
         disabled={!row.original.is_active || isDummyEPG}
       >
         <RefreshCcw size={tableSize === 'compact' ? 16 : 18} />{' '}
-        {/* Small icon size */}
+        {}
       </ActionIcon>
     </>
   );
 };
 
 const EPGStatusCell = ({ epg }) => {
-  // Direct Zustand subscription scoped to this source only.
-  // This component re-renders whenever its source's progress changes,
-  // independent of the parent table's render cycle.
+
   const progress = useEPGsStore((s) => s.refreshProgress[epg.id]);
   const theme = useMantineTheme();
 
   const isDummyEPG = epg.source_type === 'dummy';
   if (isDummyEPG) return null;
 
-  // Show progress bar if an active fetch is in progress
   if (
     progress &&
     (progress.progress < 100 ||
@@ -154,7 +150,6 @@ const EPGStatusCell = ({ epg }) => {
     );
   }
 
-  // Show error message
   if (epg.status === 'error' && epg.last_message) {
     return (
       <Tooltip label={epg.last_message} multiline width={300}>
@@ -170,7 +165,6 @@ const EPGStatusCell = ({ epg }) => {
     );
   }
 
-  // Show success message
   if (epg.status === 'success') {
     const successMessage =
       epg.last_message || 'EPG data refreshed successfully';
@@ -188,7 +182,6 @@ const EPGStatusCell = ({ epg }) => {
     );
   }
 
-  // Show idle message
   if (epg.status === 'idle' && epg.last_message) {
     return (
       <Tooltip label={epg.last_message} multiline width={300}>
@@ -231,27 +224,26 @@ const EPGsTable = () => {
 
   const toggleActive = async (epg) => {
     try {
-      // Validate that epg is a valid object with an id
+
       if (!epg || typeof epg !== 'object' || !epg.id) {
         console.error('toggleActive called with invalid epg:', epg);
         return;
       }
 
-      // Send only the is_active field to trigger our special handling
       await updateEpg(
         {
           is_active: !epg.is_active,
         },
         epg,
         true
-      ); // Add a new parameter to indicate this is just a toggle
+      );
     } catch (error) {
       console.error('Error toggling active state:', error);
     }
   };
 
   const columns = useMemo(
-    //column definitions...
+
     () => [
       {
         header: 'Name',
@@ -282,7 +274,7 @@ const EPGsTable = () => {
           let tooltip = '';
 
           if (sourceType === 'schedules_direct') {
-            // Never expose credentials — show username only
+
             const username = row.original.username || '';
             value = username ? `User: ${username}` : '(credentials set)';
             tooltip = value;
@@ -319,7 +311,6 @@ const EPGsTable = () => {
           const data = row.original;
           const isDummyEPG = data.source_type === 'dummy';
 
-          // Dummy EPGs always show idle status
           const displayStatus = isDummyEPG ? 'idle' : data.status;
 
           return (
@@ -387,7 +378,7 @@ const EPGsTable = () => {
   const editEPG = async (epg = null) => {
     const freshEpg = epg?.id ? epgs[epg.id] || epg : epg;
     setEPG(freshEpg);
-    // Open the appropriate modal based on source type
+
     if (epg?.source_type === 'dummy') {
       setDummyEpgModalOpen(true);
     } else {
@@ -406,12 +397,11 @@ const EPGsTable = () => {
   };
 
   const deleteEPG = async (id) => {
-    // Get EPG details for the confirmation dialog
+
     const epgObj = epgs[id];
     setEpgToDelete(epgObj);
     setDeleteTarget(id);
 
-    // Skip warning if it's been suppressed
     if (isWarningSuppressed('delete-epg')) {
       return executeDeleteEPG(id);
     }
@@ -463,11 +453,11 @@ const EPGsTable = () => {
   useEffect(() => {
     setData(
       Object.values(epgs).sort((a, b) => {
-        // First sort by active status (active items first)
+
         if (a.is_active !== b.is_active) {
           return a.is_active ? -1 : 1;
         }
-        // Then sort by name (case-insensitive)
+
         return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
       })
     );
@@ -530,10 +520,10 @@ const EPGsTable = () => {
       is_active: renderHeaderCell,
       actions: renderHeaderCell,
     },
-    // Add custom cell styles to match CustomTable's sizing
+
     tableCellProps: ({ cell }) => {
       return {
-        // Apply taller height for progress cells (except initializing), otherwise use standard height
+
         fontSize:
           tableSize === 'compact'
             ? 'var(--mantine-font-size-xs)'
@@ -565,7 +555,7 @@ const EPGsTable = () => {
             fontSize: '20px',
             lineHeight: 1,
             letterSpacing: '-0.3px',
-            color: 'gray.6', // Adjust this to match MUI's theme.palette.text.secondary
+            color: 'gray.6',
             marginBottom: 0,
           }}
         >
@@ -662,7 +652,7 @@ const EPGsTable = () => {
           borderRadius: 2,
         }}
       >
-        {/* Top toolbar with Remove, Assign, Auto-match, and Add buttons */}
+        {}
         <Box
           style={{
             display: 'flex',
@@ -674,8 +664,7 @@ const EPGsTable = () => {
 
       <Box
         style={{
-          // Fill whatever space the page layout gives this table and scroll
-          // internally, instead of sizing to content and pushing the page taller.
+
           flex: '1 1 auto',
           minHeight: 0,
           overflowX: 'auto',

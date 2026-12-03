@@ -29,9 +29,6 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
 const mockParams = { key: 'test-plugin' };
 
-// <PluginEnableConfirmModal/> (rendered unconditionally by PluginDetail.jsx)
-// reads this off the store hook on every render, regardless of what a given
-// test's selector state is otherwise testing.
 const enableConfirmDefaults = {
   enableConfirm: { opened: false, plugin: null, resolve: null },
   resolveEnableConfirmation: vi.fn(),
@@ -264,9 +261,7 @@ describe('PluginDetail', () => {
   });
 
   it('shows the standalone Uninstall button for managed plugins when no version is selected yet', () => {
-    // availablePlugins is empty in the default setup, so PluginDetail can't
-    // resolve a selectedVersion, so it should default to showing the
-    // standalone button rather than silently hiding the only uninstall path.
+
     render(<PluginDetail />);
     expect(screen.getByText('Uninstall Plugin')).toBeInTheDocument();
   });
@@ -281,7 +276,7 @@ describe('PluginDetail', () => {
         {
           slug: 'test-plugin',
           repo_id: 1,
-          latest_version: '1.0.0', // matches mockPlugin.version
+          latest_version: '1.0.0',
         },
       ],
       updatePlugin: vi.fn(),

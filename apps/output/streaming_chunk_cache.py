@@ -126,7 +126,7 @@ def _stream_build(redis, base_key, source, cache_ttl, lock_ttl):
     try:
         from django.core.cache import cache as django_cache
 
-        django_cache.delete(base_key)  # clear any non-chunked entry under this key
+        django_cache.delete(base_key)
         redis.delete(chunks_key, _ready_key(base_key))
         redis.set(status_key, STATUS_BUILDING, ex=lock_ttl)
         refresh_interval = max(1, lock_ttl // 4)

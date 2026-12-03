@@ -7,7 +7,6 @@ from zoneinfo import ZoneInfo
 _REFRESH_INTERVAL_SECONDS = 5.0
 _cache = {"zone": None, "checked": 0.0}
 
-# Captured at import, before Django re-stamps os.environ["TZ"] to TIME_ZONE.
 _ENV_ZONE_NAME = os.environ.get("DISPATCHARR_TIME_ZONE") or os.environ.get("TZ") or "UTC"
 
 
@@ -43,8 +42,6 @@ def refresh_display_zone(force=False):
 
         _cache["zone"] = ZoneInfo(CoreSettings.get_system_time_zone())
     except Exception:
-        # Database or app registry not ready, or an invalid stored zone —
-        # keep the previous value (the env capture until a refresh lands).
         pass
 
 

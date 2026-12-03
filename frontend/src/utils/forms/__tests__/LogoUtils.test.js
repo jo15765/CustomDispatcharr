@@ -12,7 +12,6 @@ import {
   LOGO_NAME_MAX_LENGTH,
 } from '../LogoUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     uploadLogo: vi.fn(),
@@ -21,7 +20,6 @@ vi.mock('../../../api.js', () => ({
   },
 }));
 
-// ── @hookform/resolvers/yup mock ───────────────────────────────────────────────
 vi.mock('@hookform/resolvers/yup', () => ({
   yupResolver: vi.fn((schema) => ({ __resolver: true, schema })),
 }));
@@ -33,8 +31,6 @@ describe('LogoUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── uploadLogo ─────────────────────────────────────────────────────────────
 
   describe('uploadLogo', () => {
     const makeFile = () =>
@@ -77,8 +73,6 @@ describe('LogoUtils', () => {
     });
   });
 
-  // ── createLogo ─────────────────────────────────────────────────────────────
-
   describe('createLogo', () => {
     const makeValues = () => ({
       name: 'New Logo',
@@ -117,8 +111,6 @@ describe('LogoUtils', () => {
       await expect(createLogo(makeValues())).rejects.toThrow('Create failed');
     });
   });
-
-  // ── updateLogo ─────────────────────────────────────────────────────────────
 
   describe('updateLogo', () => {
     const makeLogo = (overrides = {}) => ({
@@ -175,8 +167,6 @@ describe('LogoUtils', () => {
       );
     });
   });
-
-  // ── getResolver ────────────────────────────────────────────────────────────
 
   describe('getResolver', () => {
     it('returns the result of yupResolver', () => {
@@ -269,8 +259,6 @@ describe('LogoUtils', () => {
     });
   });
 
-  // ── getUploadErrorMessage ──────────────────────────────────────────────────
-
   describe('getUploadErrorMessage', () => {
     it('returns timeout message for NETWORK_ERROR code', () => {
       const result = getUploadErrorMessage({ code: 'NETWORK_ERROR' });
@@ -317,8 +305,6 @@ describe('LogoUtils', () => {
       expect(result).toBe('File too large. Please choose a smaller file.');
     });
   });
-
-  // ── getUpdateLogoErrorMessage ──────────────────────────────────────────────
 
   describe('getUpdateLogoErrorMessage', () => {
     const makeLogo = () => ({ id: 'logo-1', name: 'My Logo' });
@@ -368,8 +354,6 @@ describe('LogoUtils', () => {
     });
   });
 
-  // ── validateFileSize ───────────────────────────────────────────────────────
-
   describe('validateFileSize', () => {
     const makeFile = (sizeBytes) => ({ size: sizeBytes });
 
@@ -393,8 +377,6 @@ describe('LogoUtils', () => {
       expect(validateFileSize(file)).toBe(true);
     });
   });
-
-  // ── releaseUrl ─────────────────────────────────────────────────────────────
 
   describe('releaseUrl', () => {
     beforeEach(() => {
@@ -429,8 +411,6 @@ describe('LogoUtils', () => {
       expect(() => releaseUrl('')).not.toThrow();
     });
   });
-
-  // ── getFilenameWithoutExtension ────────────────────────────────────────────
 
   describe('getFilenameWithoutExtension', () => {
     it('removes a single extension from a filename', () => {

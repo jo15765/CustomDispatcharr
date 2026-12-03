@@ -1,17 +1,14 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module-level form state ────────────────────────────────────────────────────
 const __form = { values: {}, resetSpy: null };
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/ServerGroupUtils', () => ({
   addServerGroup: vi.fn(),
   updateServerGroup: vi.fn(),
   getResolver: vi.fn(() => undefined),
 }));
 
-// ── react-hook-form ────────────────────────────────────────────────────────────
 vi.mock('react-hook-form', async () => {
   const React = await import('react');
   return {
@@ -43,7 +40,7 @@ vi.mock('react-hook-form', async () => {
         const vals = newValues || defaultValues || {};
         Object.assign(__form.values, vals);
         setFormValues({ ...vals });
-      }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      }, []);
 
       const resetRef = React.useRef(null);
       if (!resetRef.current) {
@@ -61,7 +58,6 @@ vi.mock('react-hook-form', async () => {
   };
 });
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, type, disabled }) => (
     <button type={type} disabled={disabled}>
@@ -104,11 +100,9 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ServerGroupForm from '../ServerGroup';
 import * as ServerGroupUtils from '../../../utils/forms/ServerGroupUtils';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeServerGroup = (overrides = {}) => ({
   id: 1,
   name: 'US East',
@@ -122,8 +116,6 @@ const defaultProps = (overrides = {}) => ({
   onSaved: vi.fn(),
   ...overrides,
 });
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('ServerGroupForm', () => {
   beforeEach(() => {
@@ -140,8 +132,6 @@ describe('ServerGroupForm', () => {
     });
     vi.mocked(ServerGroupUtils.getResolver).mockReturnValue(undefined);
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the form when isOpen is true', () => {
@@ -169,8 +159,6 @@ describe('ServerGroupForm', () => {
     });
   });
 
-  // ── Form fields ────────────────────────────────────────────────────────────
-
   describe('form fields', () => {
     it('renders the Name input', () => {
       render(<ServerGroupForm {...defaultProps()} />);
@@ -182,8 +170,6 @@ describe('ServerGroupForm', () => {
       expect(screen.getByText('Submit')).toBeInTheDocument();
     });
   });
-
-  // ── Default values ─────────────────────────────────────────────────────────
 
   describe('default values', () => {
     it('name input is empty when no serverGroup is provided', () => {
@@ -202,8 +188,6 @@ describe('ServerGroupForm', () => {
       expect(screen.getByTestId('input-name')).toHaveValue('EU West');
     });
   });
-
-  // ── Create (no id) ─────────────────────────────────────────────────────────
 
   describe('create (no serverGroup.id)', () => {
     it('calls addServerGroup with the form values', async () => {
@@ -267,8 +251,6 @@ describe('ServerGroupForm', () => {
       });
     });
   });
-
-  // ── Update (with id) ───────────────────────────────────────────────────────
 
   describe('update (serverGroup with id)', () => {
     it('calls updateServerGroup with id and form values', async () => {
@@ -346,8 +328,6 @@ describe('ServerGroupForm', () => {
       });
     });
   });
-
-  // ── onSaved optional ───────────────────────────────────────────────────────
 
   describe('onSaved optional', () => {
     it('does not throw when onSaved is not provided and response is truthy', async () => {

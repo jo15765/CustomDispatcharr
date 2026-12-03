@@ -23,22 +23,12 @@ export const refreshPlaylist = async (playlist) => {
   return await API.refreshPlaylist(playlist.id);
 };
 
-/**
- * Convert a playlist/account exp_date (ISO string or null) to a Date for the picker.
- * @param {string|null|undefined} expDate
- * @returns {Date|null}
- */
 export const expDateFromPlaylist = (expDate) => {
   if (!expDate) return null;
   const parsed = new Date(expDate);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-/**
- * Stable comparison key for expiration values (Date, ISO string, or null).
- * @param {Date|string|null|undefined} expDate
- * @returns {string|null}
- */
 export const expDateKey = (expDate) => {
   if (expDate instanceof Date) {
     return Number.isNaN(expDate.getTime()) ? null : expDate.toISOString();
@@ -79,8 +69,6 @@ export const prepareSubmitValues = (values, expDate) => {
     prepared.server_group = null;
   }
 
-  // hash_key comes from the form as an array of selected fields (MultiSelect).
-  // An empty selection means "inherit the global default" -> send null.
   if (Array.isArray(prepared.hash_key)) {
     prepared.hash_key =
       prepared.hash_key.length > 0 ? prepared.hash_key.join(',') : null;

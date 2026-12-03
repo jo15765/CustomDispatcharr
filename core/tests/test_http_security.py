@@ -26,7 +26,6 @@ def _fake_addrinfo(*addrs):
     """Build getaddrinfo-style results for the given IP strings."""
     results = []
     for addr in addrs:
-        # sockaddr is (ip, port) for AF_INET; port unused by validator.
         results.append((None, None, None, None, (addr, 0)))
     return results
 
@@ -88,7 +87,6 @@ class _QuietServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def handle_error(self, request, client_address):
-        # Failed TLS handshakes are expected in the negative tests.
         pass
 
 

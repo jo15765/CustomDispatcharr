@@ -2,19 +2,16 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ChannelBatchForm from '../ChannelBatch';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/channelsTable.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../store/streamProfiles', () => ({ default: vi.fn() }));
 vi.mock('../../../store/epgs', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useSmartLogos', () => ({
   useChannelLogoSelection: vi.fn(),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -44,7 +41,6 @@ vi.mock('../../../utils/forms/ChannelBatchUtils.js', () => ({
   updateChannelsWithOverrideRouting: vi.fn(),
 }));
 
-// ── Sub-component mocks ────────────────────────────────────────────────────────
 vi.mock('../ChannelGroup', () => ({
   default: ({ isOpen, onClose }) =>
     isOpen ? (
@@ -94,7 +90,6 @@ vi.mock('../../LazyLogo', () => ({
 
 vi.mock('../../../images/logo.png', () => ({ default: 'default-logo.png' }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   ActionIcon: ({ children, onClick, disabled }) => (
     <button data-testid="action-icon" onClick={onClick} disabled={disabled}>
@@ -179,30 +174,26 @@ vi.mock('@mantine/core', async () => ({
   useMantineTheme: () => ({ tailwind: { green: { 5: '#38a169' } } }),
 }));
 
-// ── @mantine/form ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   useForm: vi.fn(),
 }));
 
-// ── react-window ───────────────────────────────────────────────────────────────
 vi.mock('react-window', () => ({
-  FixedSizeList: ({ children, itemCount, height }) => (
-    <div data-testid="fixed-size-list" style={{ height }}>
-      {Array.from({ length: itemCount }, (_, i) =>
-        children({ index: i, style: {} })
-      )}
+  List: ({ rowComponent: Row, rowProps, rowCount, style }) => (
+    <div data-testid="fixed-size-list" style={style}>
+      {Array.from({ length: rowCount }, (_, i) => (
+        <Row key={i} index={i} style={{}} {...rowProps} />
+      ))}
     </div>
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
   X: () => <svg data-testid="icon-x" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels';
 import useChannelsTableStore from '../../../store/channelsTable.jsx';
 import useStreamProfilesStore from '../../../store/streamProfiles';
@@ -214,7 +205,6 @@ import { showNotification } from '../../../utils/notificationUtils.js';
 import { requeryChannels } from '../../../utils/forms/ChannelUtils.js';
 import * as ChannelBatchUtils from '../../../utils/forms/ChannelBatchUtils.js';
 
-// ── Constants ──────────────────────────────────────────────────────────────────
 const CHANNEL_IDS = [1, 2, 3];
 
 const makeChannelGroups = () => ({
@@ -246,7 +236,6 @@ const makeFormValues = (overrides = {}) => ({
   ...overrides,
 });
 
-// ── Setup helper ───────────────────────────────────────────────────────────────
 const setupMocks = (overrides = {}) => {
   const mockFetchEPGs = vi.fn().mockResolvedValue(undefined);
   const formValues = makeFormValues(overrides.formValues);
@@ -346,14 +335,10 @@ const renderForm = (props = {}) =>
     />
   );
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ChannelBatchForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders nothing when isOpen is false', () => {
@@ -380,8 +365,6 @@ describe('ChannelBatchForm', () => {
       expect(mockFetchEPGs).not.toHaveBeenCalled();
     });
   });
-
-  // ── No-changes guard ───────────────────────────────────────────────────────
 
   describe('no-changes guard', () => {
     it('shows a notification when Apply Changes is clicked with no changes selected', async () => {
@@ -418,8 +401,6 @@ describe('ChannelBatchForm', () => {
     });
   });
 
-  // ── Warning suppression ────────────────────────────────────────────────────
-
   describe('warning suppression', () => {
     it('skips confirmation dialog and calls onSubmit directly when batch-update warning is suppressed', async () => {
       const isWarningSuppressed = vi
@@ -443,11 +424,7 @@ describe('ChannelBatchForm', () => {
     });
 
     it('runs clear-overrides BEFORE the routing PATCH so a same-submit clear cannot wipe just-written overrides', async () => {
-      // If clear and routing fired in parallel via Promise.all, the
-      // server could process them in either order. When clear lands
-      // last, the routing PATCH's freshly-written override fields are
-      // wiped silently. Awaiting clear before routing makes the user
-      // intent deterministic.
+
       const callOrder = [];
       const isWarningSuppressed = vi
         .fn()
@@ -459,10 +436,7 @@ describe('ChannelBatchForm', () => {
       vi.mocked(ChannelBatchUtils.buildSubmitValues).mockReturnValue({
         name: 'Renamed',
       });
-      // clear PATCH resolves slowly; routing PATCH resolves fast. If
-      // they were fired in parallel, routing would `await` first; the
-      // sequential code awaits clear first regardless of resolution
-      // speed.
+
       vi.mocked(ChannelBatchUtils.updateChannels).mockImplementation(
         () =>
           new Promise((resolve) => {
@@ -490,8 +464,6 @@ describe('ChannelBatchForm', () => {
     });
   });
 
-  // ── Confirmation dialog ────────────────────────────────────────────────────
-
   describe('confirmation dialog', () => {
     it('closes confirmation dialog on cancel', () => {
       setupMocks();
@@ -512,11 +484,11 @@ describe('ChannelBatchForm', () => {
     it('routes confirm through updateChannelsWithOverrideRouting so auto-created channels write to override.X', async () => {
       setupMocks({
         formValues: {
-          stream_profile_id: '1', // survives: not '-1' or '0', so kept as-is after parseInt...
-          user_level: '-1', // deleted
-          is_adult: '-1', // deleted
-          channel_group: '', // deleted (channel_group key is removed)
-          logo: '', // deleted
+          stream_profile_id: '1',
+          user_level: '-1',
+          is_adult: '-1',
+          channel_group: '',
+          logo: '',
         },
       });
       vi.mocked(ChannelBatchUtils.getChannelGroupChange).mockReturnValue(
@@ -566,8 +538,6 @@ describe('ChannelBatchForm', () => {
     });
   });
 
-  // ── Regex rename ───────────────────────────────────────────────────────────
-
   describe('regex rename', () => {
     it('calls bulkRegexRenameChannels when regexFind is set and form is submitted', async () => {
       setupMocks();
@@ -577,7 +547,6 @@ describe('ChannelBatchForm', () => {
 
       renderForm();
 
-      // Set regexFind state by firing change on the Find input
       const findInput = screen.getByPlaceholderText('e.g. ^(.*) HD$');
       fireEvent.change(findInput, { target: { value: 'foo' } });
 
@@ -588,14 +557,12 @@ describe('ChannelBatchForm', () => {
         expect(ChannelBatchUtils.bulkRegexRenameChannels).toHaveBeenCalledWith(
           CHANNEL_IDS,
           'foo',
-          '', // regexReplace default is ''
+          '',
           'g'
         );
       });
     });
   });
-
-  // ── Set names from EPG ─────────────────────────────────────────────────────
 
   describe('set names from EPG', () => {
     it('shows notification when no channels are selected', () => {
@@ -682,8 +649,6 @@ describe('ChannelBatchForm', () => {
     });
   });
 
-  // ── Set logos from EPG ─────────────────────────────────────────────────────
-
   describe('set logos from EPG', () => {
     it('shows notification when no channels selected', () => {
       setupMocks();
@@ -738,8 +703,6 @@ describe('ChannelBatchForm', () => {
       });
     });
   });
-
-  // ── Set TVG-IDs from EPG ───────────────────────────────────────────────────
 
   describe('set TVG-IDs from EPG', () => {
     it('shows notification when no channels selected', () => {
@@ -796,8 +759,6 @@ describe('ChannelBatchForm', () => {
     });
   });
 
-  // ── Channel group modal ────────────────────────────────────────────────────
-
   describe('channel group modal', () => {
     it('opens channel group form when SquarePlus is clicked', () => {
       setupMocks();
@@ -839,8 +800,6 @@ describe('ChannelBatchForm', () => {
     });
   });
 
-  // ── RegexPreview ───────────────────────────────────────────────────────────
-
   describe('RegexPreview', () => {
     it('does not render preview when find is empty', () => {
       setupMocks();
@@ -864,14 +823,9 @@ describe('ChannelBatchForm', () => {
 
       renderForm();
 
-      // Trigger a find value so RegexPreview renders (simulate find state)
-      // Since RegexPreview reads `find` from props passed by the parent,
-      // we verify computeRegexPreview was called with correct channel ids
       expect(ChannelBatchUtils.computeRegexPreview).toHaveBeenCalled();
     });
   });
-
-  // ── Empty channelIds ───────────────────────────────────────────────────────
 
   describe('empty channelIds', () => {
     it('still renders the form with 0 channels', () => {
@@ -880,8 +834,6 @@ describe('ChannelBatchForm', () => {
       expect(screen.getByTestId('modal')).toBeInTheDocument();
     });
   });
-
-  // ── Error resilience ───────────────────────────────────────────────────────
 
   describe('error resilience', () => {
     it('does not throw when requeryChannels rejects after submit', async () => {
@@ -914,10 +866,7 @@ describe('ChannelBatchForm', () => {
     });
 
     it('selection summary reflects current channelIds when prop changes', () => {
-      // Reactivity guard: the selection summary at the top of the form
-      // must update when the parent passes a different channelIds prop.
-      // A stale summary misleads the user about how many channels (and
-      // of which kind) are about to be edited.
+
       setupMocks({
         pageChannels: [
           { id: 1, auto_created: true },
@@ -927,7 +876,7 @@ describe('ChannelBatchForm', () => {
         ],
       });
       const { rerender } = renderForm({ channelIds: [1, 2] });
-      // 1 auto + 1 manual.
+
       expect(screen.getByText(/1 auto-synced, 1 manual/)).toBeInTheDocument();
 
       rerender(
@@ -937,14 +886,12 @@ describe('ChannelBatchForm', () => {
           onClose={vi.fn()}
         />
       );
-      // After prop change: 2 auto + 1 manual.
+
       expect(screen.getByText(/2 auto-synced, 1 manual/)).toBeInTheDocument();
     });
 
     it('keeps the form open and surfaces an error notification when batch submit rejects', async () => {
-      // A bulk PATCH rejection (server validation, network) must not close
-      // the form silently; the user needs the error message to correct the
-      // issue and retry without losing the in-progress selection.
+
       setupMocks();
       vi.mocked(ChannelBatchUtils.getChannelGroupChange).mockReturnValue(
         '• Channel Group: Sports'
@@ -971,8 +918,6 @@ describe('ChannelBatchForm', () => {
       );
     });
   });
-
-  // ── Batch update confirmation message ──────────────────────────────────────
 
   describe('batch update confirmation message', () => {
     it('displays the channel count in the confirmation message', () => {

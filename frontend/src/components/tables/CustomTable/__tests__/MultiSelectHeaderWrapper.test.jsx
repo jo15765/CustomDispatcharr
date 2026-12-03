@@ -2,9 +2,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 
-// ── Mantine core mock ──────────────────────────────────────────────────────────
-// We need MultiSelect to be identifiable by reference (element.type === MultiSelect),
-// so we export it from the mock so the component under test can compare against it.
 vi.mock('@mantine/core', async () => {
   const MockMultiSelect = ({
     value = [],
@@ -70,11 +67,9 @@ vi.mock('@mantine/core', async () => {
   };
 });
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import { MultiSelect } from '@mantine/core';
 import MultiSelectHeaderWrapper from '../MultiSelectHeaderWrapper';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeData = (n = 3) =>
   Array.from({ length: n }, (_, i) => ({
     value: `val-${i}`,
@@ -85,8 +80,6 @@ describe('MultiSelectHeaderWrapper', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Non-MultiSelect passthrough ────────────────────────────────────────────
 
   describe('non-MultiSelect children', () => {
     it('renders a plain div child unchanged', () => {
@@ -117,8 +110,6 @@ describe('MultiSelectHeaderWrapper', () => {
       expect(screen.getByTestId('nested')).toBeInTheDocument();
     });
   });
-
-  // ── MultiSelect with no selections ────────────────────────────────────────
 
   describe('MultiSelect with no selections', () => {
     it('renders the MultiSelect directly when value is empty', () => {
@@ -157,8 +148,6 @@ describe('MultiSelectHeaderWrapper', () => {
       expect(screen.queryByTestId('pill')).not.toBeInTheDocument();
     });
   });
-
-  // ── MultiSelect with one selection ────────────────────────────────────────
 
   describe('MultiSelect with one selection', () => {
     const data = makeData(3);
@@ -225,8 +214,6 @@ describe('MultiSelectHeaderWrapper', () => {
     });
   });
 
-  // ── MultiSelect with multiple selections ──────────────────────────────────
-
   describe('MultiSelect with multiple selections', () => {
     const data = makeData(5);
     const value = ['val-0', 'val-1', 'val-2'];
@@ -256,7 +243,7 @@ describe('MultiSelectHeaderWrapper', () => {
           <MultiSelect value={value} data={data} onChange={vi.fn()} />
         </MultiSelectHeaderWrapper>
       );
-      // 3 selections → "+2"
+
       expect(screen.getByText('+2')).toBeInTheDocument();
     });
 
@@ -285,8 +272,6 @@ describe('MultiSelectHeaderWrapper', () => {
     });
   });
 
-  // ── Tooltip with more than 10 selections ──────────────────────────────────
-
   describe('tooltip overflow for > 10 selections', () => {
     it('shows "+N more" text in tooltip area when more than 10 values are selected', () => {
       const data = makeData(15);
@@ -313,8 +298,6 @@ describe('MultiSelectHeaderWrapper', () => {
     });
   });
 
-  // ── Recursive enhancement ──────────────────────────────────────────────────
-
   describe('recursive MultiSelect enhancement', () => {
     it('enhances a MultiSelect nested inside a wrapper div', () => {
       render(
@@ -332,8 +315,6 @@ describe('MultiSelectHeaderWrapper', () => {
       expect(screen.getByTestId('pill')).toHaveTextContent('Label 0');
     });
   });
-
-  // ── onChange absence ──────────────────────────────────────────────────────
 
   describe('onChange not provided', () => {
     it('does not throw when onChange is undefined and remove is clicked', () => {

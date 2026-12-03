@@ -4,7 +4,6 @@ import useChannelsStore from '../channels';
 import api from '../../api';
 import { showNotification } from '../../utils/notificationUtils';
 
-// Mock dependencies
 vi.mock('../../api');
 vi.mock('../../utils/notificationUtils');
 
@@ -29,7 +28,7 @@ describe('useChannelsStore', () => {
     globalThis.localStorage = createStorageMock();
     globalThis.sessionStorage = createStorageMock();
     vi.clearAllMocks();
-    // Reset store state between tests
+
     useChannelsStore.setState({
       channels: {},
       channelsByUUID: {},
@@ -344,8 +343,7 @@ describe('useChannelsStore', () => {
     });
 
     it('should reset selected when deleted profile id is a number', () => {
-      // Confirmation dialog passes profile.id from the API (number), while
-      // selectedProfileId from the Select is always a string.
+
       const { result } = renderHook(() => useChannelsStore());
 
       act(() => {

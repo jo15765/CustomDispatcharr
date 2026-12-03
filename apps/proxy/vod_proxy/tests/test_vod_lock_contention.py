@@ -73,8 +73,6 @@ class LockAwareFakeRedis:
             if mapping:
                 for k, v in mapping.items():
                     self._hashes[key][str(k)] = str(v)
-            # field/value form: hset(key, field, value) via redis-py kwargs uncommon;
-            # support positional through mapping only.
             return True
 
     def hget(self, key, field):
@@ -199,7 +197,6 @@ class _FakeVodScript:
     def _meta_save(self, key, args):
         if key not in self._redis._hashes:
             return 0
-        # args[0] = ttl; args[1..] = field, value pairs
         h = self._redis._hashes[key]
         for i in range(1, len(args), 2):
             if i + 1 >= len(args):
@@ -287,11 +284,10 @@ class TestAtomicActiveStreams(SimpleTestCase):
         self.assertEqual(conn.increment_active_streams(), 1)
         self.assertEqual(conn.increment_active_streams(), 2)
 
-        # Stale in-memory state still has active_streams=0 from seed
         stale = conn._get_connection_state()
         stale.active_streams = 0
         stale.worker_id = "worker-b"
-        conn._save_connection_state(stale)  # include_active_streams=False
+        conn._save_connection_state(stale)
 
         self.assertEqual(conn.get_active_streams_count(), 2)
         reloaded = conn._get_connection_state()
@@ -323,7 +319,6 @@ class TestAtomicActiveStreams(SimpleTestCase):
         def churn_metadata_lock():
             for _ in range(8):
                 if interferer._acquire_lock():
-                    # Simulate ownership transfer / seek metadata write
                     state = interferer._get_connection_state()
                     if state:
                         state.last_activity = time.time()
@@ -370,10 +365,8 @@ class TestAtomicActiveStreams(SimpleTestCase):
         self.assertTrue(holder._acquire_lock())
         try:
             holder.cleanup()
-            # Session hash gone, but lock still held by this worker
             self.assertIsNone(holder._get_connection_state())
             self.assertTrue(redis.exists(holder.lock_key))
-            # Holder can still release cleanly
         finally:
             holder._release_lock()
         self.assertFalse(redis.exists(holder.lock_key))
@@ -388,14 +381,12 @@ class TestAtomicActiveStreams(SimpleTestCase):
             holder.cleanup()
             self.assertIsNone(holder._get_connection_state())
 
-            # Bypass the exists-guard (old metadata save behavior)
             data = stale.to_dict()
             data.pop("active_streams", None)
             redis.hset(holder.connection_key, mapping=data)
 
             zombie = holder._get_connection_state()
             self.assertIsNotNone(zombie)
-            # Recreated without a reliable counter field from Lua INCR/DECR era
             self.assertFalse(holder.has_active_streams())
         finally:
             holder._release_lock()
@@ -441,7 +432,6 @@ class TestAtomicActiveStreams(SimpleTestCase):
         redis = LockAwareFakeRedis()
         conn = _seed_session(redis, "vod_race", active_streams=0)
 
-        # Reconnect increments before cleanup Lua runs
         self.assertEqual(conn.increment_active_streams(), 1)
         conn.cleanup()
         self.assertEqual(conn.get_active_streams_count(), 1)
@@ -461,7 +451,6 @@ class TestLegacyLockContentionBehaviorGone(SimpleTestCase):
         success, has_remaining = other.decrement_active_streams_and_check()
         holder._release_lock()
 
-        # Previously: (False, True) with active_streams left at 1
         self.assertEqual((success, has_remaining), (True, False))
         self.assertEqual(other.get_active_streams_count(), 0)
 
@@ -619,11 +608,9 @@ class TestVodActiveStreamsRealRedis(SimpleTestCase):
         scripts = conn._vod_scripts()
         for name in ("incr", "decr", "cleanup", "meta_save"):
             self.assertIn(name, scripts)
-            # Calling Script triggers SCRIPT LOAD / EVALSHA on first use
             self.assertTrue(hasattr(scripts[name], "sha") or callable(scripts[name]))
 
         self.assertEqual(conn.increment_active_streams(), 1)
-        # After first call, sha should be populated on redis-py Script
         incr_script = scripts["incr"]
         sha = getattr(incr_script, "sha", None)
         self.assertTrue(sha, "Expected redis-py Script.sha after EVALSHA")

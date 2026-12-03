@@ -137,7 +137,6 @@ class BackupServicesTestCase(TestCase):
         mock_get_backup_dir.return_value = Path(self.temp_backup_dir)
         mock_is_pg.return_value = False
 
-        # Mock SQLite dump to create a temp file
         def mock_dump(output_file):
             output_file.write_text("sqlite dump")
 
@@ -150,13 +149,11 @@ class BackupServicesTestCase(TestCase):
         self.assertTrue(result.name.startswith('dispatcharr-backup-'))
         self.assertTrue(result.name.endswith('.zip'))
 
-        # Verify the backup contains expected files
         with ZipFile(result, 'r') as zf:
             names = zf.namelist()
             self.assertIn('database.sqlite3', names)
             self.assertIn('metadata.json', names)
 
-            # Check metadata
             metadata = json.loads(zf.read('metadata.json'))
             self.assertEqual(metadata['version'], 2)
             self.assertEqual(metadata['database_type'], 'sqlite')
@@ -169,7 +166,6 @@ class BackupServicesTestCase(TestCase):
         mock_get_backup_dir.return_value = Path(self.temp_backup_dir)
         mock_is_pg.return_value = True
 
-        # Mock PostgreSQL dump to create a temp file
         def mock_dump(output_file):
             output_file.write_bytes(b"pg dump data")
 
@@ -180,13 +176,11 @@ class BackupServicesTestCase(TestCase):
         self.assertIsInstance(result, Path)
         self.assertTrue(result.exists())
 
-        # Verify the backup contains expected files
         with ZipFile(result, 'r') as zf:
             names = zf.namelist()
             self.assertIn('database.dump', names)
             self.assertIn('metadata.json', names)
 
-            # Check metadata
             metadata = json.loads(zf.read('metadata.json'))
             self.assertEqual(metadata['version'], 2)
             self.assertEqual(metadata['database_type'], 'postgresql')
@@ -206,7 +200,6 @@ class BackupServicesTestCase(TestCase):
         backup_dir = Path(self.temp_backup_dir)
         mock_get_backup_dir.return_value = backup_dir
 
-        # Create a fake backup file
         test_backup = backup_dir / "dispatcharr-backup-2025.01.01.12.00.00.zip"
         test_backup.write_text("fake backup content")
 
@@ -223,7 +216,6 @@ class BackupServicesTestCase(TestCase):
         backup_dir = Path(self.temp_backup_dir)
         mock_get_backup_dir.return_value = backup_dir
 
-        # Create a fake backup file
         test_backup = backup_dir / "dispatcharr-backup-test.zip"
         test_backup.write_text("fake backup content")
 
@@ -250,7 +242,6 @@ class BackupServicesTestCase(TestCase):
         mock_get_backup_dir.return_value = backup_dir
         mock_is_pg.return_value = True
 
-        # Create PostgreSQL backup file
         backup_file = backup_dir / "test-backup.zip"
         with ZipFile(backup_file, 'w') as zf:
             zf.writestr('database.dump', b'pg dump data')
@@ -273,7 +264,6 @@ class BackupServicesTestCase(TestCase):
         mock_get_backup_dir.return_value = backup_dir
         mock_is_pg.return_value = False
 
-        # Create SQLite backup file
         backup_file = backup_dir / "test-backup.zip"
         with ZipFile(backup_file, 'w') as zf:
             zf.writestr('database.sqlite3', 'sqlite data')
@@ -293,15 +283,14 @@ class BackupServicesTestCase(TestCase):
         """Test restore fails when database type doesn't match"""
         backup_dir = Path(self.temp_backup_dir)
         mock_get_backup_dir.return_value = backup_dir
-        mock_is_pg.return_value = True  # Current system is PostgreSQL
+        mock_is_pg.return_value = True
 
-        # Create SQLite backup file
         backup_file = backup_dir / "test-backup.zip"
         with ZipFile(backup_file, 'w') as zf:
             zf.writestr('database.sqlite3', 'sqlite data')
             zf.writestr('metadata.json', json.dumps({
                 'version': 2,
-                'database_type': 'sqlite',  # Backup is SQLite
+                'database_type': 'sqlite',
                 'database_file': 'database.sqlite3'
             }))
 
@@ -323,7 +312,6 @@ class BackupServicesTestCase(TestCase):
         backup_dir = Path(self.temp_backup_dir)
         mock_get_backup_dir.return_value = backup_dir
 
-        # Create a backup file missing metadata.json
         backup_file = backup_dir / "invalid-backup.zip"
         with ZipFile(backup_file, 'w') as zf:
             zf.writestr('database.dump', b'fake dump data')
@@ -341,7 +329,6 @@ class BackupServicesTestCase(TestCase):
         mock_get_backup_dir.return_value = backup_dir
         mock_is_pg.return_value = True
 
-        # Create backup file missing database dump
         backup_file = backup_dir / "invalid-backup.zip"
         with ZipFile(backup_file, 'w') as zf:
             zf.writestr('metadata.json', json.dumps({
@@ -387,11 +374,9 @@ class BackupAPITestCase(TestCase):
         """Test that listing backups requires admin privileges"""
         url = '/api/backups/'
 
-        # Unauthenticated request
         response = self.client.get(url)
         self.assertIn(response.status_code, [401, 403])
 
-        # Regular user request
         response = self.client.get(url, HTTP_AUTHORIZATION=self.get_auth_header(self.user))
         self.assertIn(response.status_code, [401, 403])
 
@@ -419,11 +404,9 @@ class BackupAPITestCase(TestCase):
         """Test that creating backups requires admin privileges"""
         url = '/api/backups/create/'
 
-        # Unauthenticated request
         response = self.client.post(url)
         self.assertIn(response.status_code, [401, 403])
 
-        # Regular user request
         response = self.client.post(url, HTTP_AUTHORIZATION=self.get_auth_header(self.user))
         self.assertIn(response.status_code, [401, 403])
 
@@ -463,7 +446,6 @@ class BackupAPITestCase(TestCase):
         backup_dir = Path(self.temp_backup_dir)
         mock_get_backup_dir.return_value = backup_dir
 
-        # Create a test backup file
         backup_file = backup_dir / "test-backup.zip"
         backup_file.write_text("test backup content")
 
@@ -523,7 +505,6 @@ class BackupAPITestCase(TestCase):
         """Test successful backup upload"""
         mock_get_backup_dir.return_value = Path(self.temp_backup_dir)
 
-        # Create a fake backup file
         fake_backup = BytesIO(b"fake backup content")
         fake_backup.name = 'uploaded-backup.zip'
 
@@ -546,7 +527,6 @@ class BackupAPITestCase(TestCase):
         mock_task.id = 'test-restore-task-456'
         mock_restore_task.return_value = mock_task
 
-        # Create a test backup file
         backup_file = backup_dir / "test-backup.zip"
         backup_file.write_text("test backup content")
 
@@ -571,13 +551,11 @@ class BackupAPITestCase(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    # --- Backup Status Endpoint Tests ---
 
     def test_backup_status_requires_auth_or_token(self):
         """Test that backup_status requires auth or valid token"""
         url = '/api/backups/status/fake-task-id/'
 
-        # Unauthenticated request without token
         response = self.client.get(url)
         self.assertEqual(response.status_code, 401)
 
@@ -638,7 +616,6 @@ class BackupAPITestCase(TestCase):
         self.assertEqual(data['state'], 'failed')
         self.assertIn('Something went wrong', data['error'])
 
-    # --- Download Token Endpoint Tests ---
 
     def test_get_download_token_requires_admin(self):
         """Test that get_download_token requires admin privileges"""
@@ -656,7 +633,6 @@ class BackupAPITestCase(TestCase):
         backup_dir = Path(self.temp_backup_dir)
         mock_get_backup_dir.return_value = backup_dir
 
-        # Create a test backup file
         backup_file = backup_dir / "test-backup.zip"
         backup_file.write_text("test content")
 
@@ -680,7 +656,6 @@ class BackupAPITestCase(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    # --- Download with Token Auth Tests ---
 
     @patch('apps.backups.services.get_backup_dir')
     @patch('apps.backups.api_views._verify_task_token')
@@ -690,7 +665,6 @@ class BackupAPITestCase(TestCase):
         mock_get_backup_dir.return_value = backup_dir
         mock_verify.return_value = True
 
-        # Create a test backup file
         backup_file = backup_dir / "test-backup.zip"
         backup_file.write_text("test backup content")
 
@@ -717,7 +691,6 @@ class BackupAPITestCase(TestCase):
         mock_get_backup_dir.return_value = backup_dir
         mock_restore_task.side_effect = Exception("Failed to start restore task")
 
-        # Create a test backup file
         backup_file = backup_dir / "test-backup.zip"
         backup_file.write_text("test content")
 
@@ -733,11 +706,9 @@ class BackupAPITestCase(TestCase):
         """Test that getting schedule requires admin privileges"""
         url = '/api/backups/schedule/'
 
-        # Unauthenticated request
         response = self.client.get(url)
         self.assertIn(response.status_code, [401, 403])
 
-        # Regular user request
         response = self.client.get(url, HTTP_AUTHORIZATION=self.get_auth_header(self.user))
         self.assertIn(response.status_code, [401, 403])
 
@@ -767,11 +738,9 @@ class BackupAPITestCase(TestCase):
         """Test that updating schedule requires admin privileges"""
         url = '/api/backups/schedule/update/'
 
-        # Unauthenticated request
         response = self.client.put(url, {}, content_type='application/json')
         self.assertIn(response.status_code, [401, 403])
 
-        # Regular user request
         response = self.client.put(
             url,
             {},
@@ -834,7 +803,6 @@ class BackupAdminPermissionTestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        # API-created admin: user_level=10 but NOT is_staff or is_superuser
         self.api_admin = User.objects.create_user(
             username='api_admin',
             email='apiadmin@example.com',
@@ -845,7 +813,6 @@ class BackupAdminPermissionTestCase(TestCase):
         self.api_admin.is_superuser = False
         self.api_admin.save()
 
-        # User with is_staff=True but low user_level (should NOT have access)
         self.staff_user = User.objects.create_user(
             username='staffuser',
             email='staff@example.com',
@@ -928,7 +895,6 @@ class BackupSchedulerTestCase(TestCase):
 
     def setUp(self):
         from core.models import CoreSettings
-        # Clean up any existing settings
         CoreSettings.objects.filter(key__startswith='backup_').delete()
 
     def tearDown(self):
@@ -943,7 +909,6 @@ class BackupSchedulerTestCase(TestCase):
 
         settings = scheduler.get_schedule_settings()
 
-        # These should match the DEFAULTS in scheduler.py
         self.assertEqual(settings['enabled'], True)
         self.assertEqual(settings['frequency'], 'daily')
         self.assertEqual(settings['time'], '03:00')
@@ -969,7 +934,6 @@ class BackupSchedulerTestCase(TestCase):
         self.assertEqual(result['day_of_week'], 3)
         self.assertEqual(result['retention_count'], 7)
 
-        # Verify persistence
         settings = scheduler.get_schedule_settings()
         self.assertEqual(settings['enabled'], True)
         self.assertEqual(settings['frequency'], 'weekly')
@@ -1031,7 +995,6 @@ class BackupSchedulerTestCase(TestCase):
         from apps.backups import scheduler
         from django_celery_beat.models import PeriodicTask
 
-        # First enable
         scheduler.update_schedule_settings({
             'enabled': True,
             'frequency': 'daily',
@@ -1040,7 +1003,6 @@ class BackupSchedulerTestCase(TestCase):
 
         self.assertTrue(PeriodicTask.objects.filter(name='backup-scheduled-task').exists())
 
-        # Then disable
         scheduler.update_schedule_settings({'enabled': False})
 
         self.assertFalse(PeriodicTask.objects.filter(name='backup-scheduled-task').exists())
@@ -1054,7 +1016,7 @@ class BackupSchedulerTestCase(TestCase):
             'enabled': True,
             'frequency': 'weekly',
             'time': '06:00',
-            'day_of_week': 3,  # Wednesday
+            'day_of_week': 3,
         })
 
         task = PeriodicTask.objects.get(name='backup-scheduled-task')
@@ -1071,7 +1033,6 @@ class BackupSchedulerTestCase(TestCase):
 
         self.assertEqual(result['cron_expression'], '*/5 * * * *')
 
-        # Verify persistence
         settings = scheduler.get_schedule_settings()
         self.assertEqual(settings['cron_expression'], '*/5 * * * *')
 
@@ -1082,7 +1043,7 @@ class BackupSchedulerTestCase(TestCase):
 
         scheduler.update_schedule_settings({
             'enabled': True,
-            'cron_expression': '*/15 2 * * 1-5',  # Every 15 mins during 2 AM hour on weekdays
+            'cron_expression': '*/15 2 * * 1-5',
         })
 
         task = PeriodicTask.objects.get(name='backup-scheduled-task')
@@ -1096,7 +1057,6 @@ class BackupSchedulerTestCase(TestCase):
         """Test that invalid cron expression raises ValueError"""
         from apps.backups import scheduler
 
-        # Too few parts
         with self.assertRaises(ValueError) as context:
             scheduler.update_schedule_settings({
                 'enabled': True,
@@ -1113,7 +1073,7 @@ class BackupSchedulerTestCase(TestCase):
             'enabled': True,
             'frequency': 'daily',
             'time': '04:00',
-            'cron_expression': '',  # Empty, should use simple mode
+            'cron_expression': '',
         })
 
         task = PeriodicTask.objects.get(name='backup-scheduled-task')
@@ -1130,7 +1090,7 @@ class BackupSchedulerTestCase(TestCase):
             'enabled': True,
             'frequency': 'daily',
             'time': '03:00',
-            'cron_expression': '0 */6 * * *',  # Every 6 hours (should override daily at 3 AM)
+            'cron_expression': '0 */6 * * *',
         })
 
         task = PeriodicTask.objects.get(name='backup-scheduled-task')
@@ -1147,7 +1107,6 @@ class BackupSchedulerTestCase(TestCase):
         original_tz = CoreSettings.get_system_time_zone()
 
         try:
-            # Set a non-UTC timezone
             CoreSettings.set_system_time_zone('America/New_York')
 
             scheduler.update_schedule_settings({
@@ -1171,7 +1130,6 @@ class BackupSchedulerTestCase(TestCase):
         original_tz = CoreSettings.get_system_time_zone()
 
         try:
-            # Create initial schedule with one timezone
             CoreSettings.set_system_time_zone('America/Los_Angeles')
             scheduler.update_schedule_settings({
                 'enabled': True,
@@ -1182,7 +1140,6 @@ class BackupSchedulerTestCase(TestCase):
             task = PeriodicTask.objects.get(name='backup-scheduled-task')
             self.assertEqual(str(task.crontab.timezone), 'America/Los_Angeles')
 
-            # Change system timezone and update schedule
             CoreSettings.set_system_time_zone('Europe/London')
             scheduler.update_schedule_settings({
                 'enabled': True,
@@ -1200,7 +1157,6 @@ class BackupSchedulerTestCase(TestCase):
         from apps.backups import scheduler
         from django_celery_beat.models import PeriodicTask, CrontabSchedule
 
-        # Create initial daily schedule
         scheduler.update_schedule_settings({
             'enabled': True,
             'frequency': 'daily',
@@ -1211,7 +1167,6 @@ class BackupSchedulerTestCase(TestCase):
         first_crontab_id = task.crontab.id
         initial_count = CrontabSchedule.objects.count()
 
-        # Change to weekly schedule (different crontab)
         scheduler.update_schedule_settings({
             'enabled': True,
             'frequency': 'weekly',
@@ -1222,12 +1177,10 @@ class BackupSchedulerTestCase(TestCase):
         task.refresh_from_db()
         second_crontab_id = task.crontab.id
 
-        # Verify old crontab was deleted
         self.assertNotEqual(first_crontab_id, second_crontab_id)
         self.assertFalse(CrontabSchedule.objects.filter(id=first_crontab_id).exists())
         self.assertEqual(CrontabSchedule.objects.count(), initial_count)
 
-        # Cleanup
         scheduler.update_schedule_settings({'enabled': False})
 
 
@@ -1249,9 +1202,9 @@ class BackupTasksTestCase(TestCase):
         from apps.backups.tasks import _cleanup_old_backups
 
         mock_list.return_value = [
-            {'name': 'backup-3.zip'},  # newest
+            {'name': 'backup-3.zip'},
             {'name': 'backup-2.zip'},
-            {'name': 'backup-1.zip'},  # oldest
+            {'name': 'backup-1.zip'},
         ]
 
         deleted = _cleanup_old_backups(retention_count=2)

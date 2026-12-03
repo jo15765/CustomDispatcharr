@@ -47,7 +47,6 @@ from .output.hls.session import SESSION_TOKEN_HEADER, mint_hls_session
 
 logger = get_logger()
 
-# Poll interval while a same-worker follower waits for the leader's local resources.
 _LOCAL_SETUP_WAIT_POLL_SECONDS = 0.05
 
 
@@ -164,8 +163,6 @@ def _obtain_stream_with_retries(
         elapsed_time = time.time() - wait_start_time
         remaining_time = retry_timeout - elapsed_time
         if remaining_time <= retry_interval:
-            # Budget exhausted for another sleep cycle. A final attempt may
-            # still run below when any time remains on the clock.
             if remaining_time > 0:
                 logger.info(
                     f"[{client_id}] Insufficient time ({remaining_time:.1f}s) for "
@@ -257,7 +254,6 @@ def _channel_setup_needed(proxy_server, channel_id):
             if state in (ChannelState.ERROR, ChannelState.STOPPED):
                 return True, state, False
 
-            # Unknown/empty state: trust a live owner worker, otherwise re-setup
             owner = metadata.get(ChannelMetadataField.OWNER)
             if owner:
                 owner_heartbeat_key = f"live:worker:{owner}:heartbeat"
@@ -294,7 +290,6 @@ def _wait_for_local_channel_ready(proxy_server, channel_id):
         if _local_channel_resources_ready(proxy_server, channel_id):
             return True
         gevent.sleep(_LOCAL_SETUP_WAIT_POLL_SECONDS)
-    # Also covers the leader publishing resources and clearing its claim in one step.
     return _local_channel_resources_ready(proxy_server, channel_id)
 
 
@@ -331,7 +326,6 @@ def _resolve_output_format(user, force=None, request=None):
     if force:
         return force
     if request:
-        # Support both ?output_format= (native) and ?output= (XC-style)
         param = request.GET.get('output_format') or request.GET.get('output')
         if param in _FORMAT_ALIASES:
             return _FORMAT_ALIASES[param]
@@ -403,12 +397,7 @@ def _handle_redirect_stream(channel, channel_id, client_id, user, allowed_m3u_pr
             return response
         return HttpResponseRedirect(url)
 
-    # The reserved slot is released once the decision is made (before the client
-    # follows the redirect), including when validation or alternate lookup raises.
     try:
-        # Optional pre-check (Settings → Proxy → Validate Redirect URLs). Some
-        # providers abort HEAD/GET probes and waste a connection slot; disabling
-        # skips failover probing and redirects immediately.
         if not TSConfig.get_validate_redirect_urls():
             logger.info(f"[{client_id}] Redirect URL validation disabled; handing off to {stream_url}")
             return _redirect_response(stream_url)
@@ -423,9 +412,6 @@ def _handle_redirect_stream(channel, channel_id, client_id, user, allowed_m3u_pr
         if not is_valid:
             logger.warning(f"[{client_id}] Primary stream URL failed validation: {message}")
 
-            # Track tried streams to avoid loops. Use the stream actually chosen
-            # for this request (not Redis channel_stream), since Redirect
-            # allowlist selection does not write a shared assignment.
             tried_streams = {resolved_stream_id}
 
             alternates = get_alternate_streams(channel_id, resolved_stream_id, allowed_m3u_profiles)
@@ -473,8 +459,6 @@ def _handle_redirect_stream(channel, channel_id, client_id, user, allowed_m3u_pr
 def stream_ts(
     request, channel_id, user=None, force_output_format=None, *, check_network=True
 ):
-    # stream_xc calls authorize_xc_client (XC_API) first, then passes
-    # check_network=False so this path is not also gated by STREAMS.
     if check_network and not network_access_allowed(request, "STREAMS"):
         return JsonResponse({"error": "Forbidden"}, status=403)
 
@@ -483,31 +467,22 @@ def stream_ts(
         user = request.user
 
     client_user_agent = None
-    connection_allocated = False  # Track if connection slot was allocated via get_stream()
-    # Initialized before the try so the exception handler can always safely
-    # check/clean it up, regardless of where in the setup a failure occurs.
+    connection_allocated = False
     _client_pre_registered = False
     channel = None
     client_id = None
     channel_display_name = None
 
     try:
-        # Profile-scoped preview worker ids are minted server-side only.
         if parse_preview_worker_id(channel_id)[1] is not None:
             return JsonResponse({"error": "Not found"}, status=404)
 
         channel = get_stream_object(channel_id)
-        # Prefer the override-aware name when this is a Channel; streams have
-        # no override row, so their own name is the display name.
         if isinstance(channel, Channel):
             channel_display_name = channel.get_effective_name()
         else:
             channel_display_name = getattr(channel, "name", None)
 
-        # Report the output container without registering a client or opening
-        # upstream. Redirect stays octet-stream unless skip_redirect previews
-        # the proxied type. HLS still only advertises type here; GET redirects
-        # to a session playlist.
         if request.method == "HEAD":
             stream_profile = channel.get_stream_profile()
             skip_redirect = _is_skip_redirect_requested(
@@ -516,7 +491,6 @@ def stream_ts(
             if stream_profile.is_redirect() and not skip_redirect:
                 content_type = "application/octet-stream"
             else:
-                # Match GET: unknown values are treated as mpegts.
                 content_type = {
                     "mpegts": "video/mp2t",
                     "fmp4": "video/mp4",
@@ -531,7 +505,6 @@ def stream_ts(
 
         proxy_server = ProxyServer.get_instance()
 
-        # Generate a unique client ID
         client_id = f"client_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
 
         stream_profile = channel.get_stream_profile()
@@ -547,7 +520,6 @@ def stream_ts(
         client_ip = get_client_ip(request)
         logger.info(f"[{client_id}] Requested stream for channel {channel_id}")
 
-        # Extract client user agent early
         for header in ["HTTP_USER_AGENT", "User-Agent", "user-agent"]:
             if header in request.META:
                 client_user_agent = request.META[header]
@@ -556,10 +528,6 @@ def stream_ts(
                 )
                 break
 
-        # Redirect-vs-preview decision before any running-worker check so a
-        # normal Redirect viewer never attaches to a skip_redirect preview.
-        # Stream limits use the id that will actually be registered: the channel
-        # UUID for a plain redirect, the profile-scoped worker id after remap.
         if isinstance(channel, Channel) and stream_profile.is_redirect():
             if not skip_redirect_requested:
                 if user and not check_user_stream_limits(
@@ -643,7 +611,6 @@ def stream_ts(
             )
             return _channel_stopping_response()
 
-        # Check if we need to reinitialize the channel
         needs_initialization, channel_state, channel_initializing = _channel_setup_needed(
             proxy_server, channel_id
         )
@@ -669,7 +636,6 @@ def stream_ts(
         resolved_output_format = None
         output_options_resolved = False
 
-        # Start initialization if needed
         if needs_initialization:
             if ChannelService.is_channel_unavailable_for_new_clients(channel_id):
                 logger.info(
@@ -678,7 +644,6 @@ def stream_ts(
                 return _channel_stopping_response()
 
             logger.info(f"[{client_id}] Starting channel {channel_id} initialization")
-            # Force cleanup of any previous instance if in terminal state
             if channel_state in [
                 ChannelState.ERROR,
                 ChannelState.STOPPING,
@@ -755,7 +720,6 @@ def stream_ts(
                         if slot_reserved and not release_worker_stream(channel_id):
                             logger.debug(f"[{client_id}] release_stream found no keys during failed init cleanup")
 
-                        # Get the specific error message if available
                         wait_duration = f"{int(time.time() - wait_start_time)}s"
                         error_msg = (
                             error_reason
@@ -767,16 +731,11 @@ def stream_ts(
                         )
                         return JsonResponse(
                             {"error": error_msg, "waited": wait_duration}, status=503
-                        )  # 503 Service Unavailable is appropriate here
+                        )
 
-                    # generate_stream_url() called get_stream() which allocated a connection
-                    # slot (INCR'd profile_connections) - track this for cleanup on error
                     if needs_initialization and slot_reserved:
                         connection_allocated = True
 
-                    # generate_stream_url already resolved the stream. Scoped previews
-                    # carry the M3U profile in the worker id; channels read the bare
-                    # assignment keys; default stream previews use :preview.
                     stream_id = resolved_stream_id
                     _stream_key, m3u_profile_id = parse_preview_worker_id(channel_id)
                     if m3u_profile_id is None and proxy_server.redis_client:
@@ -801,7 +760,6 @@ def stream_ts(
                         f"Channel {channel_id} using stream ID {stream_id}, m3u account profile ID {m3u_profile_id}"
                     )
 
-                    # Initialize channel with the stream's user agent (not the client's).
                     if ChannelService.is_channel_unavailable_for_new_clients(channel_id):
                         if connection_allocated and not release_worker_stream(channel_id):
                             logger.warning(f"[{client_id}] Failed to release stream before teardown reject")
@@ -830,14 +788,9 @@ def stream_ts(
                             {"error": "Failed to initialize channel"}, status=500
                         )
 
-                    # Channel initialized: lifecycle owns the connection and ownership lock
                     connection_allocated = False
                     owned_for_init = False
 
-                    # If we're the owner, register the client now so the watchdog
-                    # doesn't stop the channel during connection (which can take
-                    # longer than the grace period). The generator handles waiting
-                    # with keepalive packets via _wait_for_initialization().
                     if proxy_server.am_i_owner(channel_id):
                         resolved_output_profile = _resolve_output_profile(request, user)
                         resolved_output_format = _resolve_output_format(user, force_output_format, request)
@@ -871,9 +824,6 @@ def stream_ts(
                     if owned_for_init:
                         proxy_server.release_ownership(channel_id, signal_stopping=False)
 
-        # Register client - can do this regardless of initialization state.
-        # Create local resources if needed. A same-worker follower must wait for
-        # the leader's buffers/managers instead of initializing with a missing URL.
         if (
             not _local_channel_resources_ready(proxy_server, channel_id)
             and channel_id in proxy_server._channels_setting_up
@@ -896,9 +846,8 @@ def stream_ts(
                 f"[{client_id}] Channel {channel_id} exists in Redis but not initialized in this worker - initializing now"
             )
 
-            # Get URL from Redis metadata
             url = None
-            stream_user_agent = None  # Initialize the variable
+            stream_user_agent = None
 
             if proxy_server.redis_client:
                 metadata_key = RedisKeys.channel_metadata(channel_id)
@@ -913,7 +862,6 @@ def stream_ts(
                     url = url_bytes
                 if ua_bytes:
                     stream_user_agent = ua_bytes
-                # Extract transcode setting from Redis
                 if profile_bytes:
                     profile_str = profile_bytes
                     use_transcode = (
@@ -923,16 +871,14 @@ def stream_ts(
                         f"Using profile '{profile_str}' for channel {channel_id}, transcode={use_transcode}"
                     )
                 else:
-                    # Default settings when profile not found in Redis
-                    profile_str = "None"  # Default profile name
+                    profile_str = "None"
                     use_transcode = (
-                        False  # Default to direct streaming without transcoding
+                        False
                     )
                     logger.debug(
                         f"No profile found in Redis for channel {channel_id}, defaulting to transcode={use_transcode}"
                     )
 
-            # Use client_user_agent as fallback if stream_user_agent is None
             success = proxy_server.initialize_channel(
                 url,
                 channel_id,
@@ -963,15 +909,11 @@ def stream_ts(
         if not output_options_resolved:
             resolved_output_profile = _resolve_output_profile(request, user)
             resolved_output_format = _resolve_output_format(user, force_output_format, request)
-        # When an output profile is active, append :p{id} to the format key so each
-        # (format, profile) pair gets its own independent remux pipeline in Redis.
         resolved_format = (
             f'{resolved_output_format}:p{resolved_output_profile.id}'
             if resolved_output_profile else resolved_output_format
         )
 
-        # Pre-register before slow setup (ensure_output_profile) so the non-owner
-        # cleanup thread does not tear down local resources while connecting.
         if not _client_pre_registered:
             client_manager = proxy_server.client_managers.get(channel_id)
             if not client_manager:
@@ -1023,11 +965,6 @@ def stream_ts(
             )
 
         if resolved_output_format == 'hls':
-            # HLS is pull-based: no long-lived response. Start the segmenter
-            # and redirect to an opaque playlist URL so relative segment URIs
-            # stay on that capability path (each request touches the client
-            # record; the ghost reaper handles disconnect, same as every
-            # other client type).
             if not proxy_server.ensure_output_format(
                 channel_id, resolved_format,
                 source_buffer=source_buffer if resolved_output_profile else None,
@@ -1098,10 +1035,6 @@ def stream_ts(
                     logger.warning(f"[{client_id}] Failed to release stream in exception handler")
             except Exception:
                 pass
-        # Client may have been pre-registered (before ensure_output_profile /
-        # get_buffer / generator setup) to protect against the non-owner
-        # cleanup thread. If setup then failed with an unhandled exception,
-        # remove it so it doesn't linger as a phantom connection.
         if _client_pre_registered:
             try:
                 _drop_pre_registered_client(proxy_server, channel_id, client_id)
@@ -1109,9 +1042,6 @@ def stream_ts(
                 logger.warning(f"[{client_id}] Failed to remove client during exception cleanup")
         return JsonResponse({"error": str(e)}, status=500)
     finally:
-        # Runs before StreamingHttpResponse is handed to the WSGI server, so the
-        # request greenlet does not hold a pool slot for the life of the stream.
-        # Also covers Http404 from get_stream_object (re-raised above).
         close_old_connections()
 
 
@@ -1175,7 +1105,6 @@ def stream_xc(request, username, password, channel_id):
     except Http404:
         raise
     finally:
-        # Auth/channel lookup ORM above; stream_ts also releases on its own paths.
         close_old_connections()
 
 
@@ -1194,7 +1123,6 @@ def change_stream(request, channel_id):
         m3u_profile_id = None
         stream_name = None
 
-        # If stream_id is provided, get the URL and user_agent from it
         if stream_id:
             logger.info(
                 f"Stream ID {stream_id} provided, looking up stream info for channel {channel_id}"
@@ -1206,7 +1134,6 @@ def change_stream(request, channel_id):
                     {"error": stream_info["error"], "stream_id": stream_id}, status=404
                 )
 
-            # Use the info from the stream
             new_url = stream_info["url"]
             user_agent = stream_info["user_agent"]
             m3u_profile_id = stream_info.get("m3u_profile_id")
@@ -1220,8 +1147,6 @@ def change_stream(request, channel_id):
             f"Attempting to change stream for channel {channel_id} to {new_url}"
         )
 
-        # Use the service layer instead of direct implementation
-        # Pass stream_id to ensure proper connection tracking
         result = ChannelService.change_stream_url(
             channel_id, new_url, user_agent, stream_id, m3u_profile_id, stream_name=stream_name
         )
@@ -1245,11 +1170,9 @@ def change_stream(request, channel_id):
             }
             if stream_id:
                 error_data["stream_id"] = stream_id
-            # confirmed=False means owner never responded (504); owner reported failure (502)
             status_code = 504 if result.get("confirmed") is False else 502
             return JsonResponse(error_data, status=status_code)
 
-        # Format response based on whether it was a direct update or event-based
         response_data = {
             "message": "Stream changed successfully",
             "channel": channel_id,
@@ -1258,7 +1181,6 @@ def change_stream(request, channel_id):
             "worker_id": proxy_server.worker_id,
         }
 
-        # Include stream_id in response if it was used
         if stream_id:
             response_data["stream_id"] = stream_id
 
@@ -1282,13 +1204,10 @@ def channel_status(request, channel_id=None):
     proxy_server = ProxyServer.get_instance()
 
     try:
-        # Check if Redis is available
         if not proxy_server.redis_client:
             return JsonResponse({"error": "Redis connection not available"}, status=500)
 
-        # Handle single channel or all channels
         if channel_id:
-            # Detailed info for specific channel
             channel_info = ChannelStatus.get_detailed_channel_info(channel_id)
             if channel_info:
                 return JsonResponse(channel_info)
@@ -1299,8 +1218,6 @@ def channel_status(request, channel_id=None):
         else:
             live_stats = build_live_channel_stats_data(proxy_server.redis_client)
 
-            # Send WebSocket update with the stats
-            # Format it the same way the original Celery task did
             send_websocket_update(
                 "updates",
                 "update",
@@ -1328,7 +1245,6 @@ def stop_channel(request, channel_id):
     try:
         logger.info(f"Request to stop channel {channel_id} received")
 
-        # Use the service layer instead of direct implementation
         result = ChannelService.stop_channel(channel_id)
 
         if result.get("status") == "error":
@@ -1355,14 +1271,12 @@ def stop_channel(request, channel_id):
 def stop_client(request, channel_id):
     """Stop a specific client connection using existing client management"""
     try:
-        # Parse request body to get client ID
         data = json.loads(request.body)
         client_id = data.get("client_id")
 
         if not client_id:
             return JsonResponse({"error": "No client_id provided"}, status=400)
 
-        # Use the service layer instead of direct implementation
         result = ChannelService.stop_client(channel_id, client_id)
 
         if result.get("status") == "error":
@@ -1396,17 +1310,14 @@ def next_stream(request, channel_id):
             f"Request to switch to next stream for channel {channel_id} received"
         )
 
-        # Check if the channel exists
         channel = get_stream_object(channel_id)
 
-        # First check if channel is active in Redis
         current_stream_id = None
         profile_id = None
 
         if proxy_server.redis_client:
             metadata_key = RedisKeys.channel_metadata(channel_id)
             if proxy_server.redis_client.exists(metadata_key):
-                # Get current stream ID from Redis
                 stream_id_bytes = proxy_server.redis_client.hget(
                     metadata_key, ChannelMetadataField.STREAM_ID
                 )
@@ -1416,7 +1327,6 @@ def next_stream(request, channel_id):
                         f"Found current stream ID {current_stream_id} in Redis for channel {channel_id}"
                     )
 
-                    # Get M3U profile from Redis if available
                     profile_id_bytes = proxy_server.redis_client.hget(
                         metadata_key, ChannelMetadataField.M3U_PROFILE
                     )
@@ -1427,12 +1337,10 @@ def next_stream(request, channel_id):
                         )
 
         if not current_stream_id:
-            # Channel is not running
             return JsonResponse(
                 {"error": "No current stream found for channel"}, status=404
             )
 
-        # Get all streams for this channel in their defined order
         streams = list(channel.streams.all().order_by("channelstream__order"))
 
         if len(streams) <= 1:
@@ -1444,7 +1352,6 @@ def next_stream(request, channel_id):
                 status=404,
             )
 
-        # Find the current stream's position in the list
         current_index = None
         for i, stream in enumerate(streams):
             if stream.id == current_stream_id:
@@ -1455,7 +1362,6 @@ def next_stream(request, channel_id):
             logger.warning(
                 f"Current stream ID {current_stream_id} not found in channel's streams list"
             )
-            # Fall back to the first stream that's not the current one
             next_stream = next((s for s in streams if s.id != current_stream_id), None)
             if not next_stream:
                 return JsonResponse(
@@ -1466,7 +1372,6 @@ def next_stream(request, channel_id):
                     status=404,
                 )
         else:
-            # Get the next stream in the rotation (with wrap-around)
             next_index = (current_index + 1) % len(streams)
             next_stream = streams[next_index]
 
@@ -1475,7 +1380,6 @@ def next_stream(request, channel_id):
             f"Rotating to next stream ID {next_stream_id} for channel {channel_id}"
         )
 
-        # Get full stream info including URL for the next stream
         stream_info = get_stream_info_for_switch(channel_id, next_stream_id)
 
         if "error" in stream_info:
@@ -1488,7 +1392,6 @@ def next_stream(request, channel_id):
                 status=404,
             )
 
-        # Now use the ChannelService to change the stream URL
         result = ChannelService.change_stream_url(
             channel_id,
             stream_info["url"],
@@ -1521,7 +1424,6 @@ def next_stream(request, channel_id):
                 status=504 if result.get("confirmed") is False else 502,
             )
 
-        # Format success response
         response_data = {
             "message": "Stream switched to next available",
             "channel": channel_id,

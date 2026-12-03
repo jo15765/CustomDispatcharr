@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../store/plugins.jsx', () => {
   const mockStore = vi.fn();
   mockStore.getState = vi.fn(() => ({ repos: [], invalidatePlugins: vi.fn() }));
@@ -12,7 +11,6 @@ vi.mock('../../store/settings.jsx', () => ({
   default: vi.fn(),
 }));
 
-// ── Component mocks ────────────────────────────────────────────────────────────
 vi.mock('../../components/cards/AvailablePluginCard.jsx', () => ({
   default: ({ plugin, onAuthorClick }) => (
     <div data-testid="plugin-card" data-slug={plugin.slug}>
@@ -40,7 +38,6 @@ vi.mock('../../components/PluginManifestMessages.jsx', () => ({
   default: () => <div data-testid="plugin-manifest-messages" />,
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -54,7 +51,6 @@ vi.mock('../../utils/components/pluginUtils.js', () => ({
   appVersionMeetsMinimum: vi.fn(() => true),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Package: () => <svg data-testid="icon-package" />,
   GitFork: () => <svg data-testid="icon-git-fork" />,
@@ -63,7 +59,6 @@ vi.mock('lucide-react', () => ({
   X: () => <svg />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, ...props }) => <button onClick={onClick} aria-label={props['aria-label']}>{children}</button>,
   AppShellMain: ({ children }) => <main>{children}</main>,
@@ -146,14 +141,12 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import PluginBrowsePage from '../PluginBrowse';
 import { usePluginStore } from '../../store/plugins.jsx';
 import useSettingsStore from '../../store/settings.jsx';
 import { showNotification } from '../../utils/notificationUtils.js';
 import { reloadPlugins } from '../../utils/pages/PluginsUtils.js';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makePlugin = (overrides = {}) => ({
   slug: 'my-plugin',
   repo_id: 1,
@@ -218,8 +211,6 @@ const setupStore = ({
   );
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('PluginBrowsePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -239,8 +230,6 @@ describe('PluginBrowsePage', () => {
     expect(screen.getAllByTestId('plugin-card')).toHaveLength(2);
   });
 
-  // ── Initialization ─────────────────────────────────────────────────────────
-
   describe('initialization', () => {
     it('calls fetchRepos and fetchAvailablePlugins on mount', () => {
       render(<PluginBrowsePage />);
@@ -254,8 +243,6 @@ describe('PluginBrowsePage', () => {
       expect(mockFetchRepos).toHaveBeenCalledTimes(1);
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders "Find Plugins" title', () => {
@@ -307,8 +294,6 @@ describe('PluginBrowsePage', () => {
     });
   });
 
-  // ── Empty states ───────────────────────────────────────────────────────────
-
   describe('empty states', () => {
     it('shows "No plugins available" when there are no plugins', () => {
       render(<PluginBrowsePage />);
@@ -335,8 +320,6 @@ describe('PluginBrowsePage', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Plugin cards ───────────────────────────────────────────────────────────
 
   describe('plugin cards', () => {
     it('renders a card for each visible plugin', () => {
@@ -383,8 +366,6 @@ describe('PluginBrowsePage', () => {
     });
   });
 
-  // ── Manage Repos modal ─────────────────────────────────────────────────────
-
   describe('Manage Repos modal', () => {
     it('ManageReposModal is not visible initially', () => {
       render(<PluginBrowsePage />);
@@ -408,8 +389,6 @@ describe('PluginBrowsePage', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Refresh all ────────────────────────────────────────────────────────────
 
   describe('handleRefreshAll', () => {
     it('uses the shared update-check action', async () => {
@@ -468,8 +447,6 @@ describe('PluginBrowsePage', () => {
       });
     });
   });
-
-  // ── Search filter ──────────────────────────────────────────────────────────
 
   describe('search filter', () => {
     it('filters plugins by name', () => {
@@ -531,8 +508,6 @@ describe('PluginBrowsePage', () => {
     });
   });
 
-  // ── Status filter ──────────────────────────────────────────────────────────
-
   describe('status filter', () => {
     it('filters to installed plugins only', () => {
       setupStore({
@@ -564,15 +539,13 @@ describe('PluginBrowsePage', () => {
     });
   });
 
-  // ── Repo filter ────────────────────────────────────────────────────────────
-
   describe('repo filter', () => {
     it('does not show repo filter when only one repo', () => {
       setupStore({
         availablePlugins: [makePlugin({ repo_id: 1, repo_name: 'Repo 1' })],
       });
       render(<PluginBrowsePage />);
-      // repoOptions.length = 2 (all + 1 repo), which is NOT > 2, so hidden
+
       expect(screen.queryByTestId('repo-select')).not.toBeInTheDocument();
     });
 
@@ -585,7 +558,7 @@ describe('PluginBrowsePage', () => {
         ],
       });
       render(<PluginBrowsePage />);
-      // repoOptions.length = 4 (all + 3 repos), which IS > 2
+
       expect(screen.getByTestId('repo-select')).toBeInTheDocument();
     });
 
@@ -604,8 +577,6 @@ describe('PluginBrowsePage', () => {
       expect(screen.getAllByTestId('plugin-card')).toHaveLength(1);
     });
   });
-
-  // ── Pagination ─────────────────────────────────────────────────────────────
 
   describe('pagination', () => {
     it('shows pagination bar only when there are filtered plugins', () => {
@@ -654,10 +625,10 @@ describe('PluginBrowsePage', () => {
       );
       setupStore({ availablePlugins: plugins });
       render(<PluginBrowsePage />);
-      // Go to page 2
+
       fireEvent.click(screen.getByTestId('next-page'));
       expect(screen.getByTestId('pagination-value')).toHaveTextContent('2');
-      // Change search → page resets
+
       fireEvent.change(screen.getByTestId('search-input'), {
         target: { value: 'Plugin' },
       });

@@ -68,7 +68,6 @@ class FMP4StreamGenerator:
         self.bytes_sent = 0
         self.chunks_sent = 0
         self.local_index = 0
-        # Restarts at or before this index were covered by the init sent at connect.
         self._init_covers_through = 0
         self.last_yield_time = time.time()
         self.consecutive_empty = 0
@@ -79,9 +78,6 @@ class FMP4StreamGenerator:
         self.proxy_server = None
         self.fmp4_buffer = None
 
-    # ------------------------------------------------------------------
-    # Main generator
-    # ------------------------------------------------------------------
 
     def generate(self):
         self.stream_start_time = time.time()
@@ -127,9 +123,6 @@ class FMP4StreamGenerator:
         finally:
             self._cleanup()
 
-    # ------------------------------------------------------------------
-    # Wait helpers
-    # ------------------------------------------------------------------
 
     def _wait_for_channel_ready(self) -> bool:
         proxy_server = ProxyServer.get_instance()
@@ -146,7 +139,6 @@ class FMP4StreamGenerator:
                 if state in ('error', 'stopped', 'stopping'):
                     logger.error(f"[{self.client_id}] Channel in {state} state during fMP4 init wait")
                     return False
-                # Check stop key
                 if proxy_server.redis_client.exists(RedisKeys.channel_stopping(self.channel_id)):
                     return False
             gevent.sleep(0.1)
@@ -167,7 +159,6 @@ class FMP4StreamGenerator:
                 logger.info(f"[{self.client_id}] fMP4 init segment ready")
                 return True
 
-            # Bail out if channel is stopping
             if proxy_server.redis_client.exists(RedisKeys.channel_stopping(self.channel_id)):
                 logger.info(f"[{self.client_id}] Channel stopping while waiting for fMP4 init")
                 return False
@@ -180,9 +171,6 @@ class FMP4StreamGenerator:
         )
         return False
 
-    # ------------------------------------------------------------------
-    # Setup and streaming
-    # ------------------------------------------------------------------
 
     def _setup_streaming(self) -> bool:
         proxy_server = ProxyServer.get_instance()
@@ -193,18 +181,15 @@ class FMP4StreamGenerator:
             self.channel_id, redis_client=RedisClient.get_buffer(), fmt=self.fmt
         )
 
-        # The buffer object's index is stale from construction. Read the live head once.
         try:
             raw = RedisClient.get_buffer().get(self.fmp4_buffer.buffer_index_key)
             current = int(raw) if raw else 0
         except Exception:
             current = self.fmp4_buffer.index
         if self.channel_initializing:
-            # A failover while the channel was starting is applied below, so the init matches the fragments.
             self.local_index = 0
             logger.info(f"[{self.client_id}] fMP4 channel initializer: starting at index 0")
         else:
-            # Same time-based join as a TS client.
             behind_seconds = ConfigHelper.new_client_behind_seconds()
             if behind_seconds > 0:
                 time_index = self.fmp4_buffer.find_chunk_index_by_time(behind_seconds)
@@ -216,7 +201,6 @@ class FMP4StreamGenerator:
                         f"(buffer head at {current})"
                     )
                 else:
-                    # Shorter than the behind window.
                     self.local_index = 0
                     logger.info(
                         f"[{self.client_id}] fMP4 buffer shorter than {behind_seconds}s, "
@@ -298,7 +282,6 @@ class FMP4StreamGenerator:
                 }
                 prev_index = self.local_index
                 for chunk_index, chunk in indexed:
-                    # New init for this era, on the same response. The client stays connected.
                     if any(prev_index < disc <= chunk_index for disc in disc_at):
                         init_segment = self._wait_for_init_segment()
                         if not init_segment:
@@ -317,7 +300,6 @@ class FMP4StreamGenerator:
                 self.local_index = new_index
                 self.last_yield_time = time.time()
 
-                # Update last_active in Redis so ghost detection doesn't fire
                 now = time.time()
                 if proxy_server.redis_client and now - last_stats_write >= stats_write_interval:
                     last_stats_write = now
@@ -333,9 +315,6 @@ class FMP4StreamGenerator:
                 if self._is_timeout():
                     break
 
-    # ------------------------------------------------------------------
-    # Resource / timeout checks  (mirrors StreamGenerator pattern)
-    # ------------------------------------------------------------------
 
     def _check_resources(self) -> bool:
         proxy_server = self.proxy_server or ProxyServer.get_instance()
@@ -420,7 +399,6 @@ class FMP4StreamGenerator:
                 except Exception as e:
                     logger.error(f"[{self.client_id}] Error in stream release check: {e}")
 
-            # This removal is what runs the zero-clients shutdown, same as a TS client.
             local_clients = 0
             total_clients = 0
             if self.channel_id in proxy_server.client_managers:

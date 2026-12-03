@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Dependency mocks ───────────────────────────────────────────────────────────
 vi.mock('../../../utils/cards/RecordingCardUtils.js', () => ({
   deleteRecordingById: vi.fn(),
   deleteSeriesAndRule: vi.fn(),
@@ -54,7 +53,6 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ProgramRecordingModal from '../ProgramRecordingModal.jsx';
 import {
   deleteRecordingById,
@@ -62,7 +60,6 @@ import {
 } from '../../../utils/cards/RecordingCardUtils.js';
 import { deleteSeriesRuleByTvgId } from '../../../utils/guideUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeProgram = (overrides = {}) => ({
   tvg_id: 'tvg-1',
   title: 'Test Show',
@@ -88,8 +85,6 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ─── ProgramRecordingModal ─────────────────────────────────────────────────────
-
 describe('ProgramRecordingModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,8 +92,6 @@ describe('ProgramRecordingModal', () => {
     vi.mocked(deleteSeriesAndRule).mockResolvedValue(undefined);
     vi.mocked(deleteSeriesRuleByTvgId).mockResolvedValue(undefined);
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -118,8 +111,6 @@ describe('ProgramRecordingModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── handleRemoveRecording ──────────────────────────────────────────────────
 
   describe('handleRemoveRecording', () => {
     it('calls deleteRecordingById with the recording id', async () => {
@@ -156,8 +147,6 @@ describe('ProgramRecordingModal', () => {
       });
     });
   });
-
-  // ── handleRemoveSeries ─────────────────────────────────────────────────────
 
   describe('handleRemoveSeries', () => {
     it('calls deleteSeriesAndRule with tvg_id and title', async () => {
@@ -218,8 +207,6 @@ describe('ProgramRecordingModal', () => {
       });
     });
   });
-
-  // ── handleRemoveSeriesRule ─────────────────────────────────────────────────
 
   describe('handleRemoveSeriesRule', () => {
     it('calls deleteSeriesRuleByTvgId with tvg_id and title', async () => {
@@ -294,8 +281,6 @@ describe('ProgramRecordingModal', () => {
     });
   });
 
-  // ── Record actions ─────────────────────────────────────────────────────────
-
   describe('record actions', () => {
     it('calls onRecordOne when "Record Once" is clicked', () => {
       const onRecordOne = vi.fn();
@@ -322,8 +307,6 @@ describe('ProgramRecordingModal', () => {
       expect(onRecordSeriesNew).toHaveBeenCalled();
     });
   });
-
-  // ── SeriesRuleEditorModal ──────────────────────────────────────────────────
 
   describe('SeriesRuleEditorModal', () => {
     it('opens SeriesRuleEditorModal when "Edit Rule" is clicked', () => {

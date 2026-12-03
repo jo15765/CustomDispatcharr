@@ -57,7 +57,6 @@ const useAuthStore = create((set, get) => ({
   updateUserPreferences: async (preferences) => {
     const currentUser = get().user;
 
-    // Optimistic update
     set({
       user: {
         ...currentUser,
@@ -69,14 +68,14 @@ const useAuthStore = create((set, get) => ({
     });
 
     try {
-      // Send only the delta - backend merges with DB value authoritatively
+
       const response = await API.updateMe({
         custom_properties: preferences,
       });
       set({ user: response });
       return response;
     } catch (error) {
-      // Revert on failure
+
       set({ user: currentUser });
       throw error;
     }
@@ -94,7 +93,7 @@ const useAuthStore = create((set, get) => ({
   getHiddenNav: () => {
     const user = get().user;
     const hiddenNav = user?.custom_properties?.hiddenNav || [];
-    // Filter out stale IDs that are no longer valid for this user's role
+
     const isAdmin = user?.user_level >= USER_LEVELS.ADMIN;
     const validIds = new Set(
       isAdmin ? DEFAULT_ADMIN_ORDER : DEFAULT_USER_ORDER
@@ -124,7 +123,7 @@ const useAuthStore = create((set, get) => ({
   },
 
   initData: async () => {
-    // Prevent multiple simultaneous initData calls
+
     if (get().isInitializing || get().isInitialized) {
       return;
     }
@@ -139,22 +138,21 @@ const useAuthStore = create((set, get) => ({
 
       set({ user });
 
-      // Ensure settings are loaded first
       await useSettingsStore.getState().fetchSettings();
 
-      // Fetch essential data needed for initial render
+      const loadGuideNames = useEPGsStore.getState().fetchEPGData?.();
       await Promise.all([
         useChannelsStore.getState().fetchChannelGroups(),
         useChannelsStore.getState().fetchChannelProfiles(),
         usePlaylistsStore.getState().fetchPlaylists(),
         useEPGsStore.getState().fetchEPGs(),
-        useEPGsStore.getState().fetchEPGData(),
         useStreamProfilesStore.getState().fetchProfiles(),
         useOutputProfilesStore.getState().fetchProfiles(),
         useUserAgentsStore.getState().fetchUserAgents(),
         useServerGroupsStore.getState().fetchServerGroups(),
         useChannelsStore.getState().fetchChannelIds(),
       ]);
+      void loadGuideNames;
 
       if (user.user_level >= USER_LEVELS.ADMIN) {
         await Promise.all([
@@ -163,8 +161,6 @@ const useAuthStore = create((set, get) => ({
         ]);
       }
 
-      // Only set isAuthenticated and isInitialized AFTER essential data is loaded
-      // This prevents routes from rendering before data is ready
       set({
         isAuthenticated: true,
         isInitialized: true,
@@ -172,8 +168,6 @@ const useAuthStore = create((set, get) => ({
         isCheckingAuth: false,
       });
 
-      // Note: Logos are loaded after the Channels page tables finish loading
-      // This is handled by the tables themselves signaling completion
     } catch (error) {
       console.error('Error initializing data:', error);
       set({ isInitializing: false });
@@ -205,7 +199,6 @@ const useAuthStore = create((set, get) => ({
       : localStorage.getItem('accessToken');
   },
 
-  // Action to login
   login: async ({ username, password }) => {
     try {
       const response = await API.login(username, password);
@@ -213,7 +206,6 @@ const useAuthStore = create((set, get) => ({
         set({ proxyAuthOptOut: false });
         storeTokens(set, response);
 
-        // Don't start background loading here - let it happen after app initialization
       }
     } catch (error) {
       console.error('Login failed:', error);
@@ -234,7 +226,6 @@ const useAuthStore = create((set, get) => ({
     return true;
   },
 
-  // Action to refresh the token
   getRefreshToken: async () => {
     const refreshToken = localStorage.getItem('refreshToken');
     if (!refreshToken) return false;
@@ -259,18 +250,15 @@ const useAuthStore = create((set, get) => ({
     }
   },
 
-  // Opting out lasts until the page is reloaded: an explicit logout should show
-  // the login form, but a later visit signs in through the proxy again.
   logout: async ({ explicit = false } = {}) => {
     if (explicit) {
       set({ proxyAuthOptOut: true });
     }
 
-    // Call backend logout endpoint to log the event
     try {
       await API.logout();
     } catch (error) {
-      // Continue with logout even if API call fails
+
       console.error('Logout API call failed:', error);
     }
 

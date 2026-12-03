@@ -70,7 +70,7 @@ const Movie = ({
     <Stack spacing="md" flex={1}>
       <Title order={3}>{displayVOD.name}</Title>
 
-      {/* Original name if different */}
+      {}
       {displayVOD.o_name && displayVOD.o_name !== displayVOD.name && (
         <Text size="sm" c="dimmed" fs="italic">
           Original: {displayVOD.o_name}
@@ -85,7 +85,7 @@ const Movie = ({
         {displayVOD.rating && <Badge color="yellow">{displayVOD.rating}</Badge>}
         {displayVOD.age && <Badge color="orange">{displayVOD.age}</Badge>}
         <Badge color="green">Movie</Badge>
-        {/* imdb_id and tmdb_id badges */}
+        {}
         {displayVOD.imdb_id && (
           <Badge
             color="yellow"
@@ -112,7 +112,7 @@ const Movie = ({
         )}
       </Group>
 
-      {/* Release date */}
+      {}
       {displayVOD.release_date && (
         <Text size="sm" c="dimmed">
           <strong>Release Date:</strong> {displayVOD.release_date}
@@ -143,7 +143,7 @@ const Movie = ({
         </Text>
       )}
 
-      {/* Description */}
+      {}
       {displayVOD.description && (
         <Box>
           <Text size="sm" weight={500} mb={8}>
@@ -153,7 +153,7 @@ const Movie = ({
         </Box>
       )}
 
-      {/* Play and Watch Trailer buttons */}
+      {}
       <Group spacing="xs" mt="sm">
         <Button
           leftSection={<Play size={16} />}
@@ -252,7 +252,7 @@ const VODModal = ({ vod, opened, onClose }) => {
 
   useEffect(() => {
     if (opened && vod) {
-      // Fetch detailed VOD info if not already loaded
+
       if (!detailedVOD) {
         setLoadingDetails(true);
         fetchMovieDetailsFromProvider(vod.id)
@@ -264,19 +264,18 @@ const VODModal = ({ vod, opened, onClose }) => {
               'Failed to fetch provider details, using basic info:',
               error
             );
-            setDetailedVOD(vod); // Fallback to basic data
+            setDetailedVOD(vod);
           })
           .finally(() => {
             setLoadingDetails(false);
           });
       }
 
-      // Fetch available providers
       setLoadingProviders(true);
       fetchMovieProviders(vod.id)
         .then((providersData) => {
           setProviders(providersData);
-          // Set the first provider as default if none selected
+
           if (providersData.length > 0 && !selectedProvider) {
             setSelectedProvider(providersData[0]);
           }
@@ -329,7 +328,6 @@ const VODModal = ({ vod, opened, onClose }) => {
 
   if (!vod) return null;
 
-  // Use detailed data if available, otherwise use basic vod data
   const displayVOD = detailedVOD || vod;
 
   return (
@@ -342,7 +340,7 @@ const VODModal = ({ vod, opened, onClose }) => {
         centered
       >
         <Box style={{ position: 'relative', minHeight: 400 }}>
-          {/* Backdrop image as background */}
+          {}
           {displayVOD.backdrop_path && displayVOD.backdrop_path.length > 0 && (
             <>
               <Image
@@ -361,7 +359,7 @@ const VODModal = ({ vod, opened, onClose }) => {
                   filter: 'blur(2px) brightness(0.5)',
                 }}
               />
-              {/* Overlay for readability */}
+              {}
               <Box
                 style={{
                   position: 'absolute',
@@ -377,21 +375,21 @@ const VODModal = ({ vod, opened, onClose }) => {
               />
             </>
           )}
-          {/* Modal content above backdrop */}
+          {}
           <Box style={{ position: 'relative', zIndex: 2 }}>
             <Stack spacing="md">
               {loadingDetails && (
                 <Group spacing="xs" mb={8}>
                   <Loader size="xs" />
-                  <Text size="xs" color="dimmed">
+                  <Text size="xs" c="dimmed">
                     Loading additional details...
                   </Text>
                 </Group>
               )}
 
-              {/* Movie poster and basic info */}
+              {}
               <Flex gap="md">
-                {/* Use movie_image or logo */}
+                {}
                 {displayVOD.movie_image ||
                 displayVOD.logo?.cache_url ||
                 displayVOD.logo?.url ? (
@@ -435,9 +433,9 @@ const VODModal = ({ vod, opened, onClose }) => {
                 />
               </Flex>
 
-              {/* Provider Information & Play Button Row */}
+              {}
               <Group spacing="md" align="flex-end" mt="md">
-                {/* Provider Selection */}
+                {}
                 {providers.length > 0 && (
                   <Box style={{ minWidth: 200 }}>
                     <Text size="sm" weight={500} mb={8}>
@@ -468,7 +466,7 @@ const VODModal = ({ vod, opened, onClose }) => {
                   </Box>
                 )}
 
-                {/* Fallback provider info if no providers loaded yet */}
+                {}
                 {providers.length === 0 &&
                   !loadingProviders &&
                   vod?.m3u_account && (
@@ -484,10 +482,10 @@ const VODModal = ({ vod, opened, onClose }) => {
                     </Box>
                   )}
 
-                {/* Play button moved to top next to Watch Trailer */}
+                {}
               </Group>
 
-              {/* Technical Details */}
+              {}
               <MovieTechnicalDetails
                 selectedProvider={selectedProvider}
                 displayVOD={displayVOD}
@@ -497,7 +495,7 @@ const VODModal = ({ vod, opened, onClose }) => {
         </Box>
       </Modal>
 
-      {/* YouTube Trailer Modal */}
+      {}
       <YouTubeTrailerModal
         opened={trailerModalOpened}
         onClose={() => setTrailerModalOpened(false)}

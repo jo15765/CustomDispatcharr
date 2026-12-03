@@ -20,7 +20,6 @@ class ChannelProfileCreateAPITests(TestCase):
         self.channel1 = Channel.objects.create(channel_number=1.0, name="Channel 1")
         self.channel2 = Channel.objects.create(channel_number=2.0, name="Channel 2")
 
-        # After channels so the membership signal backfills both.
         self.all_profile = ChannelProfile.objects.create(name="All")
 
     def test_create_profile_defaults_to_all_channels(self):

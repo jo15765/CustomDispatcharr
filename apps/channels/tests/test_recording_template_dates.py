@@ -15,9 +15,6 @@ from apps.channels.models import Channel
 from apps.channels.tasks import _build_output_paths, _system_timezone
 from apps.epg.models import EPGData, EPGSource, ProgramData
 
-# 20:30 UTC is the 16th in Asia/Singapore (UTC+8) but still the 15th in
-# America/Chicago (UTC-6); 02:30 UTC is the 14th in America/Chicago. Both
-# directions, so a pass cannot come from the local date matching UTC by chance.
 EVENING_UTC = dt.datetime(2026, 1, 15, 20, 30, 0, tzinfo=dt.timezone.utc)
 EARLY_UTC = dt.datetime(2026, 1, 15, 2, 30, 0, tzinfo=dt.timezone.utc)
 
@@ -45,8 +42,6 @@ class DvrBroadcastDateTemplateTests(TestCase):
             end_time=end,
             custom_properties=custom_properties,
         )
-        # Mirror the booking snapshot: programme times are unadjusted; the
-        # Recording start/end passed to _build may include DVR pre/post offset.
         return {
             "id": program.id,
             "title": program.title,

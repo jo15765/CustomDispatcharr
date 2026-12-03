@@ -21,9 +21,7 @@ invent proprietary sentinels.
 
 from ..constants import TS_PACKET_SIZE
 
-# adaptation_field flags bit 7: discontinuity_indicator (ISO 13818-1).
 DISCONTINUITY_INDICATOR = 0x80
-# Null packets carry no elementary stream; stamping them helps nobody.
 NULL_PID = 0x1FFF
 
 
@@ -76,15 +74,11 @@ def set_discontinuity_indicator(packet):
         return bytes(out)
 
     if afc != 0x01:
-        # No payload and no adaptation (reserved 00): nothing to stamp.
         return packet
 
-    # Payload only: introduce a 1-byte adaptation field + flags, same as
-    # FFmpeg mpegtsenc when initial_discontinuity forces an AF onto the first
-    # packet of a PID. Payload shrinks by 2 bytes (trailing bytes dropped).
     out = bytearray(TS_PACKET_SIZE)
     out[0:3] = packet[0:3]
-    out[3] = (packet[3] & 0x0F) | 0x30  # adaptation + payload, same CC
+    out[3] = (packet[3] & 0x0F) | 0x30
     out[4] = 1
     out[5] = DISCONTINUITY_INDICATOR
     payload = packet[4:TS_PACKET_SIZE - 2]

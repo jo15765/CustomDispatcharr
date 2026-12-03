@@ -65,8 +65,7 @@ const SystemSettingsForm = React.memo(({ active }) => {
         setSaved(true);
       });
     } catch (error) {
-      // Error notifications are already shown by API functions
-      // Just don't show the success message
+
       console.error('Error saving settings:', error);
     }
   };

@@ -8,7 +8,6 @@ from core.utils import send_websocket_update
 
 logger = logging.getLogger(__name__)
 
-# Store the last known value to compare with new data
 last_known_data = {}
 
 @shared_task

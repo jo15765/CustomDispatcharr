@@ -1,21 +1,17 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module-level form state (survives re-renders, accessible in beforeEach) ───
 const __form = { values: {}, resetSpy: null };
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/streamProfiles.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../store/channels.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/StreamUtils.js', () => ({
   addStream: vi.fn(),
   getResolver: vi.fn(() => undefined),
   updateStream: vi.fn(),
 }));
 
-// ── react-hook-form ────────────────────────────────────────────────────────────
 vi.mock('react-hook-form', async () => {
   const React = await import('react');
   return {
@@ -47,13 +43,11 @@ vi.mock('react-hook-form', async () => {
         return onSubmit({ ...__form.values });
       };
 
-      // Keep reset stable across re-renders so useEffect([defaultValues, reset])
-      // in Stream.jsx does not fire on every render and cause an infinite loop.
       const resetImpl = React.useCallback((newValues) => {
         const vals = newValues || defaultValues || {};
         Object.assign(__form.values, vals);
         setFormValues({ ...vals });
-      }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      }, []);
 
       const resetRef = React.useRef(null);
       if (!resetRef.current) {
@@ -74,7 +68,6 @@ vi.mock('react-hook-form', async () => {
   };
 });
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, type, disabled }) => (
     <button type={type} disabled={disabled}>
@@ -126,13 +119,11 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import Stream from '../Stream';
 import useStreamProfilesStore from '../../../store/streamProfiles.jsx';
 import useChannelsStore from '../../../store/channels.jsx';
 import * as StreamUtils from '../../../utils/forms/StreamUtils.js';
 
-// ── Shared test data ───────────────────────────────────────────────────────────
 const mockProfiles = [
   { id: 1, name: 'Default' },
   { id: 2, name: 'HD Profile' },
@@ -170,17 +161,13 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('Stream', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Reset module-level form state before each test
+
     __form.values = {};
     setupMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
@@ -205,8 +192,6 @@ describe('Stream', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Form fields ────────────────────────────────────────────────────────────
 
   describe('form fields', () => {
     it('renders Stream Name input', () => {
@@ -251,8 +236,6 @@ describe('Stream', () => {
       expect(screen.getByText('Optional')).toBeInTheDocument();
     });
   });
-
-  // ── Default values ─────────────────────────────────────────────────────────
 
   describe('default values', () => {
     it('pre-fills name from stream prop', () => {
@@ -307,8 +290,6 @@ describe('Stream', () => {
       expect(screen.getByTestId('select-stream-profile')).toHaveValue('');
     });
   });
-
-  // ── Create stream ──────────────────────────────────────────────────────────
 
   describe('create stream (no existing stream)', () => {
     it('calls addStream on submit when no stream id', async () => {
@@ -463,8 +444,6 @@ describe('Stream', () => {
     });
   });
 
-  // ── Update stream ──────────────────────────────────────────────────────────
-
   describe('update stream (existing stream)', () => {
     it('calls updateStream with the stream id on submit', async () => {
       render(<Stream {...defaultProps({ stream: makeStream() })} />);
@@ -540,16 +519,12 @@ describe('Stream', () => {
     });
   });
 
-  // ── getResolver ────────────────────────────────────────────────────────────
-
   describe('getResolver', () => {
     it('calls getResolver on mount', () => {
       render(<Stream {...defaultProps()} />);
       expect(StreamUtils.getResolver).toHaveBeenCalled();
     });
   });
-
-  // ── Form reset on stream change ────────────────────────────────────────────
 
   describe('form reset', () => {
     it('resets the form when stream prop changes', () => {
@@ -560,8 +535,6 @@ describe('Stream', () => {
       expect(__form.resetSpy).toHaveBeenCalled();
     });
   });
-
-  // ── Submit button state ────────────────────────────────────────────────────
 
   describe('submit button', () => {
     it('Submit button is not disabled by default', () => {

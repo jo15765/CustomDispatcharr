@@ -31,7 +31,6 @@ const StreamSettingsForm = React.memo(({ active }) => {
   const streamProfiles = useStreamProfilesStore((s) => s.profiles);
   const outputProfiles = useOutputProfilesStore((s) => s.profiles);
 
-  // Store pending changed settings when showing the dialog
   const [pendingChangedSettings, setPendingChangedSettings] = useState(null);
 
   const [saved, setSaved] = useState(false);
@@ -39,8 +38,7 @@ const StreamSettingsForm = React.memo(({ active }) => {
   const [rehashSuccess, setRehashSuccess] = useState(false);
   const [rehashConfirmOpen, setRehashConfirmOpen] = useState(false);
 
-  // Add a new state to track the dialog type
-  const [rehashDialogType, setRehashDialogType] = useState(null); // 'save' or 'rehash'
+  const [rehashDialogType, setRehashDialogType] = useState(null);
   const { isSavingRef, runSave } = useSettingsSaveGuard();
 
   const form = useForm({
@@ -66,7 +64,6 @@ const StreamSettingsForm = React.memo(({ active }) => {
     setRehashConfirmOpen(false);
     setSaved(false);
 
-    // Use the stored pending values that were captured before the dialog was shown
     const changedSettings = pendingChangedSettings || {};
 
     try {
@@ -80,8 +77,7 @@ const StreamSettingsForm = React.memo(({ active }) => {
         setSaved(true);
       });
     } catch (error) {
-      // Error notifications are already shown by API functions
-      // Just don't show the success message
+
       console.error('Error saving settings:', error);
       setPendingChangedSettings(null);
     }
@@ -104,12 +100,12 @@ const StreamSettingsForm = React.memo(({ active }) => {
   };
 
   const onRehashStreams = async () => {
-    // Skip warning if it's been suppressed
+
     if (isWarningSuppressed('rehash-streams')) {
       return executeRehashStreamsOnly();
     }
 
-    setRehashDialogType('rehash'); // Set dialog type to rehash
+    setRehashDialogType('rehash');
     setRehashConfirmOpen(true);
   };
 
@@ -131,17 +127,15 @@ const StreamSettingsForm = React.memo(({ active }) => {
       STREAM_GROUP
     );
 
-    // Check if m3u_hash_key changed from the grouped stream_settings
     const currentHashKey =
       settings['stream_settings']?.value?.m3u_hash_key || '';
     const newHashKey = values['m3u_hash_key']?.join(',') || '';
     const m3uHashKeyChanged = currentHashKey !== newHashKey;
 
-    // If M3U hash key changed, show warning (unless suppressed)
     if (m3uHashKeyChanged && !isWarningSuppressed('rehash-streams')) {
-      // Store the changed settings before showing dialog
+
       setPendingChangedSettings(changedSettings);
-      setRehashDialogType('save'); // Set dialog type to save
+      setRehashDialogType('save');
       setRehashConfirmOpen(true);
       return;
     }
@@ -156,8 +150,7 @@ const StreamSettingsForm = React.memo(({ active }) => {
         setSaved(true);
       });
     } catch (error) {
-      // Error notifications are already shown by API functions
-      // Just don't show the success message
+
       console.error('Error saving settings:', error);
     }
   };
@@ -270,7 +263,7 @@ const StreamSettingsForm = React.memo(({ active }) => {
         onClose={() => {
           setRehashConfirmOpen(false);
           setRehashDialogType(null);
-          // Clear pending values when dialog is cancelled
+
           setPendingChangedSettings(null);
         }}
         onConfirm={handleRehashConfirm}

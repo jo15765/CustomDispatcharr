@@ -39,7 +39,6 @@ MANAGER = "apps.proxy.vod_proxy.multi_worker_connection_manager"
 CLIENT_IP = "203.0.113.50"
 CLIENT_UA = "Channels/1.0 (Android)"
 SESSION_A = "vod_1793756721076_5915"
-# A second session id in the shape the proxy mints, for tests that need two.
 SESSION_B = "vod_1793756721099_1111"
 
 
@@ -56,8 +55,6 @@ class FakeSessionRedis(LockAwareFakeRedis):
         return 0, keys
 
     def scan_iter(self, match=None, count=None):
-        # Stream-limit counting scans with scan_iter. One pass is enough:
-        # scan() above already returns every matching hash.
         _cursor, keys = self.scan(0, match=match, count=count or 100)
         yield from keys
 
@@ -414,9 +411,6 @@ class StopSignalPollTests(TestCase):
     """
 
     CHUNKS = 1000
-    # Two stop-check intervals (32 chunks / 8 KiB = 256 KiB each). Well under a
-    # second at ordinary bitrates and far fewer than the chunks between
-    # activity refreshes.
     NOTICED_WITHIN_CHUNKS = 64
 
     def stream_with(self, *, stop_requested):
@@ -589,7 +583,6 @@ class BareUrlResumeTests(TestCase):
             account_type=M3UAccount.Types.XC,
             is_active=True,
         )
-        # The provider allows one connection, like the accounts this is about.
         self.profile = account.profiles.get(is_default=True)
         self.profile.max_streams = 1
         self.profile.save(update_fields=["max_streams"])

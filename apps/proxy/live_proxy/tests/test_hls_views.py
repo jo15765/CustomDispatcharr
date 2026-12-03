@@ -31,8 +31,7 @@ class PlaylistStaleHelperTests(SimpleTestCase):
         self.assertTrue(hls_views._playlist_is_stale(state))
 
     def test_stale_limit_scales_with_adv_target(self):
-        # 3 * adv_target can exceed the 45s floor.
-        state = {"ts": time.time() - 50, "adv_target": 30}  # limit = 90
+        state = {"ts": time.time() - 50, "adv_target": 30}
         self.assertFalse(hls_views._playlist_is_stale(state))
         state["ts"] = time.time() - 100
         self.assertTrue(hls_views._playlist_is_stale(state))
@@ -244,7 +243,6 @@ class ColdStartPlaylistStreamTests(SimpleTestCase):
         self.assertNotIn("#EXTM3U", chunks[-1])
         self.assertIn("#EXT-X-MEDIA-SEQUENCE:1", chunks[-1])
         self.assertIn("#EXTINF:4.000", chunks[-1])
-        # Concatenated, the document is a valid playlist with one header.
         self.assertEqual("".join(chunks).count("#EXTM3U"), 1)
 
     def test_comments_are_dripped_about_once_per_poll(self):
@@ -273,8 +271,6 @@ class ColdStartPlaylistStreamTests(SimpleTestCase):
         chunks = self._consume(redis)
         self.assertEqual(chunks[0], "#EXTM3U\n")
         self.assertTrue(any(c.startswith("# dispatcharr: waiting") for c in chunks))
-        # Giving up just ends the response. It must not append a header-only
-        # Media Playlist (RFC 8216 section 2: a Media Playlist has segments).
         self.assertNotIn("#EXT-X-TARGETDURATION", "".join(chunks))
         self.assertGreaterEqual(self.clock[0], self.INIT_GRACE)
         self.assertLess(self.clock[0], self.INIT_GRACE + 1)
@@ -369,8 +365,6 @@ class ColdStartPlaylistStreamTests(SimpleTestCase):
         wake_at = [None]
 
         def wait(timeout=None):
-            # First wait: return early as if the segmenter signalled.
-            # Later waits (should not happen once playlist is seen): full tick.
             if wake_at[0] is None:
                 wake_at[0] = self.clock[0]
                 self.clock[0] += 0.01
@@ -380,7 +374,6 @@ class ColdStartPlaylistStreamTests(SimpleTestCase):
         self.waiter.wait.side_effect = wait
 
         def poll(now):
-            # Playlist appears right after the early wake.
             ready = wake_at[0] is not None and now >= wake_at[0]
             return (_playlist_json() if ready else None, None, "connecting", 0, 0)
 
@@ -403,8 +396,6 @@ class ColdStartPlaylistStreamTests(SimpleTestCase):
         self.assertIs(args[1], hls_views._stop_abandoned_cold_start)
         self.assertEqual(args[2:7], (redis, TOKEN, CHANNEL_ID, CLIENT_ID, "hls"))
         self.assertTrue(before <= args[7] <= after)
-        # Nothing is torn down synchronously: the session stays usable for a
-        # player that reconnects inside the grace.
         redis.delete.assert_not_called()
 
     def test_disconnect_with_another_request_still_held_does_not_schedule_stop(self):
@@ -472,7 +463,6 @@ class ColdStartPlaylistStreamTests(SimpleTestCase):
         chunks = self._consume(redis, touch_return=(None, "lapsed"))
         self.assertEqual(chunks[0], "#EXTM3U\n")
         self.assertNotIn("#EXT-X-TARGETDURATION", "".join(chunks))
-        # The touch script already forgot the session; no second delete.
         redis.delete.assert_not_called()
         self.assertLess(self.clock[0], self.INIT_GRACE)
 
@@ -711,7 +701,6 @@ class HLSPlaylistViewTests(SimpleTestCase):
     def test_missing_playlist_returns_streaming_response(self, mock_proxy_cls, _close):
         redis = MagicMock()
         redis.get.return_value = None
-        # Precheck poll: not published, not dead
         redis.pipeline.return_value.execute.return_value = (
             None, None, "connecting", 0, 0
         )
@@ -736,7 +725,6 @@ class HLSPlaylistViewTests(SimpleTestCase):
         self.assertEqual(
             b"".join(response.streaming_content), b"#EXTM3U\n#EXT-X-VERSION:3\n"
         )
-        # Resolved in the view (ORM-capable), before the connection is released.
         chunks.assert_called_once_with(
             redis, TOKEN, CHANNEL_ID, CLIENT_ID, "hls", 45.0
         )

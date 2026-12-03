@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { readStoredJSON, writeStoredJSON } from '../hooks/useBrowserStorage';
 
-// Stable empty array to avoid creating new references in getChannelStreams
 const emptyStreams = [];
 
 const DEFAULT_CHANNELS_SORTING = [{ id: 'channel_number', desc: false }];
@@ -29,8 +28,7 @@ const useChannelsTableStore = create((set, get) => ({
 
   queryChannels: ({ results, count, has_unassigned_epg_channels } = {}, params) => {
     set((state) => ({
-      // Never store a non-array; a missing results field would crash
-      // ChannelsTable (and any .map/.find consumers) on the next render.
+
       channels: Array.isArray(results) ? results : [],
       totalCount: count ?? 0,
       pageCount: Math.ceil((count ?? 0) / (Number(params?.get('page_size')) || 1)),
@@ -88,11 +86,6 @@ const useChannelsTableStore = create((set, get) => ({
     }));
   },
 
-  /**
-   * Merges stream-stats deltas into the target channel's streams. Preserves
-   * object identity for unchanged streams and channels so memoized rows
-   * don't re-render.
-   */
   patchChannelStreamStats: (channelId, updates) => {
     if (!Array.isArray(updates) || updates.length === 0) return;
     set((state) => {

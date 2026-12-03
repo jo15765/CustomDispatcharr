@@ -4,7 +4,7 @@ import api from '../api';
 const useSettingsStore = create((set, get) => ({
   settings: {},
   environment: {
-    // Add default values for environment settings
+
     public_ip: '',
     country_code: '',
     country_name: '',
@@ -24,7 +24,7 @@ const useSettingsStore = create((set, get) => ({
   fetchSettings: async () => {
     set({ isLoading: true, error: null });
     try {
-      // Only fetch version if not already loaded (may have been fetched by Login/Superuser form)
+
       const currentVersion = get().version;
       const needsVersion = !currentVersion.version;
 
@@ -52,7 +52,6 @@ const useSettingsStore = create((set, get) => ({
         },
       };
 
-      // Only update version if we fetched it
       if (versionData) {
         newState.version = {
           version: versionData?.version || '',
@@ -66,9 +65,8 @@ const useSettingsStore = create((set, get) => ({
     }
   },
 
-  // Fetch version independently (for unauthenticated pages like Login)
   fetchVersion: async () => {
-    // Skip if already loaded
+
     if (get().version.version) {
       return get().version;
     }

@@ -1,5 +1,4 @@
 #!/bin/bash
-# Helper for test-log-collector-supervision.sh: stop_log_collector unblocks wait.
 set -euo pipefail
 
 INIT_SCRIPT="$1"

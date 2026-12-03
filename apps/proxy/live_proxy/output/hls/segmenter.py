@@ -51,23 +51,14 @@ from apps.proxy.ts_psi import (
 
 TS_SYNC_BYTE = 0x47
 
-# Parameter-set NAL types needed for an independently decodable TS start.
-_H264_PARAM_TYPES = (7, 8)       # SPS, PPS
-_HEVC_PARAM_TYPES = (32, 33, 34)  # VPS, SPS, PPS
+_H264_PARAM_TYPES = (7, 8)
+_HEVC_PARAM_TYPES = (32, 33, 34)
 _MAX_PARAM_NAL_BYTES = 512
 
 PTS_CLOCK = 90000.0
-# 33-bit PTS wraps every ~26.5 hours.
 PTS_WRAP = 1 << 33
 PTS_WRAP_SECONDS = PTS_WRAP / PTS_CLOCK
-# Open-GOP leading pictures are typically tens of ms behind the CRA.
-# A multi-second backward jump that is not a 33-bit wrap is an encoder
-# timeline reset and must hard-cut, not be mistaken for B-frame reorder.
 PTS_RESET_BACKWARD_SECONDS = 2.0
-# Floor for fast-start keyframe cuts. Cutting at every keyframe with no
-# minimum produces micro-segments (e.g. one frame / 0.033s) when the
-# encoder bursts IDRs at join, which burn starter-cut slots without
-# helping TTFF. Mid-GOP recovery still cuts at the next keyframe.
 MIN_STARTUP_SEGMENT_SECONDS = 1.0
 
 
@@ -140,14 +131,13 @@ def _mpeg2_starts_keyframe(packet):
     as H.264 NAL headers makes slice codes 0x05 and 0x07 look like IDR/SPS."""
     for offset in _iter_start_code_offsets(packet):
         code = packet[offset]
-        if code in (0xB3, 0xB8):  # sequence_header, group_of_pictures_header
+        if code in (0xB3, 0xB8):
             return True
-        if code == 0x00:  # picture_start_code
+        if code == 0x00:
             if offset + 2 >= TS_PACKET_SIZE:
                 return False
-            # picture_coding_type follows a 10-bit temporal_reference; 1 = I.
             return ((packet[offset + 2] >> 3) & 0x07) == 1
-        if 0x01 <= code <= 0xAF:  # slice: already inside a picture
+        if 0x01 <= code <= 0xAF:
             return False
     return False
 
@@ -230,7 +220,7 @@ def _inspect_avc_hevc_packet(packet, stream_type):
         offsets.append(found + 3)
         i = found + 3
 
-    keyframe = None  # None until a decisive NAL appears
+    keyframe = None
     seen_parameter_set = False
     params = {}
     for i, off in enumerate(offsets):
@@ -246,7 +236,7 @@ def _inspect_avc_hevc_packet(packet, stream_type):
                     keyframe = False
                 elif ntype == 7:
                     seen_parameter_set = True
-            else:  # HEVC
+            else:
                 if 16 <= ntype <= 21:
                     keyframe = True
                 elif ntype <= 15:
@@ -332,7 +322,6 @@ def build_parameter_set_packets(pid, param_sets, stream_type):
     if not payload:
         return []
 
-    # PES: start code + stream_id + length + flags (no PTS/DTS) + 0 header bytes.
     pes = bytearray(b"\x00\x00\x01\xe0")
     pes.extend(b"\x00\x00")
     pes.extend(b"\x80\x00\x00")
@@ -352,9 +341,8 @@ def build_parameter_set_packets(pid, param_sets, stream_type):
         chunk = pes[offset:offset + (TS_PACKET_SIZE - 4)]
         offset += len(chunk)
         if len(chunk) < TS_PACKET_SIZE - 4:
-            # Adaptation-field stuffing to fill the packet.
             stuff = (TS_PACKET_SIZE - 4) - len(chunk)
-            header[3] = 0x30  # adaptation + payload, CC filled in by caller
+            header[3] = 0x30
             if stuff == 1:
                 af = bytearray([0x00])
             else:
@@ -362,7 +350,7 @@ def build_parameter_set_packets(pid, param_sets, stream_type):
                 af.extend(b"\xff" * (stuff - 2))
             packets.append(bytes(header) + bytes(af) + bytes(chunk))
         else:
-            header[3] = 0x10  # payload only, CC filled in by caller
+            header[3] = 0x10
             packets.append(bytes(header) + bytes(chunk))
     return packets
 
@@ -376,19 +364,8 @@ class TSSegmenter:
     def __init__(self, target_duration=4.0, max_segment_duration=None,
                  startup_keyframe_cuts=4):
         self.target_duration = float(target_duration)
-        # Hard ceiling: force a cut before a segment can exceed this, so
-        # EXTINF rounded to the nearest integer stays <= TARGETDURATION even
-        # on a keyframe drought (RFC 8216 4.3.3.1). Defaults to 2x the target.
         self.max_segment_duration = float(
             max_segment_duration if max_segment_duration else 2 * target_duration)
-        # Fast-start ladder: a cold channel accumulates segments at live
-        # cadence, so with a 4s target a player waits ~8-12s for enough
-        # media to start. The first N segments therefore cut at the first
-        # keyframe at or after MIN_STARTUP_SEGMENT_SECONDS (typically one
-        # GOP of 1-3s), which gets a playable playlist up quickly; the
-        # cut target then ramps back to normal. Steady-state output is
-        # unchanged, and every starter EXTINF is well under the frozen
-        # TARGETDURATION.
         self._startup_cuts_remaining = int(startup_keyframe_cuts)
         self._pending = bytearray()
         self._current = bytearray()
@@ -401,21 +378,12 @@ class TSSegmenter:
         self._audio_pid = None
         self._audio_only = False
         self._segment_start_pts = None
-        # First / most-recent timing PTS in the current segment; used to report a
-        # measured duration on the discontinuity cut instead of substituting the
-        # nominal target (RFC 8216 4.3.2.1: EXTINF SHOULD be accurate enough
-        # that accumulated durations avoid perceptible error).
         self._seg_first_pts = None
         self._seg_last_pts = None
         self._collecting = False
         self._pending_discontinuity = False
         self._current_discontinuity = False
-        # Set when a force-cut opens a segment mid-GOP. The next keyframe
-        # closes it even under the normal 4s minimum, so the undecodable
-        # stretch stays as short as the wait for that keyframe.
         self._opened_mid_gop = False
-        # Latest H.264 SPS/PPS or HEVC VPS/SPS/PPS seen in-band. Injected
-        # after PAT/PMT when a segment opens on a keyframe that lacks them.
         self._param_sets = {}
 
     @property
@@ -445,8 +413,6 @@ class TSSegmenter:
                 span = self._elapsed(self._seg_last_pts, self._seg_first_pts)
             if span > 0:
                 finished = self._finish_segment(span)
-        # Drop any un-finished remainder and wait for the next start point; the
-        # PTS timeline may jump arbitrarily across the discontinuity.
         self._collecting = False
         self._current = bytearray()
         self._current_discontinuity = False
@@ -471,8 +437,6 @@ class TSSegmenter:
                     break
                 del self._pending[:sync]
                 continue
-            # Require the next packet to also be in sync (or be the tail) so
-            # a stray 0x47 in payload cannot fake an alignment point.
             if (
                 len(self._pending) >= TS_PACKET_SIZE + 1
                 and self._pending[TS_PACKET_SIZE] != TS_SYNC_BYTE
@@ -497,9 +461,6 @@ class TSSegmenter:
                 self._pmt_pid = parse_pat(packet)
             return None
         if self._pmt_pid is not None and pid == self._pmt_pid:
-            # A PMT section can span packets. Learn the program only from a
-            # complete section, and keep every packet of it so a segment can
-            # be prefixed with the whole table.
             for section, packets in self._pmt_sections.push(packet):
                 streams = parse_pmt_section(section)
                 if streams is None:
@@ -518,8 +479,6 @@ class TSSegmenter:
             elif audio_pid is None and st in AUDIO_STREAM_TYPES:
                 audio_pid = es_pid
         if video_pid is not None:
-            # Re-learned continuously so PID/codec changes across
-            # provider failovers are tolerated.
             if (
                 video_pid != self._video_pid
                 or stream_type != self._video_stream_type
@@ -530,9 +489,6 @@ class TSSegmenter:
             self._audio_only = False
             self._audio_pid = audio_pid
         elif audio_pid is not None:
-            # PMT listed elementary streams with no video: audio-only
-            # (radio / music channels). Decide immediately from the table;
-            # do not wait for a video PID that will never arrive.
             self._audio_pid = audio_pid
             self._audio_only = True
             self._video_pid = None
@@ -548,8 +504,6 @@ class TSSegmenter:
 
         finished = None
         if pid == self._video_pid and packet_pusi(packet):
-            # One start-code walk for H.264/HEVC: keyframe detection and
-            # parameter-set cache share the same NAL scan.
             pts = extract_pts(packet)
             if self._video_stream_type in (0x1B, 0x24):
                 rai = packet_random_access(packet)
@@ -563,10 +517,6 @@ class TSSegmenter:
                 found_in_packet = {}
                 keyframe = starts_keyframe(packet, self._video_stream_type)
 
-            # Encoder / provider PTS reset (large backward jump that is not a
-            # 33-bit wrap). Hard-cut like an input discontinuity so we do not
-            # wedge waiting for elapsed to become positive again, and so we
-            # do not lean on the old "any negative is a wrap" accident.
             if (
                 pts is not None
                 and self._collecting
@@ -584,21 +534,10 @@ class TSSegmenter:
                     self._begin_segment(pts, opening_packet=packet, opening_params=found_in_packet)
             elif keyframe and pts is not None:
                 if self._segment_start_pts is None:
-                    # Segment was opened on a keyframe PES that had no PTS
-                    # (parameter-set-only AU). No keyframe boundary to use;
-                    # measured span if any pictures were timed, else target.
                     finished = self._finish_segment(self._extinf_duration())
                     self._begin_segment(pts, opening_packet=packet, opening_params=found_in_packet)
                 else:
                     elapsed = self._elapsed(pts, self._segment_start_pts)
-                    # Fast-start ladder: while starter cuts remain, close
-                    # at the first keyframe past the startup floor (not
-                    # every keyframe: IDR bursts would otherwise emit
-                    # one-frame segments). A segment opened by a force-
-                    # cut is not independently decodable, so the next
-                    # keyframe ends it immediately. Afterwards the
-                    # normal target applies. elapsed > 0 skips same-PTS
-                    # duplicates when cut_at is 0.
                     if self._opened_mid_gop:
                         cut_at = 0.0
                     elif self._startup_cuts_remaining > 0:
@@ -606,20 +545,14 @@ class TSSegmenter:
                     else:
                         cut_at = self.target_duration
                     if elapsed >= cut_at and elapsed > 0:
-                        # Closing keyframe is not in this segment's bytes; do
-                        # not fold its PTS into the measured span before finish.
                         finished = self._finish_segment(self._extinf_duration(elapsed))
                         self._begin_segment(pts, opening_packet=packet, opening_params=found_in_packet)
                     else:
                         self._note_pts(pts)
             elif pts is not None and self._collecting and self._segment_start_pts is not None:
-                # Keyframe drought: force a cut only once EXTINF would round
-                # above the frozen TARGETDURATION. Mid-GOP cuts are a last
-                # resort; a healthy GOP never reaches this ceiling.
                 elapsed = self._elapsed(pts, self._segment_start_pts)
                 if elapsed >= self.max_segment_duration:
                     finished = self._finish_segment(self._extinf_duration(elapsed))
-                    # Mid-GOP: no inject (segment is not independently decodable).
                     self._begin_segment(pts, mid_gop=True)
                 else:
                     self._note_pts(pts)
@@ -652,8 +585,6 @@ class TSSegmenter:
             elif pts is not None and self._segment_start_pts is not None:
                 elapsed = self._elapsed(pts, self._segment_start_pts)
                 if elapsed >= self.target_duration and elapsed > 0:
-                    # Audio AUs do not have open-GOP overlap; PES-to-PES
-                    # elapsed is the accurate EXTINF for the cut boundary.
                     finished = self._finish_segment(elapsed)
                     self._begin_segment(pts)
                 else:
@@ -669,8 +600,6 @@ class TSSegmenter:
             self._seg_first_pts = pts
             self._seg_last_pts = pts
             return
-        # Open-GOP leading pictures (PTS slightly before the CRA) must not
-        # pull _seg_last_pts backward and corrupt measured EXTINF.
         if self._elapsed(pts, self._seg_first_pts) >= self._elapsed(
             self._seg_last_pts, self._seg_first_pts
         ):
@@ -736,8 +665,6 @@ class TSSegmenter:
         """Prepend cached parameter sets when the opening keyframe lacks them."""
         if self._video_pid is None or self._video_stream_type not in (0x1B, 0x24):
             return
-        # Re-seed here: the caller may have just run flag_discontinuity(),
-        # which clears _param_sets after the packet was already scanned.
         if found_in_opening:
             self._param_sets.update(found_in_opening)
         wanted = _param_types_for(self._video_stream_type)
@@ -764,9 +691,6 @@ class TSSegmenter:
         if self._pmt_packet:
             self._current.extend(self._pmt_packet)
         if opening_packet is not None:
-            # Skip inject when this keyframe already carries SPS/PPS (VPS);
-            # opening_params is the NAL scan the caller already did for this
-            # same packet, reused here to avoid a second walk.
             self._maybe_inject_parameter_sets(opening_packet, opening_params or {})
         self._segment_start_pts = pts
         self._seg_first_pts = pts
@@ -814,15 +738,10 @@ def render_media_playlist(window, target_duration, segment_name="{seq}.ts", adv_
         return (
             "#EXTM3U\n"
             "#EXT-X-VERSION:3\n"
-            # Ceil the cut target so TARGETDURATION is >= EXTINF rounded to
-            # the nearest integer (RFC 8216 4.3.3.1).
             f"#EXT-X-TARGETDURATION:{adv_target if adv_target else int(max(target_duration, 1) + 0.999)}\n"
             "#EXT-X-MEDIA-SEQUENCE:0\n"
         )
     total_duration = sum(entry["dur"] for entry in window)
-    # Prefer the manager's frozen TARGETDURATION. RFC 8216 6.2.1 forbids it
-    # changing across reloads; a per-render ceil of the window max flaps on
-    # GOP jitter. Legacy fallback keeps the ceil.
     advertised_target = adv_target if adv_target else int(max(entry["dur"] for entry in window) + 0.999)
     lines = [
         "#EXTM3U",
@@ -832,12 +751,6 @@ def render_media_playlist(window, target_duration, segment_name="{seq}.ts", adv_
     ]
     if disc_sequence:
         lines.append(f"#EXT-X-DISCONTINUITY-SEQUENCE:{disc_sequence}")
-    # Preferred join: N seconds before the end of the last listed segment.
-    # Emit only once the window can honor the offset (|TIME-OFFSET| SHOULD NOT
-    # exceed playlist duration; RFC 8216 4.3.5.2). Keep the value frozen for
-    # the session so reloads stay within allowed live-playlist mutations
-    # (RFC 8216 6.2.1). PRECISE=YES: start in the containing segment and skip
-    # samples before the offset.
     try:
         start_behind = float(start_behind_seconds) if start_behind_seconds is not None else 0.0
     except (TypeError, ValueError):

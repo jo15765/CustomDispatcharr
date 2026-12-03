@@ -1,0 +1,443 @@
+{
+  "manifest_version": 2,
+  "name": "Viewer Log",
+  "version": "1.3.0",
+  "description": "Record streamer viewing sessions in built-in SQLite or external PostgreSQL.",
+  "author": "local",
+  "license": "MIT",
+  "capabilities": [
+    "outbound_network",
+    "background_tasks"
+  ],
+  "fields": [
+    {
+      "id": "how_to_view",
+      "label": "How to view the log",
+      "type": "info",
+      "description": "On the forked server, open Plugin Pages in the left menu and choose Viewer Log. The username box on that page filters the table. The buttons below still open the same rows as a notification on an unmodified Dispatcharr."
+    },
+    {
+      "id": "view_username",
+      "label": "Filter views to username",
+      "type": "string",
+      "placeholder": "blank shows everyone",
+      "help_text": "Used only by the view buttons. Leave blank to show every account."
+    },
+    {
+      "id": "storage_section",
+      "label": "Where to store the log",
+      "type": "section"
+    },
+    {
+      "id": "storage",
+      "label": "Storage",
+      "type": "select",
+      "default": "sqlite",
+      "section": "storage_section",
+      "options": [
+        {
+          "value": "sqlite",
+          "label": "Built-in SQLite (no setup)"
+        },
+        {
+          "value": "postgres",
+          "label": "External PostgreSQL"
+        }
+      ],
+      "help_text": "Built-in SQLite needs no connection. Choose External PostgreSQL to enter the database host, user, and retention."
+    },
+    {
+      "id": "sqlite_section",
+      "label": "Built-in SQLite retention",
+      "type": "section",
+      "visible_when": {
+        "storage": "sqlite"
+      }
+    },
+    {
+      "id": "sqlite_session_days",
+      "label": "SQLite viewing sessions (days)",
+      "type": "number",
+      "default": 14,
+      "section": "sqlite_section"
+    },
+    {
+      "id": "sqlite_security_days",
+      "label": "SQLite security events (days)",
+      "type": "number",
+      "default": 14,
+      "section": "sqlite_section"
+    },
+    {
+      "id": "sqlite_monthly_days",
+      "label": "SQLite monthly totals (days)",
+      "type": "number",
+      "default": 180,
+      "section": "sqlite_section"
+    },
+    {
+      "id": "sqlite_max_mb",
+      "label": "SQLite size cap (MB)",
+      "type": "number",
+      "default": 64,
+      "section": "sqlite_section",
+      "help_text": "When the file passes this size, the oldest viewing sessions are deleted. Default 64 MB."
+    },
+    {
+      "id": "connection",
+      "label": "External PostgreSQL",
+      "type": "section",
+      "visible_when": {
+        "storage": "postgres"
+      }
+    },
+    {
+      "id": "pg_host",
+      "label": "Host",
+      "type": "string",
+      "section": "connection",
+      "placeholder": "192.168.1.10"
+    },
+    {
+      "id": "pg_port",
+      "label": "Port",
+      "type": "number",
+      "default": 5432,
+      "section": "connection"
+    },
+    {
+      "id": "pg_database",
+      "label": "Database",
+      "type": "string",
+      "default": "viewer_log",
+      "section": "connection"
+    },
+    {
+      "id": "pg_user",
+      "label": "User",
+      "type": "string",
+      "default": "viewer_log",
+      "section": "connection"
+    },
+    {
+      "id": "pg_password",
+      "label": "Password",
+      "type": "string",
+      "input_type": "password",
+      "section": "connection"
+    },
+    {
+      "id": "pg_sslmode",
+      "label": "SSL mode",
+      "type": "select",
+      "default": "prefer",
+      "section": "connection",
+      "options": [
+        {
+          "value": "disable",
+          "label": "disable"
+        },
+        {
+          "value": "allow",
+          "label": "allow"
+        },
+        {
+          "value": "prefer",
+          "label": "prefer"
+        },
+        {
+          "value": "require",
+          "label": "require"
+        },
+        {
+          "value": "verify-ca",
+          "label": "verify-ca"
+        },
+        {
+          "value": "verify-full",
+          "label": "verify-full"
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "label": "External PostgreSQL retention",
+      "type": "section",
+      "visible_when": {
+        "storage": "postgres"
+      }
+    },
+    {
+      "id": "session_days",
+      "label": "PostgreSQL viewing sessions (days)",
+      "type": "number",
+      "default": 730,
+      "section": "retention"
+    },
+    {
+      "id": "security_days",
+      "label": "PostgreSQL security events (days)",
+      "type": "number",
+      "default": 90,
+      "section": "retention"
+    }
+  ],
+  "actions": [
+    {
+      "id": "accounts",
+      "label": "XC accounts",
+      "hidden": true
+    },
+    {
+      "id": "watching",
+      "label": "Watching now",
+      "hidden": true
+    },
+    {
+      "id": "recent",
+      "label": "Recent sessions",
+      "hidden": true
+    },
+    {
+      "id": "security_log",
+      "label": "Security events",
+      "hidden": true
+    },
+    {
+      "id": "monthly",
+      "label": "Monthly totals",
+      "hidden": true
+    },
+    {
+      "id": "test_connection",
+      "label": "Test storage",
+      "button_label": "Test"
+    },
+    {
+      "id": "apply_schedule",
+      "label": "Apply retention schedule",
+      "button_label": "Apply"
+    },
+    {
+      "id": "purge",
+      "label": "Run retention now",
+      "button_label": "Purge",
+      "button_color": "orange",
+      "confirm": {
+        "required": true,
+        "title": "Delete expired rows?",
+        "message": "This applies the retention for the storage option you selected."
+      }
+    },
+    {
+      "id": "on_session",
+      "label": "Record a viewing",
+      "events": [
+        "client_connect",
+        "client_disconnect",
+        "vod_start",
+        "vod_stop"
+      ]
+    },
+    {
+      "id": "on_security",
+      "label": "Record a security event",
+      "events": [
+        "login_failed",
+        "m3u_blocked",
+        "epg_blocked"
+      ]
+    }
+  ],
+  "page": {
+    "title": "Viewer Log",
+    "account_filter": {
+      "label": "XC account",
+      "action": "accounts"
+    },
+    "views": [
+      {
+        "id": "watching",
+        "label": "Watching now",
+        "action": "watching",
+        "columns": [
+          {
+            "key": "started",
+            "label": "Started"
+          },
+          {
+            "key": "username",
+            "label": "User"
+          },
+          {
+            "key": "client_ip",
+            "label": "IP"
+          },
+          {
+            "key": "user_agent",
+            "label": "App"
+          },
+          {
+            "key": "content_type",
+            "label": "Type"
+          },
+          {
+            "key": "channel",
+            "label": "Channel"
+          },
+          {
+            "key": "program",
+            "label": "Program"
+          },
+          {
+            "key": "provider",
+            "label": "Provider"
+          }
+        ]
+      },
+      {
+        "id": "recent",
+        "label": "Recent sessions",
+        "action": "recent",
+        "columns": [
+          {
+            "key": "started",
+            "label": "Started"
+          },
+          {
+            "key": "ended",
+            "label": "Ended"
+          },
+          {
+            "key": "username",
+            "label": "User"
+          },
+          {
+            "key": "client_ip",
+            "label": "IP"
+          },
+          {
+            "key": "user_agent",
+            "label": "App"
+          },
+          {
+            "key": "content_type",
+            "label": "Type"
+          },
+          {
+            "key": "channel",
+            "label": "Channel"
+          },
+          {
+            "key": "program",
+            "label": "Program"
+          },
+          {
+            "key": "duration",
+            "label": "Length"
+          },
+          {
+            "key": "bytes",
+            "label": "Bytes"
+          }
+        ]
+      },
+      {
+        "id": "security",
+        "label": "Security",
+        "action": "security_log",
+        "columns": [
+          {
+            "key": "occurred",
+            "label": "When"
+          },
+          {
+            "key": "event_type",
+            "label": "Event"
+          },
+          {
+            "key": "username",
+            "label": "User"
+          },
+          {
+            "key": "client_ip",
+            "label": "IP"
+          },
+          {
+            "key": "user_agent",
+            "label": "App"
+          },
+          {
+            "key": "reason",
+            "label": "Reason"
+          },
+          {
+            "key": "detail",
+            "label": "Detail"
+          }
+        ]
+      },
+      {
+        "id": "monthly",
+        "label": "Monthly",
+        "action": "monthly",
+        "columns": [
+          {
+            "key": "month",
+            "label": "Month"
+          },
+          {
+            "key": "username",
+            "label": "User"
+          },
+          {
+            "key": "channel",
+            "label": "Channel"
+          },
+          {
+            "key": "content_type",
+            "label": "Type"
+          },
+          {
+            "key": "sessions",
+            "label": "Sessions"
+          },
+          {
+            "key": "minutes",
+            "label": "Minutes"
+          },
+          {
+            "key": "bytes",
+            "label": "Bytes"
+          }
+        ]
+      }
+    ],
+    "help": [
+      {
+        "title": "What this page is",
+        "body": "This page is a diary of viewing. It writes a row when someone presses play on a live channel or a movie, and it updates that row when they stop.\n\nIt does not save passwords, and it does not write a row just because someone opened the app and logged in. If they never press play, there is nothing to show.\n\nThe picture at the top is only the logo. The useful parts are the account box, the numbers, and the four tabs."
+      },
+      {
+        "title": "The account box",
+        "body": "XC account means the Xtream Codes username, the name that person types to log in.\n\nLeave it on All accounts to see everyone. Pick one name to see only that person. The six boxes under the menu then mean:\n\nWatching now: how many streams that person has open right now.\nSessions: how many viewing rows are stored for them.\nChannels: how many different channel or movie names appear in those rows.\nAddresses: how many different IP addresses they have used.\nTime watched: the total length of the finished sessions.\nLast seen: the last time a session started. Hover the words to see the exact time.\n\nRefresh asks the server for new rows. Changing the account or the tab uses the rows already loaded, so it stays quick."
+      },
+      {
+        "title": "The four tabs",
+        "body": "Watching now shows streams that have started and have not stopped. A green Watching badge means that stream is still open.\n\nRecent sessions is the full list, newest first, including ones that already ended. Use this when you want the history.\n\nSecurity is not viewing. It is a blocked login, a blocked playlist download, or a blocked guide download. A normal successful login does not show up here. A wrong password usually does not show up either, unless Dispatcharr reports too many tries from the same address.\n\nMonthly adds up finished viewing by month, person, and channel. A session that is still open is not in the monthly total yet."
+      },
+      {
+        "title": "How to read a row",
+        "body": "Started is when play began. Hover it for the exact time.\nUser is the Xtream Codes username.\nIP is the internet address they connected from.\nApp is the player name Dispatcharr saw. It is shortened, so it may not be the full name of the app.\nType is live for a channel and vod for a movie or show.\nChannel is the channel name, or the movie title.\nProgram is the guide title at the moment live playback started. Movies often have no program.\nProvider is the source that supplied the channel.\nEnded, Length, and Bytes appear on Recent sessions. Length is how long they watched. Bytes is how much video was sent. Watching in the Ended column means they have not stopped yet."
+      },
+      {
+        "title": "Where the diary is saved",
+        "body": "The storage choice is on the plugin card, under Settings, not on this page.\n\nBuilt-in SQLite is the normal choice. You do not create a database or a user. The file lives inside Dispatcharr and the tables are created for you. Old rows are deleted sooner so the file stays small. The defaults are 14 days for viewing, 14 days for security events, 180 days for monthly totals, and a 64 MB file cap.\n\nExternal PostgreSQL is for a database you already run. Choose it and the host, port, database, user, password, and SSL boxes appear. Those rows are kept much longer: about 24 months of viewing and 90 days of security events.\n\nTest storage checks the connection and creates the tables. Apply retention schedule turns on the daily cleanup. Run retention now deletes rows that are already past those limits. It asks you first.\n\nRecord a viewing and Record a security event are not buttons you press. Dispatcharr calls them by itself when someone plays a stream or hits a block."
+      },
+      {
+        "title": "What you will not see",
+        "body": "You will not see the password or the rest of the login.\n\nYou will not see a row for someone who logged in and did not press play.\n\nYou will not see every mistyped password. You see a failed login when Dispatcharr sends that event, which is mainly after too many attempts from one address.\n\nAn empty table means nothing has been recorded for that account yet, or the retention cleanup already deleted the old rows."
+      }
+    ]
+  }
+}

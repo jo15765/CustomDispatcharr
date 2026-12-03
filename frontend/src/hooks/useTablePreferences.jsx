@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 
 const useTablePreferences = () => {
-  // Initialize all preferences from localStorage
+
   const [headerPinned, setHeaderPinnedState] = useState(() => {
     try {
       const prefs = localStorage.getItem('table-preferences');
@@ -17,7 +17,7 @@ const useTablePreferences = () => {
 
   const [tableSize, setTableSizeState] = useState(() => {
     try {
-      // Check new location first
+
       const prefs = localStorage.getItem('table-preferences');
       if (prefs) {
         const parsed = JSON.parse(prefs);
@@ -25,7 +25,7 @@ const useTablePreferences = () => {
           return parsed.tableSize;
         }
       }
-      // Fallback to old location for migration
+
       const oldSize = localStorage.getItem('table-size');
       if (oldSize) {
         return JSON.parse(oldSize);
@@ -36,7 +36,6 @@ const useTablePreferences = () => {
     return 'default';
   });
 
-  // Listen for changes from other components
   useEffect(() => {
     const handleCustomEvent = (e) => {
       if (
@@ -61,12 +60,11 @@ const useTablePreferences = () => {
       );
   }, [headerPinned, tableSize]);
 
-  // Function to update headerPinned and persist to localStorage
   const setHeaderPinned = useCallback((value) => {
     setHeaderPinnedState(value);
 
     try {
-      // Read current prefs, update headerPinned, and save back
+
       let prefs = {};
       const stored = localStorage.getItem('table-preferences');
       if (stored) {
@@ -75,7 +73,6 @@ const useTablePreferences = () => {
       prefs.headerPinned = value;
       localStorage.setItem('table-preferences', JSON.stringify(prefs));
 
-      // Dispatch custom event for same-page sync
       window.dispatchEvent(
         new CustomEvent('table-preferences-changed', {
           detail: { headerPinned: value },
@@ -86,12 +83,11 @@ const useTablePreferences = () => {
     }
   }, []);
 
-  // Function to update tableSize and persist to localStorage
   const setTableSize = useCallback((value) => {
     setTableSizeState(value);
 
     try {
-      // Read current prefs, update tableSize, and save back
+
       let prefs = {};
       const stored = localStorage.getItem('table-preferences');
       if (stored) {
@@ -100,7 +96,6 @@ const useTablePreferences = () => {
       prefs.tableSize = value;
       localStorage.setItem('table-preferences', JSON.stringify(prefs));
 
-      // Dispatch custom event for same-page sync
       window.dispatchEvent(
         new CustomEvent('table-preferences-changed', {
           detail: { tableSize: value },

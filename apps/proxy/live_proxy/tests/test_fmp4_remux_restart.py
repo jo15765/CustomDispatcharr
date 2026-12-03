@@ -56,9 +56,6 @@ def _box(box_type: bytes, payload: bytes = b"") -> bytes:
     return struct.pack(">I", 8 + len(payload)) + box_type + payload
 
 
-# Minimal fragmented MP4: init (ftyp+moov) then two fragments. The remux
-# reader only publishes a fragment when the next moof arrives (or on clean
-# EOF), so a single trailing fragment would stay buffered across a restart.
 FAKE_INIT = _box(b"ftyp", b"isom") + _box(b"moov", b"")
 FAKE_FRAGMENT = _box(b"moof", b"") + _box(b"mdat", b"\x00\x01\x02\x03")
 FAKE_FMP4 = FAKE_INIT + FAKE_FRAGMENT + FAKE_FRAGMENT
@@ -149,8 +146,8 @@ class RemuxCommandLayoutTests(SimpleTestCase):
             256,
             (
                 (H264, VIDEO_PID, ()),
-                (0x15, 0x200, ()),  # timed metadata
-                (0x06, 0x201, ((0x59, b""),)),  # DVB subtitles, not audio
+                (0x15, 0x200, ()),
+                (0x06, 0x201, ((0x59, b""),)),
                 (AC3, AUDIO_PID, ()),
                 (AAC, AUDIO_PID + 1, ()),
             ),
@@ -249,7 +246,6 @@ class FragmentTimingTests(SimpleTestCase):
         timescales, defaults = init_track_timing(init)
         self.assertEqual(timescales, {1: 90000})
         self.assertEqual(defaults, {})
-        # 3600 ticks of duration and a 7200 tick composition offset.
         self.assertAlmostEqual(
             fragment_media_end(fragment, timescales, defaults),
             (3600 + 7200) / 90000,
@@ -289,7 +285,6 @@ class PublishedClockTests(SimpleTestCase):
         self.assertEqual(clock.begin_era(init), 2.0)
         sequence, decode_times = _fragment_clock(clock.patch(fragment))
         self.assertEqual(sequence, 3)
-        # Each track is shifted by 2 s in its own timescale.
         self.assertEqual(decode_times, {1: 2 * 90000, 2: 2 * 48000})
         self.assertEqual(clock.end, 3.0)
 
@@ -319,7 +314,6 @@ class PublishedClockTests(SimpleTestCase):
         clock.begin_era(init)
         patched = clock.patch(fragment)
         self.assertEqual(len(patched), len(fragment))
-        # The media data after the moof box is byte for byte the same.
         moof_end = struct.unpack_from(">I", fragment, 0)[0]
         self.assertEqual(patched[moof_end:], fragment[moof_end:])
 
@@ -328,7 +322,6 @@ class PublishedClockTests(SimpleTestCase):
         self._first_era(clock, fragments=1)
         init, fragment = _timed_era(((1, 90000, 90000),), sequence=1)
         clock.begin_era(init)
-        # Track 2 is not in this init, so only the sequence number moves.
         _, other_track = _timed_era(((2, 48000, 48000),), sequence=1)
         sequence, decode_times = _fragment_clock(clock.patch(other_track))
         self.assertEqual(sequence, 2)
@@ -526,7 +519,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
         self.assertTrue(wait_until(lambda: len(self.spawned) >= 2))
         self.assertTrue(wait_until(lambda: len(self.output.eras()) >= 2))
         self.assertGreaterEqual(len(self.spawned), 2)
-        # Init is stored in Redis; the output buffer only sees moof+mdat fragments.
         self.assertTrue(any(FAKE_FRAGMENT in era for era in self.output.eras()))
         self.assertIn("disc", {kind for kind, _ in self.output.events})
 
@@ -541,8 +533,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
 
     def test_crashing_remux_is_not_respawned_on_every_chunk(self):
         """A dead process with no restart boundary must not become a respawn loop."""
-        # Dies shortly after start. Input then arrives slowly, one chunk per
-        # response with idle polls between, so many chunks follow the death.
         self.spawn_script = lambda number, cmd: [
             "python3", "-c", "import time; time.sleep(0.2)"
         ]
@@ -574,8 +564,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
 
         self.start(ts)
         self.assertTrue(wait_until(lambda: len(self.spawned) >= 2))
-        # While the replacement is being spawned the registered process is
-        # still the old one, and it has not been killed yet.
         self.assertEqual(states, [None])
 
     def test_two_layouts_right_after_a_switch_do_not_feed_the_old_process(self):
@@ -591,7 +579,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
 
         self.start(ts)
         self.assertTrue(wait_until(lambda: len(self.spawned) >= 3))
-        # Original, one for the switched source, one for its codec change.
         self.assertEqual(len(self.spawned), 3)
 
     def test_prefix_of_a_switched_chunk_uses_that_prefix_command(self):
@@ -620,8 +607,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
         tracks = ((1, 90000, 90000), (2, 48000, 48000))
         init, first = _timed_era(tracks, sequence=1)
         _, second = _timed_era(tracks, sequence=2, start=1)
-        # The reader publishes a fragment when the next moof arrives, so the
-        # last one of each process stays buffered and is not published.
         blob = init + first + second
         script_source = (
             "import sys, threading\n"
@@ -652,11 +637,8 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
 
         self.assertTrue(wait_until(lambda: len(published()) >= 2))
         clocks = [_fragment_clock(fragment) for fragment in published()[:2]]
-        # First process: its own numbers. Second: one second later, next sequence.
         self.assertEqual(clocks[0], (1, {1: 0, 2: 0}))
         self.assertEqual(clocks[1], (2, {1: 90000, 2: 48000}))
-        # The command is the same for both processes. The clock is shifted in
-        # the published bytes, so the muxer keeps its usual flags.
         self.assertEqual(len(seen), 2)
         self.assertEqual(seen[0], seen[1])
         self.assertIn("-use_editlist", seen[1])
@@ -688,8 +670,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
         ts.psi_scan_cache = PsiScanCache()
 
         self.start(ts)
-        # Chunk 1 is cached twice (before and after its PAT names the PMT PID),
-        # so wait for chunk 2 rather than for a count of two.
         self.assertTrue(wait_until(
             lambda: any(key[0] == 2 for key in ts.psi_scan_cache._items)
         ))
@@ -926,8 +906,6 @@ class Fmp4ProcessReplacementTests(Fmp4ProcessHarness):
 
         self.start(ts)
         self.assertTrue(wait_until(lambda: len(self.spawned) >= 2))
-        # After restart the stale key is cleared until the new reader stores init.
-        # Allow either cleared or replaced with a fresh fake init.
         self.assertTrue(
             wait_until(
                 lambda: init_key not in self.redis.kv
@@ -957,7 +935,7 @@ class Fmp4GeneratorDiscontinuityTests(SimpleTestCase):
         gen.proxy_server = MagicMock()
         gen.proxy_server.redis_client = None
         gen._check_resources = lambda: True
-        gen._is_timeout = lambda: True  # stop after first empty poll
+        gen._is_timeout = lambda: True
 
         with patch("core.utils.RedisClient.get_buffer", return_value=redis):
             chunks = list(gen._stream_data_generator())
@@ -994,7 +972,6 @@ class Fmp4GeneratorDiscontinuityTests(SimpleTestCase):
         self.assertEqual(gen.local_index, 2)
         with patch("core.utils.RedisClient.get_buffer", return_value=redis):
             chunks = list(gen._stream_data_generator())
-        # No second init: the one sent at connect already covers this era.
         self.assertEqual(chunks, [b"new-1", b"new-2"])
 
     def test_new_client_already_in_latest_era_is_unchanged(self):

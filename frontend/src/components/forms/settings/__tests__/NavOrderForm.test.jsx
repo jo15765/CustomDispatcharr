@@ -9,7 +9,6 @@ import {
   DEFAULT_USER_ORDER,
 } from '../../../../config/navigation';
 
-// Mock dependencies
 vi.mock('../../../../store/auth');
 vi.mock('@mantine/notifications', () => ({
   notifications: {
@@ -17,7 +16,6 @@ vi.mock('@mantine/notifications', () => ({
   },
 }));
 
-// Mock dnd-kit
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children }) => <div data-testid="dnd-context">{children}</div>,
   closestCenter: vi.fn(),
@@ -61,7 +59,6 @@ vi.mock('@dnd-kit/modifiers', () => ({
   restrictToVerticalAxis: vi.fn(),
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', () => ({
   Box: ({ children, ...props }) => <div {...props}>{children}</div>,
   Button: ({ children, onClick, disabled }) => (
@@ -120,7 +117,7 @@ describe('NavOrderForm', () => {
       expect(screen.getByText('Stats')).toBeInTheDocument();
       expect(screen.getByText('Plugins')).toBeInTheDocument();
       expect(screen.getByText('System')).toBeInTheDocument();
-      // Users, Logo Manager, Settings are children of System group, not top-level
+
       expect(screen.queryByText('Users')).not.toBeInTheDocument();
       expect(screen.queryByText('Logo Manager')).not.toBeInTheDocument();
       expect(screen.queryByText('Settings')).not.toBeInTheDocument();
@@ -157,7 +154,6 @@ describe('NavOrderForm', () => {
     it('renders visibility toggle icons for hideable items', () => {
       render(<NavOrderForm active={true} />);
 
-      // All items except Settings should have visibility toggle
       const toggleButtons = screen.getAllByTitle(/from navigation/i);
       expect(toggleButtons.length).toBeGreaterThan(0);
     });
@@ -178,7 +174,6 @@ describe('NavOrderForm', () => {
       mockGetHiddenNav.mockReturnValue(['channels']);
       render(<NavOrderForm active={true} />);
 
-      // The component should still render the hidden item
       expect(screen.getByText('Channels')).toBeInTheDocument();
     });
 
@@ -197,7 +192,6 @@ describe('NavOrderForm', () => {
 
       render(<NavOrderForm active={true} />);
 
-      // The component should render with custom order
       expect(screen.getByText('Channels')).toBeInTheDocument();
       expect(screen.getByText('System')).toBeInTheDocument();
     });
@@ -207,9 +201,7 @@ describe('NavOrderForm', () => {
     beforeEach(() => {
       useAuthStore.mockImplementation((selector) => {
         const state = {
-          // dvr_access is absent, so DVR view defaults on for
-          // standard users; DVR should appear alongside the other
-          // non-admin items.
+
           user: { user_level: USER_LEVELS.USER, custom_properties: {} },
           getNavOrder: mockGetNavOrder,
           setNavOrder: mockSetNavOrder,
@@ -224,15 +216,13 @@ describe('NavOrderForm', () => {
     it('renders only non-admin nav items for regular user', () => {
       render(<NavOrderForm active={true} />);
 
-      // Non-admin items should be visible
       expect(screen.getByText('Channels')).toBeInTheDocument();
       expect(screen.getByText('VODs')).toBeInTheDocument();
       expect(screen.getByText('TV Guide')).toBeInTheDocument();
       expect(screen.getByText('Settings')).toBeInTheDocument();
-      // DVR view and VOD default on for standard users
+
       expect(screen.getByText('DVR')).toBeInTheDocument();
 
-      // Admin-only items should not be visible
       expect(screen.queryByText('M3U & EPG Manager')).not.toBeInTheDocument();
       expect(screen.queryByText('Stats')).not.toBeInTheDocument();
       expect(screen.queryByText('Plugins')).not.toBeInTheDocument();

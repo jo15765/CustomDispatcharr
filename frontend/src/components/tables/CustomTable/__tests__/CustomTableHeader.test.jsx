@@ -1,10 +1,8 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/channelsTable', () => ({ default: vi.fn() }));
 
-// ── @tanstack/react-table ─────────────────────────────────────────────────────
 vi.mock('@tanstack/react-table', () => ({
   flexRender: vi.fn((content) =>
     typeof content === 'string' ? content : content?.()
@@ -15,14 +13,12 @@ vi.mock('lucide-react', () => ({
   RotateCcw: () => <svg data-testid="reset-icon" />,
 }));
 
-// ── MultiSelectHeaderWrapper ──────────────────────────────────────────────────
 vi.mock('../MultiSelectHeaderWrapper', () => ({
   default: ({ children }) => (
     <div data-testid="multi-select-wrapper">{children}</div>
   ),
 }));
 
-// ── @mantine/core ─────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children, className, style, 'data-header-pinned': pinned }) => (
     <div
@@ -54,16 +50,9 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ───────────────────────────────────────────────────────
 import useChannelsTableStore from '../../../../store/channelsTable';
 import CustomTableHeader from '../CustomTableHeader';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-/**
- * Build a minimal header group structure that CustomTableHeader expects.
- * Each header entry maps an id to a column definition.
- */
 const makeHeader = (
   id,
   { grow = false, maxSize, canResize = false, isResizing = false, style } = {}
@@ -101,15 +90,11 @@ const setupStore = ({ isUnlocked = false } = {}) => {
   );
 };
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
 describe('CustomTableHeader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupStore();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders a thead element', () => {
@@ -126,7 +111,7 @@ describe('CustomTableHeader', () => {
           })}
         />
       );
-      // flexRender returns the header string (id.toUpperCase()) for unknown headers
+
       expect(screen.getByText('NAME')).toBeInTheDocument();
       expect(screen.getByText('STATUS')).toBeInTheDocument();
     });
@@ -143,8 +128,6 @@ describe('CustomTableHeader', () => {
       ).toBeGreaterThan(0);
     });
   });
-
-  // ── headerPinned ──────────────────────────────────────────────────────────
 
   describe('headerPinned', () => {
     it('sets data-header-pinned="true" when headerPinned is true', () => {
@@ -169,8 +152,6 @@ describe('CustomTableHeader', () => {
       expect(header.style.top).toBe('auto');
     });
   });
-
-  // ── select column ─────────────────────────────────────────────────────────
 
   describe('select column checkbox', () => {
     const selectHeaderGroups = () => makeHeaderGroups([makeHeader('select')]);
@@ -240,8 +221,6 @@ describe('CustomTableHeader', () => {
     });
   });
 
-  // ── custom headerCellRenderFns ─────────────────────────────────────────────
-
   describe('headerCellRenderFns', () => {
     it('uses custom render function when provided for a column id', () => {
       const customRender = vi.fn(() => (
@@ -272,8 +251,6 @@ describe('CustomTableHeader', () => {
     });
   });
 
-  // ── resize handle ─────────────────────────────────────────────────────────
-
   describe('resize handle', () => {
     it('renders resize handle when column canResize is true', () => {
       render(
@@ -284,7 +261,7 @@ describe('CustomTableHeader', () => {
           })}
         />
       );
-      // The resizer div is rendered — check for the class
+
       const resizers = document.querySelectorAll('.resizer');
       expect(resizers.length).toBeGreaterThan(0);
     });

@@ -5,10 +5,6 @@ import regex, logging
 
 logger = logging.getLogger(__name__)
 
-# Connection telemetry on the shared "updates" group. These payloads include
-# channel/content UUIDs (usable against anonymous /proxy/ts/stream/<uuid>),
-# upstream stream URLs, client IPs, and session details. The Stats UI is
-# already admin-only; keep that telemetry off Standard-user sockets.
 ADMIN_ONLY_UPDATE_TYPES = frozenset({
     "channel_stats",
     "vod_stats",
@@ -19,9 +15,6 @@ ADMIN_ONLY_UPDATE_TYPES = frozenset({
     "plugin_task_complete",
 })
 
-# m3u_profile_test runs sync regex on Daphne's event loop. Cap inputs and
-# apply a short timeout so a catastrophic pattern cannot stall other sockets.
-# Pattern max matches M3UAccountProfile.search_pattern / replace_pattern.
 _M3U_PROFILE_TEST_URL_MAX_LEN = 8192
 _M3U_PROFILE_TEST_PATTERN_MAX_LEN = 255
 _M3U_PROFILE_TEST_REGEX_TIMEOUT = 0.1
@@ -29,8 +22,6 @@ _M3U_PROFILE_TEST_REGEX_TIMEOUT = 0.1
 
 def user_is_admin(user):
     """True when *user* is an authenticated admin-level principal."""
-    # Lazy import: consumers is imported from asgi/routing before Django apps
-    # are ready, so accounts.models cannot be loaded at module import time.
     from apps.accounts.models import User
 
     return (
@@ -77,14 +68,11 @@ class MyWebSocketConsumer(AsyncWebsocketConsumer):
                     'message': 'WebSocket connection established successfully'
                 }
             }))
-            # If the IP lookup already completed before the client connected,
-            # push the cached result immediately so the Skeleton resolves.
             try:
                 from django.core.cache import cache
                 from core.api_views import _IP_CACHE_KEY
                 cached_ip = await sync_to_async(cache.get)(_IP_CACHE_KEY)
                 if cached_ip:
-                    # Omit verified_at (cache-only) without mutating the cached value.
                     payload = {
                         k: v for k, v in cached_ip.items() if k != "verified_at"
                     }
@@ -128,8 +116,6 @@ class MyWebSocketConsumer(AsyncWebsocketConsumer):
                 or len(search) > _M3U_PROFILE_TEST_PATTERN_MAX_LEN
                 or len(replace) > _M3U_PROFILE_TEST_PATTERN_MAX_LEN
             ):
-                # Oversized or non-string fields: refuse regex work and echo
-                # the original URL so the UI preview stays responsive.
                 safe_url = url if isinstance(url, str) else ""
                 if len(safe_url) > _M3U_PROFILE_TEST_URL_MAX_LEN:
                     safe_url = safe_url[:_M3U_PROFILE_TEST_URL_MAX_LEN]
@@ -143,10 +129,8 @@ class MyWebSocketConsumer(AsyncWebsocketConsumer):
                 return
 
             def replace_with_mark(match):
-                # Wrap the match in <mark> tags
                 return f"<mark>{match.group(0)}</mark>"
 
-            # Apply the transformation using the replace_with_mark function
             try:
                 search_preview = regex.sub(
                     search,

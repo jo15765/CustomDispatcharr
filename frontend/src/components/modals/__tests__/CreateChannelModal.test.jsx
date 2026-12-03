@@ -1,11 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => {
   const React = require('react');
 
-  // Named declarations so reference equality checks (child.type === Stack) work
   function Stack({ children }) {
     return <div>{children}</div>;
   }
@@ -29,7 +27,7 @@ vi.mock('@mantine/core', () => {
   }
 
   function RadioGroup({ children, onChange, label }) {
-    // Inject _onChange into Radio children, handling the Stack wrapper
+
     const inject = (child) => {
       if (!React.isValidElement(child)) return child;
       if (child.type === RadioItem) {
@@ -129,12 +127,10 @@ vi.mock('@mantine/core', () => {
   };
 });
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import CreateChannelModal from '../CreateChannelModal';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeProfiles = () => [
-  { id: '0', name: 'All Profiles' }, // should be filtered out
+  { id: '0', name: 'All Profiles' },
   { id: '1', name: 'Profile One' },
   { id: '2', name: 'Profile Two' },
 ];
@@ -158,14 +154,10 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('CreateChannelModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -185,8 +177,6 @@ describe('CreateChannelModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Title and labels ───────────────────────────────────────────────────────
 
   describe('title and labels', () => {
     it('shows "Create Channel" title for single mode', () => {
@@ -226,8 +216,6 @@ describe('CreateChannelModal', () => {
     });
   });
 
-  // ── Description text ───────────────────────────────────────────────────────
-
   describe('description text', () => {
     it('shows the streamName in the description for single mode', () => {
       render(
@@ -245,8 +233,6 @@ describe('CreateChannelModal', () => {
       expect(screen.getByText(/5 channels/)).toBeInTheDocument();
     });
   });
-
-  // ── Radio options ──────────────────────────────────────────────────────────
 
   describe('radio options', () => {
     it('renders all four radio options', () => {
@@ -300,8 +286,6 @@ describe('CreateChannelModal', () => {
       expect(onModeChange).toHaveBeenCalledWith('auto');
     });
   });
-
-  // ── NumberInput visibility ─────────────────────────────────────────────────
 
   describe('NumberInput visibility', () => {
     it('does not show NumberInput when mode is "provider"', () => {
@@ -374,8 +358,6 @@ describe('CreateChannelModal', () => {
     });
   });
 
-  // ── Remember choice checkbox ───────────────────────────────────────────────
-
   describe('remember choice checkbox', () => {
     it('renders unchecked when rememberChoice is false', () => {
       render(
@@ -414,8 +396,6 @@ describe('CreateChannelModal', () => {
     });
   });
 
-  // ── Action buttons ─────────────────────────────────────────────────────────
-
   describe('action buttons', () => {
     it('calls onConfirm when the confirm button is clicked', () => {
       const onConfirm = vi.fn();
@@ -431,8 +411,6 @@ describe('CreateChannelModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Channel profiles ───────────────────────────────────────────────────────
 
   describe('channel profiles', () => {
     it('renders the "All Profiles" special option', () => {
@@ -462,8 +440,6 @@ describe('CreateChannelModal', () => {
       expect(screen.getByText('No Profiles')).toBeInTheDocument();
     });
   });
-
-  // ── handleProfileChange logic ──────────────────────────────────────────────
 
   describe('handleProfileChange', () => {
     it('selects only "all" when "All Profiles" is clicked', () => {
@@ -531,7 +507,7 @@ describe('CreateChannelModal', () => {
           {...defaultProps({ selectedProfileIds: ['all'], onProfileIdsChange })}
         />
       );
-      // Mock passes ['all', 'none'] to onChange, making lastSelected = 'none'
+
       fireEvent.click(screen.getByTestId('profile-option-none'));
       expect(onProfileIdsChange).toHaveBeenCalledWith(['none']);
     });

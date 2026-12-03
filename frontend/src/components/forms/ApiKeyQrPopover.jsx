@@ -16,8 +16,6 @@ import dispatcharrLogo from '../../images/logo.png';
 
 const QR_SIZE = 200;
 
-// Module-level so the renderer receives a stable reference. The mark covers
-// roughly 5% of the code, well inside what error correction level H recovers.
 const QR_LOGO = {
   src: dispatcharrLogo,
   height: 44,
@@ -25,8 +23,6 @@ const QR_LOGO = {
   excavate: true,
 };
 
-// Only mounted while the popover is open, so the payload is built and the
-// code is generated on demand.
 const ApiKeyQr = ({ apiKey, user }) => {
   const envMode = useSettingsStore((s) => s.environment?.env_mode);
 

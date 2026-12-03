@@ -3,18 +3,15 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import EPGsTable from '../EPGsTable';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/epgs', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   format: vi.fn((val) => `formatted:${val}`),
   useDateTimeFormat: vi.fn(() => ({ fullDateTimeFormat: 'MM/DD/YYYY HH:mm' })),
@@ -45,7 +42,6 @@ vi.mock('../tableSortingUtils.jsx', () => ({
   makeSortingChangeHandler: vi.fn(() => vi.fn()),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/EPG', () => ({
   default: ({ isOpen, onClose, epg }) =>
     isOpen ? (
@@ -122,7 +118,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -230,7 +225,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ChevronDown: () => <svg data-testid="icon-chevron-down" />,
   Filter: () => <svg data-testid="icon-filter" />,
@@ -243,7 +237,6 @@ vi.mock('lucide-react', () => ({
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useEPGsStore from '../../../store/epgs';
 import useWarningsStore from '../../../store/warnings';
 import { showNotification } from '../../../utils/notificationUtils.js';
@@ -252,7 +245,6 @@ import { useTable, CustomTable } from '../CustomTable';
 import useBrowserStorage from '../../../hooks/useBrowserStorage';
 import { makeSortingChangeHandler } from '../tableSortingUtils.jsx';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeEpg = (overrides = {}) => ({
   id: 'epg-1',
   name: 'Test EPG',
@@ -273,11 +265,8 @@ const makeDummyEpg = (overrides = {}) =>
     ...overrides,
   });
 
-// Captures the useTable options passed by EPGsTable so we can invoke
-// renderBodyCell and renderHeaderCell in tests.
 let capturedTableOptions = null;
 
-/** Wire stores and the useTable spy */
 const setupMocks = ({
   epgs = { 'epg-1': makeEpg() },
   refreshProgress = {},
@@ -301,8 +290,6 @@ const setupMocks = ({
     return [defaultValue, vi.fn()];
   });
 
-  // Capture the options EPGsTable passes to useTable so tests can call
-  // renderBodyCell / renderHeaderCell manually.
   vi.mocked(useTable).mockImplementation((opts) => {
     capturedTableOptions = opts;
     return {
@@ -315,9 +302,6 @@ const setupMocks = ({
   return { mockSetTypeFilter };
 };
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-/** Build a minimal row/cell pair like TanStack Table would provide */
 const makeRowContext = (epgObj) => {
   const row = {
     id: epgObj.id,
@@ -334,10 +318,6 @@ const makeRowContext = (epgObj) => {
   return { row, cell };
 };
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('EPGsTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -349,8 +329,6 @@ describe('EPGsTable', () => {
       Object.values(epgs)
     );
   });
-
-  // ── Header renders ─────────────────────────────────────────────────────────
 
   describe('header / top toolbar', () => {
     it('renders the "EPGs" heading', () => {
@@ -372,8 +350,6 @@ describe('EPGsTable', () => {
       expect(screen.getByText('Dummy EPG Source')).toBeInTheDocument();
     });
   });
-
-  // ── Add EPG modal flows ────────────────────────────────────────────────────
 
   describe('add EPG modals', () => {
     it('opens the standard EPG form when "Standard EPG Source" is clicked', () => {
@@ -421,15 +397,12 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Edit EPG (RowActions) ──────────────────────────────────────────────────
-
   describe('edit EPG via RowActions', () => {
     it('opens the standard EPG form with the correct epg when edit is clicked', () => {
       const epg = makeEpg();
       setupMocks({ epgs: { 'epg-1': epg } });
       render(<EPGsTable />);
 
-      // Invoke the actions cell renderer directly
       const { row, cell } = makeRowContext(epg);
       const rendered = capturedTableOptions.bodyCellRenderFns.actions({
         cell,
@@ -458,8 +431,6 @@ describe('EPGsTable', () => {
       expect(screen.getByTestId('dummy-epg-form')).toBeInTheDocument();
     });
   });
-
-  // ── Delete EPG (with confirmation) ────────────────────────────────────────
 
   describe('delete EPG', () => {
     it('opens the confirmation dialog when delete is clicked (warning not suppressed)', () => {
@@ -581,8 +552,6 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Refresh EPG ────────────────────────────────────────────────────────────
-
   describe('refresh EPG', () => {
     it('calls refreshEpg with the correct id when refresh is clicked', async () => {
       const epg = makeEpg();
@@ -597,7 +566,6 @@ describe('EPGsTable', () => {
       const { getByTestId } = render(rendered);
       fireEvent.click(getByTestId('icon-refresh').closest('button'));
 
-      // refreshEPG passes force=false (the default) through to refreshEpg
       await waitFor(() => {
         expect(EPGsTableUtils.refreshEpg).toHaveBeenCalledWith('epg-1', false);
       });
@@ -652,16 +620,12 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Toggle active (Switch) ─────────────────────────────────────────────────
-
   describe('toggle active', () => {
     it('calls updateEpg with flipped is_active when Switch is toggled', async () => {
       const epg = makeEpg({ is_active: true });
       setupMocks({ epgs: { 'epg-1': epg } });
       render(<EPGsTable />);
 
-      // The switch is rendered inside the is_active column cell renderer.
-      // Find the column definition and call its cell renderer.
       const isActiveCol = capturedTableOptions.columns.find(
         (c) => c.accessorKey === 'is_active'
       );
@@ -692,7 +656,6 @@ describe('EPGsTable', () => {
       const row = { original: { source_type: 'xmltv', id: undefined, is_active: true }, getIsSelected: vi.fn(() => false) };
       const cell = { getValue: vi.fn(() => false) };
 
-      // Should not throw even with an invalid (no id) epg, and should not call updateEpg
       render(isActiveCol.cell({ row, cell }));
       expect(EPGsTableUtils.updateEpg).not.toHaveBeenCalled();
     });
@@ -711,8 +674,6 @@ describe('EPGsTable', () => {
       expect(getByTestId('switch')).toBeDisabled();
     });
   });
-
-  // ── Status cell ────────────────────────────────────────────────────────────
 
   describe('status cell', () => {
     const statuses = ['idle', 'fetching', 'parsing', 'error', 'success'];
@@ -746,8 +707,6 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Updated_at cell ────────────────────────────────────────────────────────
-
   describe('updated_at cell', () => {
     it('renders "Never" when updated_at is null', () => {
       const epg = makeEpg({ updated_at: null });
@@ -774,8 +733,6 @@ describe('EPGsTable', () => {
       expect(getByText(/formatted:/)).toBeInTheDocument();
     });
   });
-
-  // ── Status message cell ────────────────────────────────────────────────────
 
   describe('status message cell', () => {
     it('returns null for dummy EPGs', () => {
@@ -906,8 +863,6 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── URL cell ───────────────────────────────────────────────────────────────
-
   describe('URL / api_key / file_path cell', () => {
     it('renders the url when present', () => {
       setupMocks();
@@ -958,19 +913,14 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Sorting integration ────────────────────────────────────────────────────
-
   describe('sorting integration', () => {
     it('calls getSortedEpgs when sorting handler fires', () => {
       setupMocks();
       render(<EPGsTable />);
-      // The real makeSortingChangeHandler is mocked; verify it was called
-      // with sorting state and a setter from the component
+
       expect(makeSortingChangeHandler).toHaveBeenCalled();
     });
   });
-
-  // ── Data initialization from epgs store ───────────────────────────────────
 
   describe('data initialization', () => {
     it('passes the epgs as data to useTable (active-first, then alphabetical)', () => {
@@ -980,7 +930,7 @@ describe('EPGsTable', () => {
       };
       setupMocks({ epgs });
       render(<EPGsTable />);
-      // Active EPG should come first in the sorted data passed to useTable
+
       const data = capturedTableOptions.data;
       expect(data[0].is_active).toBe(true);
     });
@@ -1008,8 +958,6 @@ describe('EPGsTable', () => {
       expect(data[1].name).toBe('Zebra');
     });
   });
-
-  // ── Source type cell ───────────────────────────────────────────────────────
 
   describe('source type cell', () => {
     const getTypeCol = () =>
@@ -1051,8 +999,6 @@ describe('EPGsTable', () => {
       expect(getByText('unknown_type')).toBeInTheDocument();
     });
   });
-
-  // ── URL cell – schedules_direct scenarios ──────────────────────────────────
 
   describe('URL cell - schedules_direct', () => {
     const getUrlCol = () =>
@@ -1100,14 +1046,12 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Schedules Direct early refresh dialog ──────────────────────────────────
-
   describe('Schedules Direct early refresh', () => {
     const makeRecentSdEpg = (overrides = {}) =>
       makeEpg({
         id: 'sd-1',
         source_type: 'schedules_direct',
-        // 30 minutes ago — well within the 2-hour window
+
         updated_at: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
         ...overrides,
       });
@@ -1116,7 +1060,7 @@ describe('EPGsTable', () => {
       makeEpg({
         id: 'sd-1',
         source_type: 'schedules_direct',
-        // 3 hours ago — outside the 2-hour window
+
         updated_at: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
         ...overrides,
       });
@@ -1235,8 +1179,6 @@ describe('EPGsTable', () => {
     });
   });
 
-  // ── Status message cell - progress edge cases ──────────────────────────────
-
   describe('status message cell - progress edge cases', () => {
     const getMsgCol = () =>
       capturedTableOptions.columns.find((c) => c.accessorKey === 'last_message');
@@ -1300,8 +1242,7 @@ describe('EPGsTable', () => {
 
       const row = { original: epg };
       const { container } = render(<div>{getMsgCol().cell({ row })}</div>);
-      // condition fails (100 < 100=false, no in_progress, parsing_channels + idle=false)
-      // falls through to the idle-message branch; no last_message → returns null
+
       expect(container.firstChild).toBeEmptyDOMElement();
     });
 
@@ -1315,8 +1256,6 @@ describe('EPGsTable', () => {
       expect(container.firstChild).toBeEmptyDOMElement();
     });
   });
-
-  // ── Table structure ────────────────────────────────────────────────────────
 
   describe('table structure', () => {
     it('renders the CustomTable component', () => {
@@ -1363,8 +1302,6 @@ describe('EPGsTable', () => {
       expect(actionsCol.size).toBe(100);
     });
   });
-
-  // ── Type filter ─────────────────────────────────────────────────────────────
 
   describe('type filter', () => {
     const epgs = {

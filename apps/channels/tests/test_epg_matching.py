@@ -69,7 +69,6 @@ class OverlapThresholdTests(EpgMatchingSetupMixin, TestCase):
 
     def test_exactly_80_percent_overlap_returns_match(self):
         """Program covers exactly 80% of the recording window."""
-        # Program: 0-60min, Recording: 0-75min → overlap = 60/75 = 80%
         prog = self._prog(0, 60, title="Borderline Show")
         rec_start = self.base
         rec_end = self.base + timedelta(minutes=75)
@@ -79,7 +78,6 @@ class OverlapThresholdTests(EpgMatchingSetupMixin, TestCase):
 
     def test_below_80_percent_returns_none(self):
         """Program covers 79% of the recording — below threshold."""
-        # Program: 0-60min, Recording: 0-76min → overlap = 60/76 ≈ 78.9%
         prog = self._prog(0, 60, title="Too Short")
         rec_start = self.base
         rec_end = self.base + timedelta(minutes=76)
@@ -88,7 +86,6 @@ class OverlapThresholdTests(EpgMatchingSetupMixin, TestCase):
 
     def test_above_80_percent_returns_match(self):
         """Program covers 90% of the recording."""
-        # Program: 0-60min, Recording: 0-66min → overlap = 60/66 ≈ 90.9%
         prog = self._prog(0, 60, title="Good Match")
         rec_start = self.base
         rec_end = self.base + timedelta(minutes=66)
@@ -102,8 +99,6 @@ class MultipleProgramTests(EpgMatchingSetupMixin, TestCase):
 
     def test_dominant_program_returned(self):
         """Recording spans 2 programs; one covers 85%, the other 15%."""
-        # Show A: 0-60min, Show B: 60-120min
-        # Recording: 9-69min → A overlap=51/60=85%, B overlap=9/60=15%
         self._prog(0, 60, title="Show A")
         self._prog(60, 60, title="Show B")
         rec_start = self.base + timedelta(minutes=9)
@@ -114,8 +109,6 @@ class MultipleProgramTests(EpgMatchingSetupMixin, TestCase):
 
     def test_evenly_split_returns_none(self):
         """Recording spans 2 equal programs — neither reaches 80%."""
-        # Show A: 0-60min, Show B: 60-120min
-        # Recording: 30-90min → each covers 50%
         self._prog(0, 60, title="Show A")
         self._prog(60, 60, title="Show B")
         rec_start = self.base + timedelta(minutes=30)
@@ -125,8 +118,6 @@ class MultipleProgramTests(EpgMatchingSetupMixin, TestCase):
 
     def test_three_programs_one_dominant(self):
         """Recording spans 3 programs; middle one is dominant."""
-        # A: 0-30min, B: 30-90min, C: 90-120min
-        # Recording: 25-95min (70min window) → B overlap=60/70≈85.7%
         self._prog(0, 30, title="Show A")
         self._prog(30, 60, title="Show B")
         self._prog(90, 30, title="Show C")

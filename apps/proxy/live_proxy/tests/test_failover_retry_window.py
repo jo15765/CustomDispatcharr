@@ -254,8 +254,6 @@ class StableBeforeBufferingTests(TestCase):
         sm = self._buffering_manager(healthy_for=2283.7)
         self.assertTrue(sm._note_stable_before_buffering())
 
-        # State the throttle depends on, rebuilt by failed switches. A speed
-        # recovery starts a new episode on the same connection.
         sm.tried_stream_ids = {100, 200, 300}
         sm._failover_rotation_passes = 1
         sm._rotation_cooldown_until = time.time() + 60
@@ -272,7 +270,6 @@ class StableBeforeBufferingTests(TestCase):
         self.assertFalse(sm._note_stable_before_buffering())
         self.assertEqual(sm.tried_stream_ids, {100, 200, 300})
 
-        # Same connection, now buffered after playing past the threshold.
         sm.buffering_start_time = sm.connection_start_time + 120
         self.assertTrue(sm._note_stable_before_buffering())
         self.assertEqual(sm.tried_stream_ids, {100})

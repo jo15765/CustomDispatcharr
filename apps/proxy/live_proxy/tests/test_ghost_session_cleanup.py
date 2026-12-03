@@ -109,7 +109,7 @@ class WaitLocalChannelReadyTests(SimpleTestCase):
 class CleanupFailedInitTests(SimpleTestCase):
     def test_cleans_redis_and_local_state(self):
         redis = MagicMock()
-        redis.get.return_value = None  # no owner
+        redis.get.return_value = None
         redis.hget.return_value = "initializing"
         server = make_proxy_server(redis)
         server.stream_buffers[CHANNEL_ID] = object()
@@ -163,7 +163,7 @@ class InitializeChannelOwnershipOrderTests(SimpleTestCase):
         redis = MagicMock()
         redis.exists.return_value = False
         redis.hgetall.return_value = {}
-        redis.get.return_value = None  # no current owner
+        redis.get.return_value = None
         server = make_proxy_server(redis)
         server._channel_unavailable_for_new_clients = MagicMock(return_value=False)
         server._has_local_upstream_activity = MagicMock(return_value=False)
@@ -177,10 +177,8 @@ class InitializeChannelOwnershipOrderTests(SimpleTestCase):
             result = server.initialize_channel(None, CHANNEL_ID)
 
         self.assertFalse(result)
-        # Must fail before acquiring ownership when no URL is available
         server.try_acquire_ownership.assert_not_called()
         mock_cleanup.assert_called_once()
-        # No initializing metadata write should have happened
         for call in redis.hset.call_args_list:
             mapping = call.kwargs.get("mapping") or (
                 call.args[1] if len(call.args) > 1 else {}
@@ -192,7 +190,6 @@ class InitializeChannelOwnershipOrderTests(SimpleTestCase):
         """Follower initialize_channel(None) must not clean up the leader's setup."""
         redis = MagicMock()
         redis.exists.return_value = True
-        # temp_init metadata: stream_id present, no state, no url yet
         redis.hgetall.return_value = {"stream_id": "23799", "temp_init": "1"}
         redis.get.return_value = "test-host:1"
         server = make_proxy_server(redis)
@@ -243,7 +240,6 @@ class InitializeChannelOwnershipOrderTests(SimpleTestCase):
             mapping = kwargs.get("mapping") or (args[1] if len(args) > 1 else {})
             if isinstance(mapping, dict) and "state" in mapping:
                 hset_states.append(mapping["state"])
-            # Ownership must already have been acquired before any state write
             server.try_acquire_ownership.assert_called()
 
         redis.hset.side_effect = track_hset
@@ -379,7 +375,6 @@ class StreamTsEarlyOwnershipTests(SimpleTestCase):
         proxy_server.ensure_output_profile.return_value = True
         mock_proxy_cls.get_instance.return_value = proxy_server
 
-        # After ownership, setup-needed re-check still sees a cold channel
         with patch(
             "apps.proxy.live_proxy.views._channel_setup_needed",
             return_value=(True, None, False),
@@ -396,7 +391,6 @@ class StreamTsEarlyOwnershipTests(SimpleTestCase):
         proxy_server.try_acquire_ownership.assert_called_once_with(self.channel_id)
         mock_generate_url.assert_called()
         mock_channel_service.initialize_channel.assert_called_once()
-        # Ownership was transferred to the channel lifecycle, not released as a failed init
         proxy_server.release_ownership.assert_not_called()
         self.assertNotIn(self.channel_id, proxy_server._channels_setting_up)
 
@@ -435,7 +429,6 @@ class StreamTsEarlyOwnershipTests(SimpleTestCase):
         proxy_server.redis_client.hgetall.return_value = {}
         proxy_server.check_if_channel_exists.return_value = False
         _configure_init_lock_mocks(proxy_server)
-        # Owner already claimed setup on this worker
         proxy_server._channels_setting_up.add(self.channel_id)
         proxy_server.stream_buffers = {self.channel_id: MagicMock()}
         proxy_server.client_managers = {self.channel_id: MagicMock()}
@@ -507,7 +500,6 @@ class StreamTsEarlyOwnershipTests(SimpleTestCase):
         proxy_server.check_if_channel_exists.return_value = True
         _configure_init_lock_mocks(proxy_server)
         proxy_server._channels_setting_up.add(self.channel_id)
-        # Leader has not created local resources yet
         proxy_server.stream_buffers = {}
         proxy_server.client_managers = {}
         proxy_server.am_i_owner.return_value = False
@@ -804,7 +796,6 @@ class CheckIfChannelExistsOwnerWithoutMetadataTests(SimpleTestCase):
         server._clean_redis_keys.assert_not_called()
 
     def test_own_owner_lock_without_metadata_is_not_cleaned(self):
-        # No heartbeat key: a worker never treats its own in-flight claim as stale.
         server, _redis = self._server(owner="test-host:1")
 
         self.assertFalse(server.check_if_channel_exists(CHANNEL_ID))
@@ -877,7 +868,6 @@ class CheckOrphanedMetadataMidInitTests(SimpleTestCase):
         server._stop_upstream_before_redis_cleanup.assert_not_called()
 
     def test_initializing_channel_owned_by_this_worker_is_not_cleaned(self):
-        # No heartbeat key: the sweeping worker owns the channel it is starting.
         server = self._server(self.INITIAL_METADATA, owner="test-host:1")
 
         server._check_orphaned_metadata()
@@ -900,7 +890,6 @@ class CheckOrphanedMetadataMidInitTests(SimpleTestCase):
         server._clean_redis_keys.assert_called_once_with(CHANNEL_ID)
 
     def test_metadata_owner_field_of_dead_worker_is_still_cleaned(self):
-        # The lock fallback only applies when the metadata has no owner field.
         server = self._server(
             {**self.INITIAL_METADATA, "owner": "dead-host:9", "state": "active"},
             owner=self.OTHER_WORKER,

@@ -71,8 +71,6 @@ class ProcessStreamDataExitTests(TestCase):
             if len(chunk_calls) == 3:
                 sm.needs_reconnect = True
             if len(chunk_calls) >= 50:
-                # Safety valve so a loop that ignores the flag still terminates
-                # rather than hanging the test run.
                 sm.running = False
             return True
 
@@ -132,7 +130,6 @@ class HealthReconnectRetryLoopTests(TestCase):
                 patch("apps.proxy.live_proxy.input.manager.gevent.sleep"):
             sm.run()
 
-        # Flag cleared, old connection torn down, same URL reopened, one failure counted.
         self.assertEqual(
             events, ["establish", "process", "close", "establish", "process"]
         )
@@ -174,7 +171,6 @@ class HealthReconnectRetryLoopTests(TestCase):
                 patch("apps.proxy.live_proxy.input.manager.log_system_event"):
             sm.run()
 
-        # Three health reconnects (close + re-establish each time), then URL failed.
         self.assertEqual(events.count("close"), 3)
         self.assertEqual(events.count("establish"), 3)
         self.assertEqual(sm.retry_count, 3)
@@ -255,7 +251,6 @@ class StartupNoDataSwitchTests(TestCase):
     @patch.object(ConfigHelper, "stream_startup_timeout", return_value=8)
     def test_health_poll_wakes_at_startup_deadline(self, _startup):
         sm = self._startup_manager(silent_for=5)
-        # 3s left, shorter than the 5s health interval.
         self.assertAlmostEqual(sm._health_poll_interval(time.time()), 3, delta=0.1)
 
     def test_reconnect_restarts_the_startup_clock(self):
@@ -273,7 +268,6 @@ class StartupNoDataSwitchTests(TestCase):
         sm = self._startup_manager(silent_for=30)
         sm._startup_failover_exhausted = True
         self.assertFalse(sm._startup_no_data_switch_due())
-        # Back on the normal health interval, not the 50ms deadline spin.
         self.assertEqual(sm._health_poll_interval(time.time()), 5)
 
     def test_failed_startup_switch_turns_the_short_clock_off(self):
@@ -305,8 +299,6 @@ class StartupNoDataSwitchTests(TestCase):
             sm.run()
 
         self.assertTrue(sm._startup_failover_exhausted)
-        # The reconnect after the failed switch is silent but must not be on the
-        # short clock, so the monitor leaves it alone.
         self.assertFalse(sm._startup_switch_enabled())
 
     def test_first_chunk_turns_the_short_clock_back_on(self):

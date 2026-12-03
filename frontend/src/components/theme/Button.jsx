@@ -6,7 +6,7 @@ const Button = (props) => {
       {...props}
       style={{
         color: 'black',
-        // fontWeight: '400',
+
         backgroundColor: '#14917E',
         '&:hover': {
           backgroundColor: '#14917E',

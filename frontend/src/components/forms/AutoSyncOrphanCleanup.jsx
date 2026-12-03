@@ -4,9 +4,7 @@ import { showNotification } from '../../utils/notificationUtils.js';
 import { Box, Group, SegmentedControl, Text, Tooltip } from '@mantine/core';
 
 const OrphanCleanupControl = ({ playlist }) => {
-  // Local state mirrors the persisted mode so the SegmentedControl
-  // reflects clicks immediately even when the parent's playlist prop is
-  // a stale snapshot from before the PATCH lands.
+
   const [orphanCleanupMode, setOrphanCleanupMode] = useState(
     (playlist?.custom_properties || {}).orphan_channel_cleanup || 'always'
   );

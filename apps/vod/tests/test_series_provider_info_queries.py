@@ -83,7 +83,6 @@ class SeriesProviderInfoQueryTests(TestCase):
                 container_extension='mkv',
             )
 
-        # Specials exist on the shared Series but only on the other provider.
         self.special = Episode.objects.create(
             series=self.series,
             name='Special',

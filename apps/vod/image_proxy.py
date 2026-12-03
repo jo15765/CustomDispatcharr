@@ -15,7 +15,6 @@ from django.urls import reverse
 from core.image_proxy import serve_local_or_remote_image
 from core.utils import build_absolute_uri_with_port
 
-# Allowlisted kinds resolved from custom_properties on the parent object.
 VOD_IMAGE_KINDS = frozenset({"backdrop", "movie_image", "poster_path"})
 
 
@@ -145,7 +144,7 @@ def _url_from_props(props: dict, kind: str, index: int = 0) -> str | None:
         url = paths[index]
     elif kind == "movie_image":
         url = props.get("movie_image") or ""
-    else:  # poster_path
+    else:
         url = props.get("poster_path") or ""
 
     if not is_proxyable_image_url(url):
@@ -167,7 +166,6 @@ def resolve_vod_image_url(obj, kind: str, index: int = 0, m3u_account_id=None) -
         relation = _best_image_relation(obj, m3u_account_id=m3u_account_id)
         if relation is not None:
             art = prefer_relation_artwork(relation.custom_properties, obj.custom_properties)
-            # poster_path is only on shared object props today.
             props = {
                 "movie_image": art["movie_image"],
                 "backdrop_path": art["backdrop_path"],
@@ -206,7 +204,6 @@ def format_vod_image_url(
     m3u_account_id=None,
 ) -> str:
     """Assemble a proxy URL from precomputed prefix/suffix (no reverse)."""
-    # Keep query building allocation-light for XC list hot paths.
     parts = [f"{prefix}{pk}{suffix}?kind={kind}"]
     if kind == "backdrop":
         parts.append(f"&index={index}")

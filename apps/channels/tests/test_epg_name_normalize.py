@@ -98,7 +98,6 @@ class NormalizeNameSettingsTest(TestCase):
         )
 
     def test_tvg_id_index_prefers_first_entry_when_catalog_sorted_by_priority(self):
-        # Catalog from build_epg_matching_catalog() is highest-priority first.
         epg_data = [
             {"id": 2, "tvg_id": "abc.us", "epg_source_priority": 50, "name": "High"},
             {"id": 1, "tvg_id": "abc.us", "epg_source_priority": 10, "name": "Low"},

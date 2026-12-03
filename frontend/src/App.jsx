@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import {
   BrowserRouter as Router,
   Route,
@@ -8,28 +8,29 @@ import {
 } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Login, { LoginLoadingCard } from './pages/Login';
-import Channels from './pages/Channels';
-import ContentSources from './pages/ContentSources';
-import Guide from './pages/Guide';
-import Stats from './pages/Stats';
-import LogFilesPage from './pages/LogFiles';
-import LogFileViewPage from './pages/LogFileView';
-import DVR from './pages/DVR';
-import Settings from './pages/Settings';
-import PluginsPage from './pages/Plugins';
-import PluginBrowsePage from './pages/PluginBrowse';
-import PluginDetailPage from './pages/PluginDetail';
-import ConnectPage from './pages/Connect';
-import Users from './pages/Users';
-import LogosPage from './pages/Logos';
-import VODsPage from './pages/VODs';
+const Channels = lazy(() => import('./pages/Channels'));
+const ContentSources = lazy(() => import('./pages/ContentSources'));
+const Guide = lazy(() => import('./pages/Guide'));
+const Stats = lazy(() => import('./pages/Stats'));
+const LogFilesPage = lazy(() => import('./pages/LogFiles'));
+const LogFileViewPage = lazy(() => import('./pages/LogFileView'));
+const DVR = lazy(() => import('./pages/DVR'));
+const Settings = lazy(() => import('./pages/Settings'));
+const PluginsPage = lazy(() => import('./pages/Plugins'));
+const PluginBrowsePage = lazy(() => import('./pages/PluginBrowse'));
+const PluginDetailPage = lazy(() => import('./pages/PluginDetail'));
+const PluginDataPage = lazy(() => import('./pages/PluginDataPage'));
+const ConnectPage = lazy(() => import('./pages/Connect'));
+const Users = lazy(() => import('./pages/Users'));
+const LogosPage = lazy(() => import('./pages/Logos'));
+const VODsPage = lazy(() => import('./pages/VODs'));
 import useAuthStore from './store/auth';
 import useBrowserStorage from './hooks/useBrowserStorage';
 import { useMediaQuery } from '@mantine/hooks';
 import FloatingVideo from './components/FloatingVideo';
 import { WebsocketProvider } from './WebSocket';
-import { Box, AppShell, MantineProvider } from '@mantine/core';
-import '@mantine/core/styles.css'; // Ensure Mantine global styles load
+import { Box, AppShell, MantineProvider, v8CssVariablesResolver } from '@mantine/core';
+import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import '@mantine/dropzone/styles.css';
 import '@mantine/dates/styles.css';
@@ -70,17 +71,12 @@ const App = () => {
     setOpen((prev) => !prev);
   };
 
-  // Collapse the sidebar automatically on phone-sized viewports so it
-  // doesn't eat up the limited screen width. Only fires on the transition
-  // into mobile width, not every render, so the user can still re-expand it
-  // manually afterward.
   const isMobile = useMediaQuery('(max-width: 48em)');
   useEffect(() => {
     if (isMobile && open) setOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [isMobile]);
 
-  // Check if a superuser exists on first load.
   useEffect(() => {
     if (superuserCheckStarted.current) return;
     superuserCheckStarted.current = true;
@@ -91,9 +87,9 @@ const App = () => {
         setSuperuserStatus(response);
       } catch (error) {
         console.error('Error checking superuser status:', error);
-        // Preserve the existing fail-open UI behavior if the status check fails.
+
         setSuperuserStatus({ superuser_exists: true });
-        // If authentication error, redirect to login
+
         if (error.status === 401) {
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
@@ -105,7 +101,6 @@ const App = () => {
     checkSuperuser();
   }, [setSuperuserStatus]);
 
-  // Authentication check
   useEffect(() => {
     if (authCheckStarted.current) return;
     authCheckStarted.current = true;
@@ -115,7 +110,7 @@ const App = () => {
         const loggedIn = await initializeAuth();
         if (loggedIn) {
           await initData();
-          // Logos are now loaded at the end of initData, no need for background loading
+
         } else {
           await logout();
         }
@@ -132,8 +127,7 @@ const App = () => {
     <MantineProvider
       defaultColorScheme="dark"
       theme={mantineTheme}
-      withGlobalStyles
-      withNormalizeCSS
+      cssVariablesResolver={v8CssVariablesResolver}
     >
       <ErrorBoundary name="application">
         <WebsocketProvider>
@@ -160,7 +154,7 @@ const App = () => {
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
-                    // transition: 'margin-left 0.3s',
+
                     backgroundColor: '#18181b',
                     height: '100vh',
                     color: 'white',
@@ -170,6 +164,7 @@ const App = () => {
                     {isCheckingAuth ? (
                       <LoginLoadingCard />
                     ) : (
+                      <Suspense fallback={<LoginLoadingCard />}>
                       <Routes>
                         {authReady ? (
                           <>
@@ -185,6 +180,10 @@ const App = () => {
                             <Route
                               path="/logs/:name"
                               element={<LogFileViewPage />}
+                            />
+                            <Route
+                              path="/plugin-pages/:key"
+                              element={<PluginDataPage />}
                             />
                             <Route
                               path="/plugins/browse"
@@ -215,6 +214,7 @@ const App = () => {
                           }
                         />
                       </Routes>
+                      </Suspense>
                     )}
                   </Box>
                 </Box>

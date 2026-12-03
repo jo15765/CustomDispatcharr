@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module mocks (must be before imports) ─────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     getTimezones: vi.fn(),
@@ -51,7 +50,6 @@ vi.mock('../../dateTimeUtils.js', () => ({
   setTz: vi.fn(),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import API from '../../../api.js';
 import * as dateTimeUtils from '../../dateTimeUtils.js';
 import {
@@ -69,7 +67,6 @@ import {
   buildTimePlaceholders,
 } from '../DummyEpgUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeEPG = (overrides = {}) => ({
   id: 42,
   name: 'Test EPG',
@@ -107,15 +104,11 @@ const makeCustom = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('DummyEpgUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  // ── getTimezones ───────────────────────────────────────────────────────────
   describe('getTimezones', () => {
     it('calls API.getTimezones and returns its result', async () => {
       vi.mocked(API.getTimezones).mockResolvedValue({
@@ -132,7 +125,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── addEPG ─────────────────────────────────────────────────────────────────
   describe('addEPG', () => {
     it('calls API.addEPG with the provided values', async () => {
       const values = { name: 'New EPG', source_type: 'dummy' };
@@ -148,7 +140,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── updateEPG ──────────────────────────────────────────────────────────────
   describe('updateEPG', () => {
     it('calls API.updateEPG with values merged with epg.id', async () => {
       const epg = makeEPG({ id: 42 });
@@ -182,7 +173,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── getDummyEpgFormInitialValues ───────────────────────────────────────────
   describe('getDummyEpgFormInitialValues', () => {
     it('returns an object with name, is_active, source_type, and custom_properties', () => {
       const result = getDummyEpgFormInitialValues();
@@ -229,7 +219,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── buildCustomProperties ──────────────────────────────────────────────────
   describe('buildCustomProperties', () => {
     it('returns defaults when called with no arguments', () => {
       const result = buildCustomProperties();
@@ -306,7 +295,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── validateCustomTitlePattern ─────────────────────────────────────────────
   describe('validateCustomTitlePattern', () => {
     it('returns an error message when value is empty', () => {
       expect(validateCustomTitlePattern('')).toBeTruthy();
@@ -339,7 +327,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── validateCustomNameSource ───────────────────────────────────────────────
   describe('validateCustomNameSource', () => {
     it('returns an error message when value is empty string', () => {
       expect(validateCustomNameSource('')).toBeTruthy();
@@ -362,7 +349,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── validateCustomStreamIndex (if exported) ────────────────────────────────
   describe('validateCustomStreamIndex', () => {
     const streamValues = { custom_properties: { name_source: 'stream' } };
     const channelValues = { custom_properties: { name_source: 'channel' } };
@@ -402,7 +388,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── matchPattern ───────────────────────────────────────────────────────────
   describe('matchPattern', () => {
     it('returns matched: false and no error when pattern is empty', () => {
       const result = matchPattern('', 'Test Show 9:00 PM');
@@ -453,7 +438,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── addNormalizedGroups ────────────────────────────────────────────────────
   describe('addNormalizedGroups', () => {
     it('returns an empty object when groups is empty', () => {
       expect(addNormalizedGroups({})).toEqual({});
@@ -485,7 +469,6 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── applyTemplates ─────────────────────────────────────────────────────────
   describe('applyTemplates', () => {
     const templates = {
       titleTemplate: '{title}',
@@ -544,7 +527,7 @@ describe('DummyEpgUtils', () => {
         groups,
         true
       );
-      // placeholder not in groups — expect either empty or the literal token
+
       expect(typeof result.formattedSubtitle).toBe('string');
     });
 
@@ -562,14 +545,13 @@ describe('DummyEpgUtils', () => {
     });
   });
 
-  // ── buildTimePlaceholders ──────────────────────────────────────────────────
   describe('buildTimePlaceholders', () => {
     beforeEach(() => {
-      // Provide realistic return values from dateTimeUtils
-      vi.mocked(dateTimeUtils.getHour).mockReturnValue(21); // 9 PM
+
+      vi.mocked(dateTimeUtils.getHour).mockReturnValue(21);
       vi.mocked(dateTimeUtils.getMinute).mockReturnValue(0);
       vi.mocked(dateTimeUtils.getDay).mockReturnValue(15);
-      vi.mocked(dateTimeUtils.getMonth).mockReturnValue(5); // June (0-indexed)
+      vi.mocked(dateTimeUtils.getMonth).mockReturnValue(5);
       vi.mocked(dateTimeUtils.getYear).mockReturnValue(2024);
       vi.mocked(dateTimeUtils.format).mockImplementation((dt, fmt) => fmt);
       vi.mocked(dateTimeUtils.setHour).mockImplementation((dt) => dt);

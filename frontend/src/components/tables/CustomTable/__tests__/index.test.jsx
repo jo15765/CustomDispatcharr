@@ -8,19 +8,19 @@ import {
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// ── @tanstack/react-table ──────────────────────────────────────────────────────
 vi.mock('@tanstack/react-table', () => ({
-  getCoreRowModel: vi.fn(() => 'mock-core-row-model'),
-  useReactTable: vi.fn(),
   flexRender: vi.fn(() => <span data-testid="flex-rendered" />),
 }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
+vi.mock('@tanstack/react-table/legacy', () => ({
+  getCoreRowModel: vi.fn(() => 'mock-core-row-model'),
+  useLegacyTable: vi.fn(),
+}));
+
 vi.mock('../../../../hooks/useTablePreferences', () => ({
   default: vi.fn(),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../CustomTable', () => ({
   default: () => <div data-testid="custom-table" />,
 }));
@@ -29,7 +29,6 @@ vi.mock('../CustomTableHeader', () => ({
   default: () => <div data-testid="custom-table-header" />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Center: ({ children, style, onClick }) => (
     <div data-testid="center" style={style} onClick={onClick}>
@@ -46,18 +45,16 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ChevronDown: () => <svg data-testid="icon-chevron-down" />,
   ChevronRight: () => <svg data-testid="icon-chevron-right" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import { useTable } from '../';
-import { useReactTable, flexRender } from '@tanstack/react-table';
+import { flexRender } from '@tanstack/react-table';
+import { useLegacyTable as useReactTable } from '@tanstack/react-table/legacy';
 import useTablePreferences from '../../../../hooks/useTablePreferences';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const setupMocks = ({ headerPinned = false, tableSize = 'default' } = {}) => {
   vi.mocked(useReactTable).mockReturnValue({
     getRowModel: vi.fn(() => ({ rows: [] })),
@@ -86,25 +83,19 @@ const makeClickEvent = (overrides = {}) => ({
   ...overrides,
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('useTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   afterEach(() => {
-    // Clean up any body class/style mutations made by keyboard handlers
+
     document.body.classList.remove('shift-key-active');
     document.body.style.removeProperty('user-select');
     document.body.style.removeProperty('-webkit-user-select');
     document.body.style.removeProperty('-ms-user-select');
     document.body.style.removeProperty('cursor');
   });
-
-  // ── Initialization ─────────────────────────────────────────────────────────
 
   describe('initialization', () => {
     it('starts with an empty selectedTableIds array', () => {
@@ -258,7 +249,6 @@ describe('useTable', () => {
         group: 200,
       });
 
-      // Three paired columns measured on the first tick only.
       expect(querySpy).toHaveBeenCalledTimes(3);
       querySpy.mockRestore();
     });
@@ -479,8 +469,6 @@ describe('useTable', () => {
     });
   });
 
-  // ── Keyboard event handling ────────────────────────────────────────────────
-
   describe('keyboard event handling', () => {
     it('adds shift-key-active class and disables text selection on Shift keydown', () => {
       setupMocks();
@@ -522,8 +510,6 @@ describe('useTable', () => {
       expect(document.body.classList.contains('shift-key-active')).toBe(false);
     });
   });
-
-  // ── onSelectAllChange ──────────────────────────────────────────────────────
 
   describe('onSelectAllChange', () => {
     it('selects all allRowIds when checked', async () => {
@@ -597,8 +583,6 @@ describe('useTable', () => {
     });
   });
 
-  // ── updateSelectedTableIds ─────────────────────────────────────────────────
-
   describe('updateSelectedTableIds', () => {
     it('updates selectedTableIds to the given array', async () => {
       setupMocks();
@@ -643,8 +627,6 @@ describe('useTable', () => {
       ).resolves.not.toThrow();
     });
   });
-
-  // ── handleRowClickRef ──────────────────────────────────────────────────────
 
   describe('handleRowClickRef', () => {
     it('does nothing when the click target is an interactive element', async () => {
@@ -750,14 +732,13 @@ describe('useTable', () => {
         useTable({ allRowIds: [1, 2, 3, 4, 5], columns: [], data: [] })
       );
 
-      // Ctrl+click row 2 to establish lastClickedId
       await act(async () => {
         result.current.handleRowClickRef.current(
           2,
           makeClickEvent({ ctrlKey: true })
         );
       });
-      // Shift+click row 4 to select range [2, 3, 4]
+
       await act(async () => {
         result.current.handleRowClickRef.current(
           4,
@@ -777,18 +758,17 @@ describe('useTable', () => {
         useTable({ allRowIds: [1, 2, 3, 4, 5], columns: [], data: [] })
       );
 
-      // Pre-select row 1 (will be outside the upcoming range)
       await act(async () => {
         result.current.updateSelectedTableIds([1]);
       });
-      // Ctrl+click row 5 to set lastClickedId=5 (also adds 5 to selection)
+
       await act(async () => {
         result.current.handleRowClickRef.current(
           5,
           makeClickEvent({ ctrlKey: true })
         );
       });
-      // Shift+click row 3 → range is [3, 4, 5]; row 1 is preserved
+
       await act(async () => {
         result.current.handleRowClickRef.current(
           3,
@@ -801,8 +781,6 @@ describe('useTable', () => {
       );
     });
   });
-
-  // ── renderBodyCell ─────────────────────────────────────────────────────────
 
   describe('renderBodyCell', () => {
     describe('bodyCellRenderFns override', () => {
@@ -915,12 +893,10 @@ describe('useTable', () => {
         const user = userEvent.setup();
         const { getByTestId } = render(<TestWrapper />);
 
-        // Pre-select row 1 so checkbox renders as checked
         await act(async () => {
           tableRef.current.updateSelectedTableIds([1]);
         });
 
-        // Click to uncheck
         await user.click(getByTestId('checkbox'));
 
         expect(tableRef.current.selectedTableIds).not.toContain(1);
@@ -939,12 +915,10 @@ describe('useTable', () => {
         const user = userEvent.setup();
         const { getByTestId } = render(<TestWrapper />);
 
-        // Pre-select rows 2 and 3
         await act(async () => {
           tableRef.current.updateSelectedTableIds([2, 3]);
         });
 
-        // Check row 1
         await user.click(getByTestId('checkbox'));
 
         expect(tableRef.current.selectedTableIds).toEqual(
@@ -1009,7 +983,6 @@ describe('useTable', () => {
         expect(result.current.expandedRowIds).toEqual([1]);
         rendered1.unmount();
 
-        // Click again to collapse
         const rendered2 = render(
           result.current.renderBodyCell({
             row: makeRow(1),
@@ -1029,7 +1002,6 @@ describe('useTable', () => {
           useTable({ allRowIds: [1], columns: [], data: [] })
         );
 
-        // Expand the row
         const rendered1 = render(
           result.current.renderBodyCell({
             row: makeRow(1),
@@ -1041,7 +1013,6 @@ describe('useTable', () => {
         });
         rendered1.unmount();
 
-        // Re-render with updated state — should now show ChevronDown
         const rendered2 = render(
           result.current.renderBodyCell({
             row: makeRow(1),
@@ -1060,7 +1031,6 @@ describe('useTable', () => {
           useTable({ allRowIds: [1, 2], columns: [], data: [] })
         );
 
-        // Expand row 1
         const rendered1 = render(
           result.current.renderBodyCell({
             row: makeRow(1),
@@ -1073,7 +1043,6 @@ describe('useTable', () => {
         expect(result.current.expandedRowIds).toEqual([1]);
         rendered1.unmount();
 
-        // Expand row 2 — row 1 should no longer be expanded
         const rendered2 = render(
           result.current.renderBodyCell({
             row: makeRow(2),

@@ -42,7 +42,6 @@ import { PluginActionList, PluginActionStatus, PluginTaskList } from '../compone
 import API from '../api';
 import './plugin-detail.css';
 
-// Stable fallback reference, see PluginCard.jsx.
 const EMPTY_PINNED_PLUGINS = [];
 
 function mergeUnsavedSettings(previous, current, next) {
@@ -56,10 +55,6 @@ function mergeUnsavedSettings(previous, current, next) {
   return JSON.stringify(merged) === JSON.stringify(current) ? current : merged;
 }
 
-/** Section heading with a collapse chevron, only interactive/collapsible
-    in single-column mode, where a long section pushes everything below it
-    further down; always expanded (and non-clickable) in the two-column
-    layout, where each section already has its own column. */
 const CollapsibleHeading = ({ label, isSingleCol, opened, onToggle }) => (
   <UnstyledButton
     onClick={isSingleCol ? onToggle : undefined}
@@ -83,13 +78,6 @@ const CollapsibleHeading = ({ label, isSingleCol, opened, onToggle }) => (
   </UnstyledButton>
 );
 
-// Routing to a different plugin re-renders this same component instance
-// with a new `key` route param rather than mounting a fresh one, which left
-// stale local state (enabled/version/settings/modals from the previous
-// plugin) visible until each individual effect caught up. Keying the actual
-// implementation by the route param forces a full remount on every plugin
-// switch instead, which resets everything at once and is far less fragile
-// than auditing every useState for a manual reset.
 export default function PluginDetail() {
   const { key } = useParams();
   return <PluginDetailForKey key={key} routeKey={key} />;
@@ -115,7 +103,7 @@ function PluginDetailForKey({ routeKey: key }) {
     if (!plugin && !pluginsLoading) {
       usePluginStore.getState().fetchPlugins();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [key]);
 
   const [settings, setSettings] = useState(plugin?.settings || {});
@@ -140,14 +128,11 @@ function PluginDetailForKey({ routeKey: key }) {
   const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
   const [reloadingCode, setReloadingCode] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  // Matches the Grid.Col `lg` breakpoint (see plugin-detail.css); below it
-  // the layout is a single stacked column, where a long Actions list makes
-  // more sense collapsed than pushing Settings further down.
+
   const isSingleCol = useMediaQuery('(max-width: 74.99em)');
   const [actionsOpened, { toggle: toggleActions }] = useDisclosure(true);
   const [settingsOpened, { toggle: toggleSettings }] = useDisclosure(true);
-  // Independent of isSingleCol: unlike Actions/Settings, this section
-  // should stay user-toggleable regardless of layout breakpoint.
+
   const [tasksOpened, { toggle: toggleTasks }] = useDisclosure(true);
   const allPluginTasks = usePluginStore((s) => s.pluginTasks) || {};
   const pluginTasks = Object.fromEntries(
@@ -163,9 +148,6 @@ function PluginDetailForKey({ routeKey: key }) {
     setEnabled(!!plugin?.enabled);
   }, [plugin?.key, plugin?.settings, plugin?.enabled]);
 
-  // Rehydrate the Tasks panel from the backend's bounded task history so
-  // past runs (including from a prior page load or another tab) show up
-  // alongside anything already tracked live in this session.
   useEffect(() => {
     if (!plugin?.key) return;
     let cancelled = false;
@@ -197,7 +179,7 @@ function PluginDetailForKey({ routeKey: key }) {
             (ap) => ap.slug === plugin.slug && ap.repo_id === plugin.source_repo
           );
       } catch {
-        /* ignore */
+
       }
     }
     if (!avail) {
@@ -251,7 +233,7 @@ function PluginDetailForKey({ routeKey: key }) {
 
   useEffect(() => {
     if (isManaged) fetchDetail();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [plugin?.key, isManaged]);
 
   if (!plugin) {
@@ -278,20 +260,15 @@ function PluginDetailForKey({ routeKey: key }) {
   }
 
   const missing = plugin.missing;
-  const hasFields = !missing && enabled && plugin.fields?.length > 0;
+  const hasOwnPage = !!plugin.page;
+  const hasFields = !hasOwnPage && !missing && enabled && plugin.fields?.length > 0;
   const hasActions = !missing && enabled && plugin.actions?.length > 0;
   const isSettingsDirty =
     hasFields && JSON.stringify(settings) !== JSON.stringify(plugin.settings || {});
 
-  // Managed plugins: once the per-version manifest loads, its description
-  // is more current than the summary one on `plugin` (e.g. after picking a
-  // different version in the selector below).
   const displayDescription =
     (isManaged && detail?.manifest?.description) || plugin.description;
 
-  // PluginDetailPanel's own version-action button already says "Uninstall"
-  // when the selected version equals the installed one; showing the
-  // standalone Uninstall button too in that state would duplicate it.
   const versionActionIsUninstall =
     isManaged &&
     !!plugin.version &&
@@ -369,7 +346,7 @@ function PluginDetailForKey({ routeKey: key }) {
           const saved = await updatePluginSettings(plugin.key, settings);
           if (saved) usePluginStore.getState().updatePlugin(plugin.key, { settings });
         } catch {
-          /* ignore, run anyway */
+
         }
       }
       const resp = await runPluginAction(plugin.key, action.id);
@@ -505,7 +482,7 @@ function PluginDetailForKey({ routeKey: key }) {
   return (
     <AppShellMain p={0}>
       <div className="plugin-detail-bg-host">
-        <Grid gutter={0} className="plugin-detail-grid">
+        <Grid gap={0} className="plugin-detail-grid">
         <Grid.Col
           span={{ base: 12, lg: 4 }}
           className="plugin-detail-col-padding"
@@ -537,8 +514,7 @@ function PluginDetailForKey({ routeKey: key }) {
 
             </Stack>
 
-            {/* Dispatcharr-provided controls (not part of the plugin's own
-                Actions list below) all live together in one pane. */}
+            {}
             <Paper ref={controlPaneRef} withBorder radius="sm" p="sm" className="plugin-management-pane">
               <Stack gap="sm">
                 <Group justify="space-between" align="center">
@@ -557,16 +533,18 @@ function PluginDetailForKey({ routeKey: key }) {
                         {pinned ? <PinOff size={14} /> : <Pin size={14} />}
                       </ActionIcon>
                     </Tooltip>
-                    <SegmentedControl
-                      size="xs"
-                      value={enabled ? 'on' : 'off'}
-                      onChange={(value) => handleEnableChange(value === 'on')}
-                      disabled={missing}
-                      data={[
-                        { label: 'Disabled', value: 'off' },
-                        { label: 'Enabled', value: 'on' },
-                      ]}
-                    />
+                    {!hasOwnPage && (
+                      <SegmentedControl
+                        size="xs"
+                        value={enabled ? 'on' : 'off'}
+                        onChange={(value) => handleEnableChange(value === 'on')}
+                        disabled={missing}
+                        data={[
+                          { label: 'Disabled', value: 'off' },
+                          { label: 'Enabled', value: 'on' },
+                        ]}
+                      />
+                    )}
                   </Group>
                 </Group>
                 <Group ref={topControlsRef} gap="xs" wrap="nowrap" align="center" grow style={{ overflow: 'hidden' }}>
@@ -598,10 +576,7 @@ function PluginDetailForKey({ routeKey: key }) {
                       {reloadIconOnly ? <RotateCw size={14} /> : reloadAbbreviated ? 'Reload' : 'Reload Plugin'}
                     </Button>
                   </Tooltip>
-                  {/* PluginDetailPanel's own version-action button already IS
-                      the uninstall action when the selected version equals
-                      the installed one, so don't show a second one in that
-                      state. */}
+                  {}
                   {!versionActionIsUninstall && (
                     <Tooltip label="Uninstall Plugin" disabled={!uninstallIconOnly}>
                       <Button
@@ -651,13 +626,13 @@ function PluginDetailForKey({ routeKey: key }) {
                   opened={tasksOpened}
                   onToggle={toggleTasks}
                 />
-                <Collapse in={tasksOpened}>
+                <Collapse expanded={tasksOpened}>
                   <PluginTaskList tasks={pluginTasks} />
                 </Collapse>
               </Stack>
             )}
 
-            {hasActions && (
+            {hasActions && !hasOwnPage && (
               <Stack gap="sm">
                 <CollapsibleHeading
                   label="Actions"
@@ -665,7 +640,7 @@ function PluginDetailForKey({ routeKey: key }) {
                   opened={actionsOpened}
                   onToggle={toggleActions}
                 />
-                <Collapse in={!isSingleCol || actionsOpened}>
+                <Collapse expanded={!isSingleCol || actionsOpened}>
                   <Stack gap="sm">
                     <PluginActionList
                       plugin={plugin}
@@ -682,7 +657,20 @@ function PluginDetailForKey({ routeKey: key }) {
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, lg: 8 }} className="plugin-detail-col-padding">
-          {hasFields ? (
+          {hasOwnPage ? (
+            <Stack gap="sm">
+              <Text c="dimmed" size="sm">
+                Settings and enable are on the plugin page.
+              </Text>
+              <Button
+                variant="default"
+                w="fit-content"
+                onClick={() => navigate(`/plugin-pages/${plugin.key}`)}
+              >
+                Open plugin page
+              </Button>
+            </Stack>
+          ) : hasFields ? (
             <Stack gap="md">
               <Group justify="space-between">
                 <CollapsibleHeading
@@ -700,12 +688,10 @@ function PluginDetailForKey({ routeKey: key }) {
                   Reset to Defaults
                 </Button>
               </Group>
-              <Collapse in={!isSingleCol || settingsOpened}>
+              <Collapse expanded={!isSingleCol || settingsOpened}>
                 <Stack gap="md">
                   <PluginFieldList plugin={plugin} settings={settings} updateField={updateField} />
-                  {/* Reserves space for the fixed save bar below so it never
-                      sits on top of the last field, regardless of scroll
-                      position; see the bar itself past the Grid. */}
+                  {}
                   {isSettingsDirty && <Box style={{ height: 64 }} />}
                 </Stack>
               </Collapse>
@@ -723,10 +709,7 @@ function PluginDetailForKey({ routeKey: key }) {
         </Grid>
       </div>
 
-      {/* Persistent save bar: pops in the moment settings differ from the
-          last-saved values, and stays fixed to the viewport bottom so it's
-          reachable from any scroll position; the Box spacer above (in the
-          Settings column) reserves room for it so it never covers a field. */}
+      {}
       <Transition mounted={isSettingsDirty} transition="slide-up" duration={150}>
         {(styles) => (
           <Paper
@@ -766,7 +749,7 @@ function PluginDetailForKey({ routeKey: key }) {
         )}
       </Transition>
 
-      {/* Install/update confirmation modal */}
+      {}
       <ConfirmationDialog
         opened={installConfirmOpen}
         onClose={() => {
@@ -787,7 +770,7 @@ function PluginDetailForKey({ routeKey: key }) {
         confirmColor={isDown ? 'orange' : undefined}
       />
 
-      {/* Reset to Defaults confirmation modal */}
+      {}
       <ConfirmationDialog
         opened={resetConfirmOpen}
         onClose={() => setResetConfirmOpen(false)}
@@ -800,7 +783,7 @@ function PluginDetailForKey({ routeKey: key }) {
         loading={saving}
       />
 
-      {/* Reload Plugin confirmation modal */}
+      {}
       <ConfirmationDialog
         opened={reloadConfirmOpen}
         onClose={() => setReloadConfirmOpen(false)}
@@ -813,7 +796,7 @@ function PluginDetailForKey({ routeKey: key }) {
         loading={reloadingCode}
       />
 
-      {/* Uninstall confirmation modal */}
+      {}
       <ConfirmationDialog
         opened={uninstallConfirmOpen}
         onClose={() => setUninstallConfirmOpen(false)}

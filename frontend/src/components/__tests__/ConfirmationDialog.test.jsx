@@ -3,10 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ConfirmationDialog from '../ConfirmationDialog';
 import useWarningsStore from '../../store/warnings';
 
-// Mock the warnings store
 vi.mock('../../store/warnings');
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     Modal: ({ children, opened, title }) =>

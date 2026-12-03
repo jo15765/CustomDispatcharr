@@ -5,7 +5,6 @@ def backfill_movie_is_adult(apps, schema_editor):
     """Set Movie.is_adult from provider flags stored on relation basic_data."""
     if schema_editor.connection.vendor == 'postgresql':
         with schema_editor.connection.cursor() as cursor:
-            # ->> yields text for both JSON number 1 and string "1".
             cursor.execute(
                 """
                 UPDATE vod_movie AS m

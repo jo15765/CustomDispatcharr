@@ -4,14 +4,9 @@ import {
 } from '../forms/ChannelUtils.js';
 import API from '../../api.js';
 
-// Inline edits on auto-synced channels route into the override row so
-// sync cannot overwrite them. If the new value matches the provider's,
-// clear that field's override instead of writing a duplicate. Manual
-// channels keep direct Channel.* writes.
 export const buildInlinePatch = (rowOriginal, fieldId, newValue) => {
   if (rowOriginal?.auto_created && OVERRIDABLE_FIELDS.includes(fieldId)) {
-    // Normalize both sides so a stringified form value compares
-    // cleanly against the typed provider value.
+
     const formValue = normalizeFieldValue(fieldId, newValue);
     const providerValue = normalizeFieldValue(fieldId, rowOriginal[fieldId]);
     const overrideFieldValue = formValue === providerValue ? null : formValue;
@@ -31,7 +26,6 @@ export const buildInlinePatch = (rowOriginal, fieldId, newValue) => {
 export const getEpgOptions = (tvgsById, epgs) => {
   const options = [{ value: 'null', label: 'Not Assigned' }];
 
-  // Convert tvgsById to an array and sort by EPG source name, then by tvg_id
   const tvgsArray = Object.values(tvgsById).sort((a, b) => {
     const aEpgName =
       a.epg_source && epgs[a.epg_source]
@@ -43,7 +37,7 @@ export const getEpgOptions = (tvgsById, epgs) => {
         : b.epg_source || '';
     const epgCompare = aEpgName.localeCompare(bEpgName);
     if (epgCompare !== 0) return epgCompare;
-    // Secondary sort by tvg_id
+
     return (a.tvg_id || '').localeCompare(b.tvg_id || '');
   });
 
@@ -53,7 +47,7 @@ export const getEpgOptions = (tvgsById, epgs) => {
         ? epgs[tvg.epg_source].name
         : tvg.epg_source;
     const tvgName = tvg.name;
-    // Create a comprehensive label: "EPG Name | TVG-ID | TVG Name"
+
     let label;
     if (epgSourceName && tvg.tvg_id) {
       label = `${epgSourceName} | ${tvg.tvg_id}`;
@@ -84,7 +78,6 @@ export const getLogoOptions = (channelLogos) => {
     },
   ];
 
-  // Convert channelLogos object to array and sort by name
   const logosArray = Object.values(channelLogos).sort((a, b) =>
     (a.name || '').localeCompare(b.name || '')
   );
@@ -134,7 +127,7 @@ export const deleteChannelProfile = (id) => {
 
 const getSortParam = (sorting) => {
   let sortField = sorting[0].id;
-  // Map frontend column ids to backend ordering field names
+
   const fieldMapping = {
     channel_group: 'channel_group__name',
     epg: 'epg_data__name',
@@ -147,11 +140,11 @@ const getSortParam = (sorting) => {
 };
 
 const applyDebouncedFilters = (debouncedFilters, params) => {
-  // Apply debounced filters
+
   Object.entries(debouncedFilters).forEach(([key, value]) => {
     if (value) {
       if (Array.isArray(value)) {
-        // Convert null values to "null" string for URL parameter
+
         const processedValue = value
           .map((v) => (v === null ? 'null' : v))
           .join(',');
@@ -163,7 +156,6 @@ const applyDebouncedFilters = (debouncedFilters, params) => {
   });
 };
 
-// Build URLs with parameters
 export const buildM3UUrl = (m3uParams, m3uUrl) => {
   const params = new URLSearchParams();
   if (!m3uParams.cachedlogos) params.append('cachedlogos', 'false');
@@ -229,7 +221,7 @@ export const buildFetchParams = ({
 
 export const buildHDHRUrl = (hdhrOutputProfileId, hdhrUrl) => {
   if (!hdhrOutputProfileId) return hdhrUrl;
-  // Insert output_profile segment before the trailing slash (or at end)
+
   const base = hdhrUrl.replace(/\/$/, '');
   return `${base}/output_profile/${hdhrOutputProfileId}`;
 };

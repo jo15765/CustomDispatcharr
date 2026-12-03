@@ -1,10 +1,6 @@
 import React, { cloneElement, isValidElement, useRef } from 'react';
 import { Box, Flex, Pill, Tooltip, MultiSelect } from '@mantine/core';
 
-/**
- * Automatically wraps MultiSelect components with pill display and tooltips
- * Recursively searches through React children to find and enhance MultiSelect
- */
 const MultiSelectHeaderWrapper = ({ children }) => {
   const inputRef = useRef(null);
 
@@ -13,13 +9,12 @@ const MultiSelectHeaderWrapper = ({ children }) => {
       return element;
     }
 
-    // Check if this element is a MultiSelect
     if (element.type === MultiSelect) {
       const { value = [], data = [], onChange, ...otherProps } = element.props;
       const selectedValues = Array.isArray(value) ? value : [];
 
       if (selectedValues.length === 0) {
-        // No selections - just render the MultiSelect with hidden pills
+
         return cloneElement(element, {
           ...otherProps,
           value,
@@ -29,12 +24,10 @@ const MultiSelectHeaderWrapper = ({ children }) => {
         });
       }
 
-      // Get first label
       const firstLabel =
         data.find((opt) => opt.value === selectedValues[0])?.label ||
         selectedValues[0];
 
-      // Build tooltip content
       const tooltipContent = (
         <div>
           {selectedValues.slice(0, 10).map((val, idx) => {
@@ -49,14 +42,13 @@ const MultiSelectHeaderWrapper = ({ children }) => {
         </div>
       );
 
-      // Handle opening the dropdown when pill is clicked
       const handlePillClick = (e) => {
-        // Check if the click is on the remove button (it has a data-attribute)
+
         if (e.target.closest('[data-disabled]') || e.target.closest('button')) {
-          return; // Let the remove button handle it
+          return;
         }
         e.stopPropagation();
-        // Focus and click the input to open the dropdown
+
         if (inputRef.current) {
           const input = inputRef.current.querySelector('input');
           if (input) {
@@ -66,7 +58,6 @@ const MultiSelectHeaderWrapper = ({ children }) => {
         }
       };
 
-      // Handle removing a single filter value
       const handleRemoveFirst = (e) => {
         e?.stopPropagation?.();
         if (onChange && selectedValues.length > 0) {
@@ -75,7 +66,6 @@ const MultiSelectHeaderWrapper = ({ children }) => {
         }
       };
 
-      // Handle clearing all filters
       const handleClearAll = (e) => {
         e?.stopPropagation?.();
         if (onChange) {
@@ -165,14 +155,12 @@ const MultiSelectHeaderWrapper = ({ children }) => {
       );
     }
 
-    // Check if element has children - recursively enhance them
     if (element.props && element.props.children) {
       const enhancedChildren = React.Children.map(
         element.props.children,
         (child) => enhanceMultiSelect(child)
       );
 
-      // Clone element with enhanced children
       return cloneElement(element, {}, enhancedChildren);
     }
 

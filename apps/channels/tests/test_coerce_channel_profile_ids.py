@@ -13,8 +13,6 @@ class CoerceChannelProfileIdsTests(SimpleTestCase):
         self.assertEqual(result, {"channel_numbering_mode": "fixed"})
 
     def test_handles_legacy_json_encoded_string_without_raising(self):
-        # Historical rows (TextField era / bad writes) can store
-        # custom_properties as a JSON-encoded string instead of an object.
         result = coerce_channel_profile_ids('{"channel_profile_ids": [1, 2]}')
         self.assertEqual(result["channel_profile_ids"], [1, 2])
 

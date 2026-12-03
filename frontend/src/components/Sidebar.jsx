@@ -10,7 +10,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { getVisibleSettingsGroups } from '../config/settingsNav';
-import { buildPluginsNavEntries } from '../config/pluginsNav';
+import { buildPluginPageEntries, buildPluginsNavEntries } from '../config/pluginsNav';
 import { SlidingPanels, usePanelNav } from './SlidingPanels';
 import AboutModal from './AboutModal';
 import { getOrderedNavItems, isGroupBoundary } from '../config/navigation';
@@ -40,14 +40,8 @@ import { canViewVod } from '../utils/vodAccess';
 import UserForm from './forms/User';
 import NotificationCenter from './NotificationCenter';
 
-// Settings is the only remaining sub-panel (plugins used to have one too -
-// removed in favor of pinned rows directly in the primary nav). Kept as a
-// small table rather than a single hard-coded check so adding another panel
-// later doesn't mean re-deriving this logic.
 const PANEL_OPEN_ROUTES = [{ test: (p) => p.startsWith('/settings'), type: 'settings' }];
 const PANEL_SCOPE_PREFIXES = ['/settings'];
-
-// ─── Small shared components ─────────────────────────────────────────────────
 
 const NAV_ICON_SIZE = 19;
 const NAV_LABEL_SIZE = 'sm';
@@ -67,17 +61,10 @@ const DonateButton = ({ tooltipPosition = 'top' }) => (
   </Tooltip>
 );
 
-/** Horizontal rule between sidebar sections; key is supplied by the caller. */
 const NavDivider = () => (
   <Box style={{ borderTop: '1px solid #2A2A2E', margin: '4px 4px 6px' }} />
 );
 
-/**
- * One row in the sidebar nav: Tooltip > UnstyledButton > Icon + label (+ trailing).
- * Pass `to` for a react-router Link; pass `onClick` for an action row (settings
- * toggle, section nav, back). `trailing` renders after the label when expanded
- * (a badge or a chevron).
- */
 const NavRow = ({
   icon: Icon,
   label,
@@ -108,9 +95,6 @@ const NavRow = ({
     </UnstyledButton>
   );
 
-  // Tooltip is only ever shown while collapsed (label text is hidden then);
-  // skip mounting it entirely in the expanded state to avoid the floating-ui
-  // hover/focus/positioning setup it carries even when `disabled`.
   return collapsed ? (
     <Tooltip label={label} position="right" withArrow>
       {button}
@@ -120,7 +104,6 @@ const NavRow = ({
   );
 };
 
-/** A single leaf nav item that navigates to item.path. */
 const NavItem = ({ item, isActive, collapsed }) => (
   <NavRow
     icon={item.icon}
@@ -139,10 +122,6 @@ const NavItem = ({ item, isActive, collapsed }) => (
   />
 );
 
-/**
- * Nav row that opens the sidebar's settings sub-panel; it only ever
- * navigates via a section row inside the panel, not this top-level row.
- */
 const PanelRow = ({ item, collapsed, isActive, onOpen }) => (
   <NavRow
     icon={item.icon}
@@ -154,7 +133,6 @@ const PanelRow = ({ item, collapsed, isActive, onOpen }) => (
   />
 );
 
-/** A pinned/listed plugin row: shows the plugin's logo (or a monogram fallback), not a generic icon. */
 const PluginNavItem = ({ entry, isActive, collapsed }) => (
   <NavRow
     icon={() => (
@@ -184,7 +162,6 @@ const PluginNavItem = ({ entry, isActive, collapsed }) => (
   />
 );
 
-/** Flat group with a decorative heading, matches the settings sub-panel design language. */
 function NavGroup({ label, paths, location, collapsed, onSettingsClick, settingsPanelOpen }) {
   return (
     <Box style={{ width: '100%' }}>
@@ -221,12 +198,9 @@ function NavGroup({ label, paths, location, collapsed, onSettingsClick, settings
   );
 }
 
-/** Back button shown at the top of every sub-panel. */
 const BackButton = ({ label, collapsed, onClick }) => (
   <NavRow icon={ArrowLeft} label={label} collapsed={collapsed} onClick={onClick} fontWeight={500} />
 );
-
-// ─── Sidebar ─────────────────────────────────────────────────────────────────
 
 const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
   const location = useLocation();
@@ -282,20 +256,16 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
     () => buildPluginsNavEntries(plugins, pinnedPluginKeys),
     [plugins, pinnedPluginKeys]
   );
+  const pluginPages = useMemo(() => buildPluginPageEntries(plugins), [plugins]);
 
-  // Panel navigation state, drives the SlidingPanels component
   const nav = usePanelNav();
-  // Destructure push so the stable setPanel reference appears in the dep array,
-  // not the recreated nav object.
+
   const { push: pushPanel } = nav;
 
-  // Which panel (if any) the current route should force open right now.
   const forceOpenType = PANEL_OPEN_ROUTES.find((r) => r.test(location.pathname))?.type ?? null;
-  // Whether the current route still belongs to a panel's scope at all -
-  // false only once the location has left every panel-owning route entirely.
+
   const inAnyPanelScope = PANEL_SCOPE_PREFIXES.some((p) => location.pathname.startsWith(p));
 
-  // Sync route → panel state without causing loops.
   useEffect(() => {
     pushPanel((curr) => {
       if (forceOpenType && curr?.type !== forceOpenType) return { type: forceOpenType };
@@ -312,10 +282,8 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
   };
 
   const handleBack = () => {
-    nav.close(); // close panel only, content stays on whatever is currently rendered
+    nav.close();
   };
-
-  // ── Panel content ────────────────────────────────────────────────────────
 
   const primaryPanel = (
     <ScrollArea h="100%" type="scroll" scrollbars="y">
@@ -338,9 +306,6 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
             );
           }
 
-          // Plugins: a heading, static "My Plugins" (opens the slide-over)
-          // and "Find Plugins" rows, then any pinned plugins rendered
-          // inline as their own rows, mirroring NavGroup's look.
           if (item.dynamicPinned && item.id === 'plugins') {
             return withDivider(
               <Box key={item.id} style={{ width: '100%' }}>
@@ -381,7 +346,39 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
             );
           }
 
-          // Settings leaf item: open sidebar sub-panel instead of navigating
+          if (item.dynamicPluginPages) {
+            return withDivider(
+              <Box key={item.id} style={{ width: '100%' }}>
+                {!collapsed && (
+                  <Text
+                    size="xs"
+                    fw={700}
+                    tt="uppercase"
+                    c="dimmed"
+                    style={{ padding: '2px 10px 4px', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}
+                  >
+                    Plugin Pages
+                  </Text>
+                )}
+                <Stack gap={4}>
+                  {pluginPages.length === 0 && !collapsed && (
+                    <Text size="xs" c="dimmed" style={{ padding: '2px 10px' }}>
+                      No plugin pages
+                    </Text>
+                  )}
+                  {pluginPages.map((entry) => (
+                    <PluginNavItem
+                      key={entry.id}
+                      entry={entry}
+                      isActive={location.pathname === entry.path}
+                      collapsed={collapsed}
+                    />
+                  ))}
+                </Stack>
+              </Box>
+            );
+          }
+
           if (item.panel === 'settings') {
             return withDivider(
               <PanelRow
@@ -414,7 +411,7 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
     <Box style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <ScrollArea style={{ flex: 1, minHeight: 0 }} type="scroll" scrollbars="y">
         <Stack gap={4} mt="xs" style={{ overflowX: 'hidden', paddingRight: 2 }}>
-          {/* Settings sub-panel */}
+          {}
           {nav.displayed?.type === 'settings' &&
             visibleSettingsGroups.map((group, gi) => (
               <Box key={group.id}>
@@ -453,8 +450,6 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
     </Box>
   );
 
-  // ── Render ───────────────────────────────────────────────────────────────
-
   return (
     <AppShellNavbar
       width={{ base: collapsed ? miniDrawerWidth : drawerWidth }}
@@ -467,7 +462,7 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
         flexDirection: 'column',
       }}
     >
-      {/* Brand: click to toggle collapse */}
+      {}
       <Group
         onClick={toggleDrawer}
         style={{
@@ -497,7 +492,7 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
         secondary={secondaryPanel}
       />
 
-      {/* Profile Section */}
+      {}
       <Box
         style={{
           marginTop: 'auto',
@@ -596,7 +591,7 @@ const Sidebar = ({ collapsed, toggleDrawer, drawerWidth, miniDrawerWidth }) => {
         )}
       </Box>
 
-      {/* Version and Notifications */}
+      {}
       {!collapsed && (
         <Group gap="xs" wrap="nowrap" style={{ padding: '0 16px 16px', justifyContent: 'space-between' }}>
           <Tooltip

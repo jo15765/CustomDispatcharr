@@ -46,12 +46,12 @@ const M3uProfileCard = ({
   return (
     <Card>
       <Stack spacing="sm">
-        {/* Header with name and status badges */}
+        {}
         <Group justify="space-between" align="center">
           <Group spacing="sm" align="center">
             <Stack spacing={2}>
               <Text fw={600}>{item.name}</Text>
-              {/* Show notes if they exist */}
+              {}
               {item.custom_properties?.notes && (
                 <Text size="xs" c="dimmed" style={{ fontStyle: 'italic' }}>
                   {item.custom_properties.notes}
@@ -60,7 +60,7 @@ const M3uProfileCard = ({
             </Stack>
             {accountType === 'XC' && item.custom_properties && (
               <Group spacing="xs">
-                {/* Account status badge */}
+                {}
                 {accountStatus && (
                   <Badge
                     size="sm"
@@ -76,7 +76,7 @@ const M3uProfileCard = ({
                     {accountStatus}
                   </Badge>
                 )}
-                {/* Expiration badge */}
+                {}
                 {expirationInfo && (
                   <Badge
                     size="sm"
@@ -86,7 +86,7 @@ const M3uProfileCard = ({
                     {expirationInfo.text}
                   </Badge>
                 )}
-                {/* Info button next to badges */}
+                {}
                 <ActionIcon
                   size="sm"
                   variant="filled"
@@ -105,7 +105,7 @@ const M3uProfileCard = ({
           </Group>
         </Group>
 
-        {/* Max Streams and Actions */}
+        {}
         <Flex gap="sm" align="flex-end">
           <NumberInput
             label="Max Streams"
@@ -116,7 +116,7 @@ const M3uProfileCard = ({
           />
 
           <Group spacing="xs" style={{ paddingBottom: 8 }}>
-            {/* Toggle switch */}
+            {}
             <Switch
               checked={item.is_active}
               onChange={onChangeActive}
@@ -126,7 +126,7 @@ const M3uProfileCard = ({
               size="sm"
             />
 
-            {/* Always show edit button, but limit what can be edited for default profiles */}
+            {}
             <ActionIcon
               size="sm"
               variant="transparent"
@@ -179,11 +179,11 @@ const M3UProfiles = ({
   const [deletingProfile, setDeletingProfile] = useState(false);
   const [accountInfoOpen, setAccountInfoOpen] = useState(false);
   const [selectedProfileForInfo, setSelectedProfileForInfo] = useState(null);
-  // Snapshot at editor open so live main-form Date changes do not reset the form.
+
   const [editorPendingExpDate, setEditorPendingExpDate] = useState(undefined);
 
   const handleRefreshAccountInfo = async () => {
-    // Refresh the playlist data to get updated account info
+
     if (playlist?.id) {
       await fetchPlaylist(playlist.id);
     }
@@ -191,11 +191,11 @@ const M3UProfiles = ({
 
   useEffect(() => {
     try {
-      // Make sure playlist exists, has an id, and profiles exist for this playlist
+
       if (playlist && playlist.id && allProfiles && allProfiles[playlist.id]) {
         setProfiles(allProfiles[playlist.id]);
       } else {
-        // Reset profiles if none are available
+
         setProfiles([]);
       }
     } catch (error) {
@@ -214,12 +214,10 @@ const M3UProfiles = ({
   const deleteProfile = async (id) => {
     if (!playlist || !playlist.id) return;
 
-    // Get profile details for the confirmation dialog
     const profileObj = profiles.find((p) => p.id === id);
     setProfileToDelete(profileObj);
     setDeleteTarget(id);
 
-    // Skip warning if it's been suppressed
     if (isWarningSuppressed('delete-profile')) {
       return executeDeleteProfile(id);
     }
@@ -266,11 +264,11 @@ const M3UProfiles = ({
 
   const closeEditor = () => {
     setProfileEditorOpen(false);
-    // Delay clearing the profile until after the modal animation completes
+
     setTimeout(() => {
       setProfile(null);
       setEditorPendingExpDate(undefined);
-    }, 300); // Mantine modal animation typically takes ~200-300ms
+    }, 300);
   };
 
   const showAccountInfo = (profile) => {
@@ -283,12 +281,10 @@ const M3UProfiles = ({
     setAccountInfoOpen(false);
   };
 
-  // Don't render if modal is not open, or if playlist data is invalid
   if (!isOpen || !playlist || !playlist.id) {
     return <></>;
   }
 
-  // Make sure profiles is always an array even if we have no data
   const profilesArray = Array.isArray(profiles) ? profiles : [];
 
   return (

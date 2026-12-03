@@ -66,7 +66,6 @@ def _sd_system_status(status_data):
             value = value.get('status')
         if isinstance(value, str) and value.strip():
             statuses.append(value.strip())
-    # An explicit outage must win over blank or Online entries.
     if any(value.casefold() == 'offline' for value in statuses):
         return 'Offline'
     return statuses[0] if statuses else 'Online'
@@ -326,7 +325,6 @@ def _sd_pick_poster_url(images, poster_style=SD_POSTER_STYLE_DEFAULT):
         if uri:
             return uri
 
-    # Fallback: SD primary among poster categories (any aspect)
     for min_w in min_widths:
         uri = _sd_find_image(
             images,
@@ -627,9 +625,6 @@ def fetch_schedules_direct(
     else:
         logger.info(f"Fetching Schedules Direct data for source: {source.name}")
 
-    # -------------------------------------------------------------------------
-    # Validate credentials
-    # -------------------------------------------------------------------------
     username = (source.username or '').strip()
     password = (source.password or '').strip()
 
@@ -647,22 +642,12 @@ def fetch_schedules_direct(
         )
         return
 
-    # -------------------------------------------------------------------------
-    # Enforce 2-hour minimum interval between full fetches (not stations-only).
-    # Schedules Direct enforces rate limits of ~200 requests per 2-hour window.
-    # This prevents automated abuse regardless of how the refresh was triggered.
-    #
-    # Exception: if no SDScheduleMD5 records exist yet, this is the first full
-    # refresh after initial source creation (stations-only runs first and updates
-    # updated_at, which would otherwise incorrectly trigger this guard). Always
-    # allow the first full refresh through so guide data is immediately available.
-    # -------------------------------------------------------------------------
     if not stations_only and not force and not lightweight_sd_fetch and source.updated_at:
         from apps.epg.models import SDScheduleMD5 as _SDScheduleMD5
         has_prior_full_refresh = _SDScheduleMD5.objects.filter(epg_source=source).exists()
         if has_prior_full_refresh:
             elapsed = (timezone.now() - source.updated_at).total_seconds()
-            min_interval_seconds = 2 * 3600  # 2 hours
+            min_interval_seconds = 2 * 3600
             if elapsed < min_interval_seconds:
                 remaining_minutes = int((min_interval_seconds - elapsed) / 60)
                 msg = (
@@ -681,11 +666,6 @@ def fetch_schedules_direct(
     elif force and not stations_only and not lightweight_sd_fetch:
         logger.info(f"SD source {source.id}: Force flag set, bypassing 2-hour refresh guard.")
 
-    # -------------------------------------------------------------------------
-    # SD API helpers (authenticated requests defined after /token succeeds)
-    # SD API spec requires the User-Agent to identify the application and version.
-    # SergeantPanda confirmed Dispatcharr should identify itself properly.
-    # -------------------------------------------------------------------------
     def _sd_post_refresh_tasks(mapped_epg_ids, program_metadata):
         """Poster fetch, logo auto-apply, and pruning. Runs even when schedules are unchanged.
 
@@ -698,8 +678,6 @@ def fetch_schedules_direct(
         poster_style = (source.custom_properties or {}).get('poster_style', SD_POSTER_STYLE_DEFAULT)
         poster_program_ids = set()
         if fetch_posters:
-            # Do not re-request artwork for URIs that SD already reported missing
-            # (code 5000), unless the user changed poster_style (explicit retry).
             poster_program_ids = _sd_program_ids_needing_posters(
                 mapped_epg_ids, poster_style
             )
@@ -841,20 +819,11 @@ def fetch_schedules_direct(
         except Exception as prune_err:
             logger.warning(f"Failed to prune stale SDProgramMD5 records: {prune_err}")
 
-        # Programme rows, posters, and/or pruning may have changed the guide.
-        # Drop XMLTV chunk cache so /output/epg does not keep serving the
-        # pre-refresh file for up to the cache TTL.
         from apps.output.streaming_chunk_cache import invalidate_epg_chunk_cache
         invalidate_epg_chunk_cache()
 
         return posters_updated
 
-    # -------------------------------------------------------------------------
-    # Step 1: Authenticate and obtain session token
-    # The SD API requires the password to be SHA1-hashed before transmission.
-    # This is a requirement of the Schedules Direct API specification, not an
-    # architectural choice.
-    # -------------------------------------------------------------------------
     if not lightweight_sd_fetch:
         source.status = EPGSource.STATUS_FETCHING
         source.last_message = "Authenticating with Schedules Direct..."
@@ -940,17 +909,12 @@ def fetch_schedules_direct(
                     time.sleep(backoff_seconds * attempt)
         raise last_exc
 
-    # -------------------------------------------------------------------------
-    # Step 2: Check account status (respect OFFLINE system status)
-    # -------------------------------------------------------------------------
     try:
         status_response = _sd_req('GET', f"{SD_BASE_URL}/status", timeout=30)
         status_response.raise_for_status()
         status_data = status_response.json()
         system_status = _sd_system_status(status_data)
         if system_status == 'Offline':
-            # Per SD API spec: if system is offline, disconnect and do not
-            # retry for 1 hour. Next attempt is the next scheduled/manual refresh.
             msg = (
                 "Schedules Direct system is currently offline. "
                 "Do not retry for at least 1 hour."
@@ -980,15 +944,9 @@ def fetch_schedules_direct(
             return
         station_map, epg_id_map, sd_lineup_country = setup
     else:
-        # -------------------------------------------------------------------------
-        # Step 3: Fetch subscribed lineups and build station map
-        # -------------------------------------------------------------------------
         send_epg_update(source.id, "parsing_programs", 10, message="Fetching subscribed lineups...")
         try:
             lineups_response = _sd_req('GET', f"{SD_BASE_URL}/lineups", timeout=30)
-            # SD returns 400 with code 4102 when no lineups are configured.
-            # This is a valid account state. The user needs to add lineups via
-            # the Manage Lineups UI. Treat as idle rather than error.
             if lineups_response.status_code == 400:
                 sd_data = lineups_response.json()
                 if sd_data.get('code') == 4102:
@@ -1012,7 +970,6 @@ def fetch_schedules_direct(
                 return
             logger.info(f"Found {len(lineups)} lineup(s) in SD account.")
 
-            # Extract country from lineup IDs (format: "USA-NJ29486-X", "GBR-...", etc.)
             sd_lineup_country = None
             for l in lineups:
                 lid = l.get('lineupID') or l.get('lineup') or ''
@@ -1034,7 +991,6 @@ def fetch_schedules_direct(
             )
             return
 
-        # Build station metadata map: stationID -> {name, callsign, logo_url}
         station_map = {}
         send_epg_update(source.id, "parsing_programs", 18, message=f"Fetching station metadata for {len(lineups)} lineup(s)...")
         for lineup in lineups:
@@ -1056,7 +1012,6 @@ def fetch_schedules_direct(
                     logo_url = None
                     logos = station.get('stationLogo') or station.get('logo') or []
                     if isinstance(logos, list) and logos:
-                        # Read preferred logo style from source settings; default to 'dark'
                         logo_style = (source.custom_properties or {}).get('logo_style', 'dark')
                         preferred = next((l for l in logos if l.get('category') == logo_style), logos[0])
                         logo_url = preferred.get('URL') or preferred.get('url')
@@ -1087,9 +1042,6 @@ def fetch_schedules_direct(
 
         logger.info(f"Built station map with {len(station_map)} stations.")
 
-        # -------------------------------------------------------------------------
-        # Step 4: Persist station metadata to EPGData
-        # -------------------------------------------------------------------------
         source.status = EPGSource.STATUS_PARSING
         source.last_message = f"Syncing {len(station_map)} stations..."
         source.save(update_fields=['status', 'last_message'])
@@ -1143,23 +1095,14 @@ def fetch_schedules_direct(
 
         gc.collect()
 
-        # Rebuild map with fresh DB ids for all stations
         epg_id_map = {
             epg.tvg_id: epg.id
             for epg in EPGData.objects.filter(epg_source=source, tvg_id__in=list(station_map.keys()))
         }
 
-        # Station sync complete. Send progress update before continuing into programs phase.
-        # We deliberately do NOT send parsing_channels at 100 with status=success here
-        # because that would cause the frontend to mark the source as complete and
-        # stop rendering progress updates for the subsequent program fetch phases.
         send_epg_update(source.id, "parsing_programs", 30,
                         message=f"Stations synced ({len(station_map)} stations). Preparing schedule fetch...")
 
-        # -------------------------------------------------------------------------
-        # Stations-only mode. Used on initial source creation.
-        # Stop here so the user can run Auto-match EPG before the full program fetch.
-        # -------------------------------------------------------------------------
         if stations_only:
             success_msg = (
                 f"{len(station_map)} stations loaded from Schedules Direct. "
@@ -1175,11 +1118,6 @@ def fetch_schedules_direct(
             logger.info(f"Stations-only fetch complete for source: {source.name} ({len(station_map)} stations)")
             return
 
-    # -------------------------------------------------------------------------
-    # Step 5: MD5-delta schedule fetch
-    # Only mapped channels need guide data. Fetch MD5 hashes and schedules for
-    # mapped stations only; never cache schedule MD5s for unmapped lineup entries.
-    # -------------------------------------------------------------------------
     from django.utils.dateparse import parse_datetime
 
     from apps.channels.managers import epg_ids_mapped_to_channels
@@ -1197,7 +1135,6 @@ def fetch_schedules_direct(
     )
     mapped_station_ids = [sid for sid in station_ids if sid in mapped_tvg_ids]
 
-    # Prune expired schedule MD5s and drop cache for unmapped stations.
     pruned_sched_md5_count = SDScheduleMD5.objects.filter(
         epg_source=source, date__lt=today,
     ).delete()[0]
@@ -1244,9 +1181,8 @@ def fetch_schedules_direct(
         message=f"Checking schedule MD5s for {len(mapped_station_ids)} mapped stations over {SD_DAYS_TO_FETCH} days...",
     )
 
-    # Fetch MD5 hashes for mapped stations in batches of 5000
     STATION_BATCH_SIZE = 5000
-    server_md5s = {}  # (station_id, date) -> {md5, last_modified}
+    server_md5s = {}
 
     logger.info(
         f"Fetching schedule MD5s for {len(mapped_station_ids)} mapped stations "
@@ -1278,7 +1214,6 @@ def fetch_schedules_direct(
             logger.warning(f"Failed to fetch schedule MD5s: {e}")
             md5_fetch_failed = True
 
-    # Load our cached MD5s from DB (mapped stations only)
     cached_md5s = {
         (r.station_id, r.date.strftime('%Y-%m-%d')): r.md5
         for r in SDScheduleMD5.objects.filter(
@@ -1291,7 +1226,6 @@ def fetch_schedules_direct(
     )
 
     if md5_fetch_failed and not changed_by_station:
-        # The MD5 check failed for every batch, don't report a false "up to date".
         msg = "Failed to fetch schedule MD5s from Schedules Direct, guide was not refreshed this cycle."
         logger.warning(msg)
         _set_epg_source_status(
@@ -1344,7 +1278,6 @@ def fetch_schedules_direct(
     send_epg_update(source.id, "parsing_programs", 38,
                     message=f"MD5 check complete: {len(changed_by_station)} stations have schedule updates.")
 
-    # schedules_by_station: stationID -> list of {programID, airDateTime, duration, ...}
     schedules_by_station = {sid: [] for sid in mapped_station_ids}
     program_ids_needed = set()
 
@@ -1370,7 +1303,6 @@ def fetch_schedules_direct(
         source.save(update_fields=['status', 'last_message', 'updated_at'])
         return
 
-    # Download only changed schedules, batched by 7-day windows per station
     SCHEDULE_BATCH_DAYS = 7
     changed_station_ids = list(changed_by_station.keys())
     date_batches = [date_list[i:i + SCHEDULE_BATCH_DAYS] for i in range(0, len(date_list), SCHEDULE_BATCH_DAYS)]
@@ -1382,17 +1314,14 @@ def fetch_schedules_direct(
     }
 
     for batch_idx, date_batch in enumerate(date_batches):
-        # Notify frontend at the start of each batch so progress updates immediately
         pre_progress = 38 + int((batch_idx / len(date_batches)) * 22)
         logger.info(f"Fetching schedule batch {batch_idx + 1} of {len(date_batches)}...")
         send_epg_update(source.id, "parsing_programs", min(59, pre_progress),
                         message=f"Fetching schedules: batch {batch_idx + 1} of {len(date_batches)}...")
-        # Yield to gevent hub so the WebSocket update is delivered before the blocking request
         try:
             import gevent; gevent.sleep(0)
         except ImportError:
             pass
-        # Only include stations that have changes in this date batch
         request_body = [
             {'stationID': sid, 'date': [d for d in date_batch if d in changed_by_station.get(sid, [])]}
             for sid in changed_station_ids
@@ -1420,7 +1349,6 @@ def fetch_schedules_direct(
                     if pid:
                         program_ids_needed.add(pid)
 
-                # Update MD5 cache for this station/date
                 meta = station_sched.get('metadata', {})
                 start_date = meta.get('startDate')
                 md5_val = meta.get('md5', '')
@@ -1454,7 +1382,6 @@ def fetch_schedules_direct(
         except requests.exceptions.RequestException as e:
             logger.warning(f"Failed to fetch schedule batch {batch_idx + 1}: {e}")
 
-    # Persist updated MD5 cache
     if new_md5_records:
         SDScheduleMD5.objects.bulk_create(new_md5_records, ignore_conflicts=True)
         logger.info(f"Cached {len(new_md5_records)} new schedule MD5s.")
@@ -1476,15 +1403,8 @@ def fetch_schedules_direct(
         )
         return
 
-    # -------------------------------------------------------------------------
-    # Step 6: MD5-delta program metadata fetch
-    # The schedule response includes an MD5 hash per program airing.
-    # Compare against our cached program MD5s to only download programs
-    # whose metadata has changed since our last fetch.
-    # -------------------------------------------------------------------------
 
-    # Build map of programID -> md5 from schedule data
-    schedule_program_md5s = {}  # programID -> md5 from schedule
+    schedule_program_md5s = {}
     for sid, airings in schedules_by_station.items():
         for airing in airings:
             pid = airing.get('programID')
@@ -1492,7 +1412,6 @@ def fetch_schedules_direct(
             if pid and md5:
                 schedule_program_md5s[pid] = md5
 
-    # Load cached program MD5s from SDProgramMD5 table, keyed by programID
     cached_prog_md5s = {
         r.program_id: r.md5
         for r in SDProgramMD5.objects.filter(
@@ -1529,12 +1448,10 @@ def fetch_schedules_direct(
     if program_id_list:
         logger.info(f"Fetching metadata for {len(program_id_list)} programs in {total_batches} batch(es).")
         for batch_idx in range(total_batches):
-            # Notify frontend at the start of each batch so progress updates immediately
             pre_progress = 60 + int((batch_idx / total_batches) * 20)
             logger.info(f"Fetching program metadata batch {batch_idx + 1} of {total_batches} ({batch_idx * SD_PROGRAM_BATCH_SIZE:,} of {len(program_id_list):,} programs)...")
             send_epg_update(source.id, "parsing_programs", min(79, pre_progress),
                             message=f"Fetching program data: batch {batch_idx + 1} of {total_batches} ({batch_idx * SD_PROGRAM_BATCH_SIZE:,} of {len(program_id_list):,} programs)")
-            # Yield to gevent hub so the WebSocket update is delivered before the blocking request
             try:
                 import gevent; gevent.sleep(0)
             except ImportError:
@@ -1567,17 +1484,9 @@ def fetch_schedules_direct(
 
     gc.collect()
 
-    # -------------------------------------------------------------------------
-    # Step 7: Build ProgramData records and persist atomically
-    # -------------------------------------------------------------------------
     logger.info("Building program records...")
     send_epg_update(source.id, "parsing_programs", 80)
 
-    # Cache existing program data for unchanged programs BEFORE surgical delete.
-    # When a station/date schedule MD5 changes, ALL airings are re-fetched, but only
-    # programs with changed program MD5s get metadata re-downloaded. The surgical delete
-    # wipes ALL ProgramData for changed dates, so unchanged programs lose their titles.
-    # This cache preserves their data for rebuilding.
     unchanged_pids = set()
     for sid, airings in schedules_by_station.items():
         if sid not in mapped_tvg_ids:
@@ -1635,17 +1544,13 @@ def fetch_schedules_direct(
             cached_prog = existing_program_cache.get(pid) if not meta else None
 
             if not meta and not cached_prog and pid in fetch_failed_pids:
-                # Metadata fetch failed and there's no prior data to fall back
-                # on, skip instead of writing a placeholder "No Title" row.
                 continue
 
             if cached_prog:
-                # Unchanged program, reuse cached data from before surgical delete.
                 title = cached_prog['title'] or 'No Title'
                 desc = cached_prog['description'] or ''
                 episode_title = cached_prog['sub_title'] or ''
                 custom_props = dict(cached_prog['custom_properties'] or {})
-                # Airing flags belong to the schedule slot, not the cached program.
                 for key in ('live', 'new', 'previously_shown', 'premiere'):
                     custom_props.pop(key, None)
             else:
@@ -1667,10 +1572,8 @@ def fetch_schedules_direct(
 
                 episode_title = meta.get('episodeTitle150', '')
 
-                # Build custom_properties following the same pattern as the XMLTV parser
                 custom_props = {}
 
-                # Season/Episode — search all metadata entries, not just [0]
                 metadata_block = meta.get('metadata', [])
                 gracenote_meta = {}
                 for md_entry in metadata_block:
@@ -1678,7 +1581,6 @@ def fetch_schedules_direct(
                         gracenote_meta = md_entry['Gracenote']
                         break
                 if not gracenote_meta:
-                    # Fall back to TVmaze if Gracenote is absent
                     for md_entry in metadata_block:
                         if 'TVmaze' in md_entry:
                             gracenote_meta = md_entry['TVmaze']
@@ -1692,7 +1594,6 @@ def fetch_schedules_direct(
                 if season and episode:
                     custom_props['onscreen_episode'] = f"S{int(season)} E{int(episode)}"
 
-                # Content rating — store full array, pick display rating by lineup country
                 content_rating = meta.get('contentRating', [])
                 if content_rating:
                     custom_props['content_ratings'] = content_rating
@@ -1703,7 +1604,6 @@ def fetch_schedules_direct(
                                 selected = cr
                                 break
                     if not selected:
-                        # Fall back to USA, then first available
                         for cr in content_rating:
                             if cr.get('country', '') == 'USA':
                                 selected = cr
@@ -1713,12 +1613,10 @@ def fetch_schedules_direct(
                     custom_props['rating'] = selected.get('code', '')
                     custom_props['rating_system'] = selected.get('body', '')
 
-                # Content advisory — content warnings
                 content_advisory = meta.get('contentAdvisory', [])
                 if content_advisory:
                     custom_props['content_advisory'] = content_advisory
 
-                # Categories — combine entityType, showType, and genres
                 categories = []
                 entity_type = meta.get('entityType', '')
                 show_type = meta.get('showType', '')
@@ -1731,25 +1629,16 @@ def fetch_schedules_direct(
                 if categories:
                     custom_props['categories'] = categories
 
-                # Cast — top-billed only. SD's 'role' field = job type (Actor/Guest Star);
-                # SD's 'characterName' = the character played. We store characterName under
-                # the key 'role' to match the XMLTV parser convention
-                #
-                # Guest stars are stored with guest=True so the XMLTV generator emits
-                # <actor role="Character" guest="yes"> per the XMLTV DTD standard.
                 cast = meta.get('cast', [])
                 crew = meta.get('crew', [])
                 credits = {}
                 if cast:
-                    # Sort by billingOrder and cap at top-billed actors
                     sorted_cast = sorted(
                         [p for p in cast if p.get('name')],
                         key=lambda p: int(p.get('billingOrder', '999'))
                     )
-                    # Separate regular cast from guest stars (SD 'role' = job type here)
                     main_cast = [p for p in sorted_cast if p.get('role', '').lower() != 'guest star']
                     guest_stars = [p for p in sorted_cast if p.get('role', '').lower() == 'guest star']
-                    # Use main cast if available, otherwise fall back to full sorted list
                     primary = main_cast[:6] if main_cast else sorted_cast[:6]
                     actors = [
                         {
@@ -1758,7 +1647,6 @@ def fetch_schedules_direct(
                         }
                         for p in primary
                     ]
-                    # Append notable guest stars with XMLTV guest="yes" marker (cap at 3)
                     actors += [
                         {
                             'name': p.get('name', ''),
@@ -1784,9 +1672,6 @@ def fetch_schedules_direct(
                 if credits:
                     custom_props['credits'] = credits
 
-                # Original air date — full date, not just year.
-                # Keep date for year / production_date compat, and also store the
-                # canonical original-air slot used by the programme API and export.
                 original_air_date = meta.get('originalAirDate', '')
                 movie_year = meta.get('movie', {}).get('year', '')
                 if original_air_date:
@@ -1795,18 +1680,15 @@ def fetch_schedules_direct(
                 elif movie_year:
                     custom_props['date'] = str(movie_year)
 
-                # Country of production
                 country = meta.get('country', [])
                 if country:
                     custom_props['country'] = country[0] if len(country) == 1 else ', '.join(country)
 
-                # Runtime — program duration without commercials (seconds → store for display)
                 runtime_secs = meta.get('duration') or meta.get('movie', {}).get('duration')
                 if runtime_secs:
                     runtime_mins = int(runtime_secs) // 60
                     custom_props['length'] = {'value': str(runtime_mins), 'units': 'minutes'}
 
-                # Movie quality ratings → star_ratings (matches XMLTV key)
                 movie_data = meta.get('movie', {})
                 quality_ratings = movie_data.get('qualityRating', [])
                 if quality_ratings:
@@ -1822,7 +1704,6 @@ def fetch_schedules_direct(
                     if star_ratings:
                         custom_props['star_ratings'] = star_ratings
 
-                # Sports event details
                 event_details = meta.get('eventDetails', {})
                 if event_details:
                     custom_props['event_details'] = event_details
@@ -1854,9 +1735,6 @@ def fetch_schedules_direct(
 
     send_epg_update(source.id, "parsing_programs", 88)
 
-    # Build a map of epg_db_id -> list of (day_start_utc, day_end_utc) for each changed date.
-    # Only programs that fall within changed station/date pairs will be deleted and replaced;
-    # programs for unchanged stations or unchanged dates are left intact.
     import datetime as dt_module
     epg_changed_date_ranges = {}
     for sid, changed_date_strs in changed_by_station.items():
@@ -1871,7 +1749,6 @@ def fetch_schedules_direct(
         if ranges:
             epg_changed_date_ranges[epg_db_id] = ranges
 
-    # Atomic delete (surgical) + bulk insert
     BATCH_SIZE = 1000
     try:
         with transaction.atomic():
@@ -1892,8 +1769,6 @@ def fetch_schedules_direct(
 
         logger.info(f"Committed {total_programs} Schedules Direct programs to database.")
 
-        # Upsert SDProgramMD5 records for programs we just downloaded
-        # This updates the cache so future fetches can skip unchanged programs
         if schedule_program_md5s:
             md5_records = [
                 SDProgramMD5(
@@ -1902,7 +1777,7 @@ def fetch_schedules_direct(
                     md5=md5,
                 )
                 for pid, md5 in schedule_program_md5s.items()
-                if pid in program_metadata  # Only cache programs that were actually downloaded
+                if pid in program_metadata
             ]
             if md5_records:
                 SDProgramMD5.objects.bulk_create(
@@ -1930,14 +1805,8 @@ def fetch_schedules_direct(
         all_programs_to_create = None
         gc.collect()
 
-    # -------------------------------------------------------------------------
-    # Step 8–9: Posters, logo auto-apply, and pruning
-    # -------------------------------------------------------------------------
     _sd_post_refresh_tasks(mapped_epg_ids, program_metadata)
 
-    # -------------------------------------------------------------------------
-    # Done
-    # -------------------------------------------------------------------------
     if single_epg_fetch:
         epg_label = EPGData.objects.filter(id=epg_id_only).values_list('name', flat=True).first()
         success_msg = (
@@ -1996,9 +1865,6 @@ def fetch_schedules_direct(
     logger.info(f"Schedules Direct fetch complete for source: {source.name}")
 
 
-# -------------------------------
-# Helper parse functions
-# -------------------------------
 
 def parse_schedules_direct_time(time_str):
     try:

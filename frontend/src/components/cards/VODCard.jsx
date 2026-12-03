@@ -38,7 +38,7 @@ const VODCard = ({ vod, onClick }) => {
   };
 
   const handleCardClick = async () => {
-    // Just pass the basic vod info to the parent handler
+
     onClick(vod);
   };
 

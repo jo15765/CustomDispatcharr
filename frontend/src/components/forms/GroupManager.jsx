@@ -51,7 +51,6 @@ const toGroupUsage = (group) => ({
   canDelete: group.channel_count === 0 && group.m3u_account_count === 0,
 });
 
-// Move GroupItem outside to prevent recreation on every render
 const GroupItem = React.memo(
   ({
     group,
@@ -244,7 +243,6 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
   const [showM3UGroups, setShowM3UGroups] = useState(true);
   const [showUnusedGroups, setShowUnusedGroups] = useState(true);
 
-  // Confirmation dialog states
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState(null);
   const [groupAction, setGroupAction] = useState(null);
@@ -252,13 +250,11 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
   const [includeCustomInCleanup, setIncludeCustomInCleanup] = useState(false);
   const [deletingGroup, setDeletingGroup] = useState(false);
 
-  // Memoize the channel groups array to prevent unnecessary re-renders
   const channelGroupsArray = useMemo(
     () => Object.values(channelGroups),
     [channelGroups]
   );
 
-  // Memoize sorted groups to prevent re-sorting on every render
   const sortedGroups = useMemo(
     () => channelGroupsArray.sort((a, b) => a.name.localeCompare(b.name)),
     [channelGroupsArray]
@@ -305,7 +301,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
   const fetchGroupUsage = useCallback(async () => {
     setLoading(true);
     try {
-      // Use the actual channel group data that already has the flags
+
       const usage = {};
 
       Object.values(channelGroups).forEach((group) => {
@@ -325,7 +321,6 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
     }
   }, [channelGroups]);
 
-  // Fetch group usage information when modal opens
   useEffect(() => {
     if (isOpen) {
       fetchGroupUsage();
@@ -407,7 +402,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
 
       setNewGroupName('');
       setIsCreating(false);
-      await fetchGroupUsage(); // Refresh usage data
+      await fetchGroupUsage();
     } catch (error) {
       showNotification({
         title: 'Error',
@@ -429,7 +424,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
           color: 'green',
         });
 
-        await fetchGroupUsage(); // Refresh usage data
+        await fetchGroupUsage();
       } catch (error) {
         showNotification({
           title: 'Error',
@@ -457,11 +452,9 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
         return;
       }
 
-      // Store group for confirmation dialog
       setGroupToDelete(group);
       setGroupAction('delete');
 
-      // Skip warning if it's been suppressed
       if (isWarningSuppressed('delete-group')) {
         return executeDeleteGroup(group);
       }
@@ -541,7 +534,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
         color: 'green',
       });
 
-      await fetchGroupUsage(); // Refresh usage data
+      await fetchGroupUsage();
       setConfirmCleanupOpen(false);
     } catch (error) {
       showNotification({
@@ -557,7 +550,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
 
   const handleCleanup = useCallback(async () => {
     setIncludeCustomInCleanup(false);
-    // Skip warning if it's been suppressed
+
     if (isWarningSuppressed('cleanup-groups')) {
       return executeCleanup(false);
     }
@@ -595,7 +588,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
             removal, or demote empty custom groups to remove that protection.
           </Alert>
 
-          {/* Create new group section */}
+          {}
           <Group justify="space-between">
             {isCreating ? (
               <Group style={{ flex: 1 }}>
@@ -647,7 +640,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
 
           <Divider />
 
-          {/* Filter Controls */}
+          {}
           <Stack gap="sm">
             <Group justify="space-between" align="center">
               <Group align="center" gap="sm">
@@ -715,7 +708,7 @@ const GroupManager = React.memo(({ isOpen, onClose }) => {
 
           <Divider />
 
-          {/* Existing groups */}
+          {}
           <Stack>
             <Text size="sm" fw={600}>
               Groups ({filteredGroups.length}

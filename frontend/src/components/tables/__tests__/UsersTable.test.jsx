@@ -2,28 +2,24 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api', () => ({
   default: {
     deleteUser: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/users', () => ({ default: vi.fn() }));
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/auth', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils', async (importOriginal) => ({
   ...(await importOriginal()),
   copyToClipboard: vi.fn(),
@@ -34,7 +30,6 @@ vi.mock('../../../utils/dateTimeUtils.js', () => ({
   format: vi.fn((val) => `formatted:${val}`),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/User', () => ({
   default: ({ isOpen, onClose, user }) =>
     isOpen ? (
@@ -75,7 +70,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({
     children,
@@ -153,7 +147,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ArrowDownWideNarrow: ({ onClick }) => (
     <svg data-testid="icon-sort-desc" onClick={onClick} />
@@ -175,7 +168,6 @@ vi.mock('lucide-react', () => ({
   X: () => <svg data-testid="icon-x" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useUsersStore from '../../../store/users';
 import useChannelsStore from '../../../store/channels';
 import useAuthStore from '../../../store/auth';
@@ -188,7 +180,6 @@ import { copyToClipboard } from '../../../utils';
 import { USER_LEVELS, USER_LEVEL_LABELS } from '../../../constants';
 import UsersTable from '../UsersTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeUser = (overrides = {}) => ({
   id: 1,
   username: 'testuser',
@@ -256,18 +247,12 @@ const getCol = (key) =>
     (c) => c.accessorKey === key || c.id === key
   );
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('UsersTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedTableOptions = null;
     vi.mocked(API.deleteUser).mockResolvedValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the "Users" heading', () => {
@@ -319,8 +304,6 @@ describe('UsersTable', () => {
     });
   });
 
-  // ── "Add User" button state ────────────────────────────────────────────────
-
   describe('"Add User" button access control', () => {
     it('is enabled for admin users', () => {
       setupMocks({ authUser: makeAdminUser() });
@@ -334,8 +317,6 @@ describe('UsersTable', () => {
       expect(screen.getByText('Add User').closest('button')).toBeDisabled();
     });
   });
-
-  // ── Add / Edit User form ───────────────────────────────────────────────────
 
   describe('Add User form', () => {
     it('opens the form with no user when "Add User" is clicked', () => {
@@ -415,8 +396,6 @@ describe('UsersTable', () => {
       ).not.toBeDisabled();
     });
   });
-
-  // ── Quick-access URLs ──────────────────────────────────────────────────────
 
   describe('User URLs menu via actions column', () => {
     const origin = `${window.location.protocol}//${window.location.host}`;
@@ -502,8 +481,6 @@ describe('UsersTable', () => {
       ).toEqual(['M3U', 'EPG', 'XC Details']);
     });
   });
-
-  // ── Delete user ────────────────────────────────────────────────────────────
 
   describe('Delete user via actions column', () => {
     it('opens ConfirmationDialog when delete is clicked and warning is not suppressed', () => {
@@ -627,8 +604,6 @@ describe('UsersTable', () => {
     });
   });
 
-  // ── XCPasswordCell ─────────────────────────────────────────────────────────
-
   describe('XCPasswordCell', () => {
     const renderXCCell = (customProperties) => {
       const XCCell = getCol('custom_properties').cell;
@@ -691,8 +666,6 @@ describe('UsersTable', () => {
       expect(getByText('N/A')).toBeInTheDocument();
     });
   });
-
-  // ── Column cell renderers ──────────────────────────────────────────────────
 
   describe('user_level column', () => {
     it('renders the label for ADMIN level', () => {
@@ -834,8 +807,6 @@ describe('UsersTable', () => {
     });
   });
 
-  // ── useTable options ───────────────────────────────────────────────────────
-
   describe('useTable options', () => {
     it('passes enablePagination: false', () => {
       setupMocks();
@@ -861,8 +832,6 @@ describe('UsersTable', () => {
       expect(capturedTableOptions.manualFiltering).toBe(true);
     });
   });
-
-  // ── Search ─────────────────────────────────────────────────────────────────
 
   describe('search', () => {
     const searchUsers = [
@@ -910,7 +879,6 @@ describe('UsersTable', () => {
 
       typeSearch('alice');
 
-      // Synchronously after typing, the unfiltered list is still in place.
       expect(capturedTableOptions.data).toHaveLength(2);
     });
 
@@ -951,8 +919,6 @@ describe('UsersTable', () => {
     });
   });
 
-  // ── Sorting ────────────────────────────────────────────────────────────────
-
   describe('sorting', () => {
     const sortUsers = [
       makeUser({ id: 1, username: 'charlie' }),
@@ -960,8 +926,6 @@ describe('UsersTable', () => {
       makeUser({ id: 3, username: 'bob' }),
     ];
 
-    // The header cell renderers are handed to useTable, so drive them the way
-    // CustomTableHeader would.
     const renderHeader = (columnId) => {
       const element = capturedTableOptions.headerCellRenderFns[columnId]({
         id: columnId,
@@ -1005,8 +969,6 @@ describe('UsersTable', () => {
       expect(usernamesInTable()).toEqual(['alice', 'bob', 'charlie']);
       unmount();
 
-      // Re-render the header so it picks up the new sorting state, which is
-      // what decides the icon.
       const second = renderHeader('username');
       fireEvent.click(screen.getByTestId('icon-sort-asc'));
       expect(usernamesInTable()).toEqual(['charlie', 'bob', 'alice']);

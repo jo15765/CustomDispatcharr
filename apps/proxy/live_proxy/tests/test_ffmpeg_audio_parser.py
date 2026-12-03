@@ -74,7 +74,6 @@ class FFmpegAudioParserTests(SimpleTestCase):
             "0 channels, fltp, start 45961.400000"
         )
         parsed = self.parser.parse_audio_stream(line)
-        # Incomplete probes should not invent a layout from the start time.
         self.assertNotIn("audio_channels", parsed)
         self.assertEqual(parsed["audio_codec"], "aac")
 

@@ -1,14 +1,3 @@
-# nobuffer discards every packet read while FFmpeg identifies the codecs,
-# and those packets are playable.
-#
-# MPEG-TS has no header, so FFmpeg does not stop probing when the program
-# table is seen. With analyzeduration unset it reads 5 seconds of media, or
-# 7 seconds if a stream is still unidentified. New clients join 5 seconds
-# behind live, so a 7 second probe has to wait on the live edge. 3 seconds
-# of media fits inside that buffer (on a buffered 1080p60 A&E capture the
-# read took under 200ms of wall clock and still reported 1920x1080 and
-# 5.1 AC3). probesize is 20MB so a 4K bitrate cannot end the probe on bytes
-# before those 3 seconds of media have been read.
 
 from django.db import migrations
 

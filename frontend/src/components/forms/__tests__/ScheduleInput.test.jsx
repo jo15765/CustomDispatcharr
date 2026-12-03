@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ScheduleInput from '../ScheduleInput';
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   TextInput: ({
     label,
@@ -68,17 +67,14 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Info: () => <svg data-testid="icon-info" />,
 }));
 
-// ── cronUtils ─────────────────────────────────────────────────────────────────
 vi.mock('../../../utils/cronUtils', () => ({
   validateCronExpression: vi.fn(),
 }));
 
-// ── CronBuilder ────────────────────────────────────────────────────────────────
 vi.mock('../CronBuilder', () => ({
   default: ({ opened, onClose, onApply, currentValue }) =>
     opened ? (
@@ -97,7 +93,6 @@ vi.mock('../CronBuilder', () => ({
     ) : null,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
 import { validateCronExpression } from '../../../utils/cronUtils';
 
 const defaultIntervalProps = () => ({
@@ -123,8 +118,6 @@ describe('ScheduleInput', () => {
     vi.clearAllMocks();
     vi.mocked(validateCronExpression).mockReturnValue({ valid: true });
   });
-
-  // ── Interval mode ────────────────────────────────────────────────────────
 
   describe('interval mode', () => {
     it('renders NumberInput in interval mode', () => {
@@ -205,8 +198,6 @@ describe('ScheduleInput', () => {
     });
   });
 
-  // ── Children (simple) mode ────────────────────────────────────────────────
-
   describe('children (simple) mode', () => {
     it('renders children instead of NumberInput', () => {
       render(
@@ -242,8 +233,6 @@ describe('ScheduleInput', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Cron mode ─────────────────────────────────────────────────────────────
 
   describe('cron mode', () => {
     it('renders TextInput in cron mode', () => {
@@ -313,8 +302,6 @@ describe('ScheduleInput', () => {
     });
   });
 
-  // ── Cron validation ───────────────────────────────────────────────────────
-
   describe('cron validation', () => {
     it('shows no error when cron is valid', () => {
       vi.mocked(validateCronExpression).mockReturnValue({ valid: true });
@@ -360,8 +347,6 @@ describe('ScheduleInput', () => {
     });
   });
 
-  // ── Cron Builder ──────────────────────────────────────────────────────────
-
   describe('CronBuilder', () => {
     it('CronBuilder is not visible initially', () => {
       render(<ScheduleInput {...defaultCronProps()} />);
@@ -398,8 +383,6 @@ describe('ScheduleInput', () => {
       expect(props.onCronChange).toHaveBeenCalledWith('0 3 * * *');
     });
   });
-
-  // ── Default props ─────────────────────────────────────────────────────────
 
   describe('default props', () => {
     it('defaults to interval mode when scheduleType is not provided', () => {

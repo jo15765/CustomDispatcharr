@@ -8,7 +8,6 @@ vi.mock('../../../../store/settings.jsx', () => {
   return { default: mock };
 });
 
-// Real parse/diff helpers; only the network save is stubbed.
 vi.mock('../../../../utils/pages/SettingsUtils.js', async (importOriginal) => ({
   ...(await importOriginal()),
   saveGroupSettings: vi.fn(),

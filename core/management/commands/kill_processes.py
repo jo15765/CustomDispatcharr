@@ -1,4 +1,3 @@
-# core/management/commands/kill_processes.py
 
 import psutil
 from django.core.management.base import BaseCommand

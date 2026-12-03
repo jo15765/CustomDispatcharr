@@ -42,7 +42,6 @@ import {
   getNotifications,
 } from '../utils/components/NotificationCenterUtils.js';
 
-// Get icon for notification type
 const getNotificationIcon = (type) => {
   switch (type) {
     case 'version_update':
@@ -61,7 +60,6 @@ const getNotificationIcon = (type) => {
   }
 };
 
-// Get color for notification priority
 const getPriorityColor = (priority) => {
   switch (priority) {
     case 'critical':
@@ -76,7 +74,6 @@ const getPriorityColor = (priority) => {
   }
 };
 
-// Get color for notification type
 const getTypeColor = (type) => {
   switch (type) {
     case 'version_update':
@@ -103,7 +100,6 @@ const getExternalLinkLabel = (link) => {
   }
 };
 
-// Individual notification item component
 const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
   const theme = useMantineTheme();
   const navigate = useNavigate();
@@ -118,16 +114,16 @@ const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
   };
 
   const handleAction = () => {
-    // Handle action_url from action_data
+
     const actionUrl = notification.action_data?.action_url;
     const releaseUrl = notification.action_data?.release_url;
 
     if (actionUrl) {
-      // Internal navigation
-      onClose(); // Close the popover
+
+      onClose();
       navigate(actionUrl);
     } else if (releaseUrl) {
-      // External link
+
       window.open(releaseUrl, '_blank');
     } else if (notification.action_data?.link) {
       window.open(notification.action_data.link, '_blank', 'noopener,noreferrer');
@@ -153,7 +149,7 @@ const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
         position: 'relative',
       }}
     >
-      {/* Dismiss button for non-setting notifications (only if not already dismissed) */}
+      {}
       {notification.notification_type !== 'setting_recommendation' &&
         !isDismissed && (
           <ActionIcon
@@ -192,7 +188,7 @@ const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
             {notification.message}
           </Text>
 
-          {/* Action buttons for specific notification types */}
+          {}
           {notification.notification_type === 'version_update' &&
             notification.action_data?.release_url && (
               <Button
@@ -207,7 +203,7 @@ const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
               </Button>
             )}
 
-          {/* Generic action button for notifications with action_url/action_text */}
+          {}
           {notification.action_data?.action_url &&
             notification.action_data?.action_text && (
               <Button
@@ -245,7 +241,7 @@ const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
                   color="blue"
                   onClick={() => {
                     onDismiss(notification.id, 'applied');
-                    // Navigate to settings or apply the setting
+
                     if (onAction) onAction(notification);
                   }}
                 >
@@ -271,7 +267,6 @@ const NotificationItem = ({ notification, onDismiss, onAction, onClose }) => {
   );
 };
 
-// Main notification center component with bell icon and popover
 const NotificationCenter = ({ onSettingAction }) => {
   const [opened, setOpened] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
@@ -282,7 +277,6 @@ const NotificationCenter = ({ onSettingAction }) => {
     (s) => s.getUnreadNotifications
   );
 
-  // Fetch notifications on mount and periodically
   const fetchNotifications = useCallback(async () => {
     try {
       await getNotifications(showDismissed);
@@ -294,7 +288,6 @@ const NotificationCenter = ({ onSettingAction }) => {
   useEffect(() => {
     fetchNotifications();
 
-    // Refresh notifications every 5 minutes
     const interval = setInterval(fetchNotifications, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
@@ -360,7 +353,7 @@ const NotificationCenter = ({ onSettingAction }) => {
       </PopoverTarget>
 
       <PopoverDropdown p={0}>
-        {/* Header */}
+        {}
         <Group justify="space-between" p="sm" pb="xs">
           <Group gap="xs">
             <Text fw={600} size="sm">
@@ -402,7 +395,7 @@ const NotificationCenter = ({ onSettingAction }) => {
 
         <Divider />
 
-        {/* Notification list */}
+        {}
         <ScrollAreaAutosize mah={400} type="auto" offsetScrollbars>
           {displayedNotifications.length === 0 ? (
             <Box p="lg" ta="center">
@@ -441,7 +434,7 @@ const NotificationCenter = ({ onSettingAction }) => {
           )}
         </ScrollAreaAutosize>
 
-        {/* Footer with info text */}
+        {}
         {!showDismissed &&
           notifications.length > unreadNotifications.length && (
             <>

@@ -11,7 +11,6 @@ import useUsersStore from '../users';
 import API from '../../api';
 import { USER_LEVELS } from '../../constants';
 
-// Mock all store dependencies
 vi.mock('../settings');
 vi.mock('../channels');
 vi.mock('../playlists');
@@ -21,7 +20,6 @@ vi.mock('../userAgents');
 vi.mock('../users');
 vi.mock('../../api');
 
-// Mock localStorage
 const localStorageMock = (() => {
   let store = {};
   return {
@@ -38,9 +36,11 @@ const localStorageMock = (() => {
   };
 })();
 
-globalThis.localStorage = localStorageMock;
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: localStorageMock,
+});
 
-// Helper to create a mock JWT token
 const createMockToken = (expiresInSeconds = 3600) => {
   const now = Math.floor(Date.now() / 1000);
   const exp = now + expiresInSeconds;
@@ -53,7 +53,6 @@ describe('useAuthStore', () => {
     vi.clearAllMocks();
     localStorageMock.clear();
 
-    // Setup default store mocks
     useSettingsStore.mockImplementation((selector) =>
       selector({
         fetchSettings: vi.fn().mockResolvedValue(),
@@ -101,7 +100,7 @@ describe('useAuthStore', () => {
   });
 
   afterEach(() => {
-    // Reset the store state
+
     const { setState } = useAuthStore;
     if (setState) {
       setState({
@@ -374,7 +373,6 @@ describe('useAuthStore', () => {
     const fetchUserAgents = vi.fn().mockResolvedValue();
     const fetchUsers = vi.fn().mockResolvedValue();
 
-    // Mock getState for each store
     useSettingsStore.getState = () => ({ fetchSettings });
     const fetchChannelIds = vi.fn().mockResolvedValue();
     useChannelsStore.getState = () => ({
@@ -629,7 +627,7 @@ describe('useAuthStore', () => {
     });
 
     it('should set isInitializing to false on error', async () => {
-      // Reset state before the test
+
       useAuthStore.setState({
         isInitializing: false,
         isInitialized: false,
@@ -643,7 +641,7 @@ describe('useAuthStore', () => {
         try {
           await result.current.initData();
         } catch {
-          // Expected error
+
         }
       });
 
@@ -675,13 +673,10 @@ describe('useAuthStore', () => {
         await result.current.initData();
       });
 
-      // Wait for the background call to complete
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
       });
 
-      // The background fetchChannels is called synchronously without await
-      // so we just need to verify it was called
       expect(fetchChannelIdsSpy).toHaveBeenCalled();
     });
   });
@@ -742,7 +737,6 @@ describe('useAuthStore', () => {
         await result.current.logout({ explicit: true });
       });
 
-      // A reload rebuilds the store, which is what clears the opt-out.
       useAuthStore.setState({ proxyAuthOptOut: false });
 
       let signedIn;

@@ -1,14 +1,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/UserAgentUtils.js', () => ({
   addUserAgent: vi.fn(),
   updateUserAgent: vi.fn(),
   getResolver: vi.fn(() => undefined),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, disabled, type }) => (
     <button type={type} disabled={disabled}>
@@ -47,11 +45,9 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import * as UserAgentUtils from '../../../utils/forms/UserAgentUtils.js';
 import UserAgent from '../UserAgent';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeUserAgent = (overrides = {}) => ({
   id: 1,
   name: 'Chrome',
@@ -68,8 +64,6 @@ describe('UserAgent', () => {
     vi.mocked(UserAgentUtils.updateUserAgent).mockResolvedValue({});
     vi.mocked(UserAgentUtils.getResolver).mockReturnValue(undefined);
   });
-
-  // ── Visibility ───────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders nothing when isOpen is false', () => {
@@ -94,8 +88,6 @@ describe('UserAgent', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Default values ───────────────────────────────────────────────────────────
 
   describe('default values', () => {
     it('renders empty fields when no userAgent prop is given', () => {
@@ -148,8 +140,6 @@ describe('UserAgent', () => {
     });
   });
 
-  // ── Field interactions ───────────────────────────────────────────────────────
-
   describe('field interactions', () => {
     it('toggles Is Active checkbox', () => {
       render(
@@ -164,8 +154,6 @@ describe('UserAgent', () => {
       expect(checkbox).not.toBeChecked();
     });
   });
-
-  // ── Form submission ──────────────────────────────────────────────────────────
 
   describe('form submission', () => {
     it('calls addUserAgent when no userAgent id is given', async () => {
@@ -227,7 +215,7 @@ describe('UserAgent', () => {
     it('passes is_active value in the submitted payload', async () => {
       render(<UserAgent isOpen={true} onClose={vi.fn()} />);
       const checkbox = screen.getByTestId('checkbox-is-active');
-      fireEvent.click(checkbox); // uncheck it
+      fireEvent.click(checkbox);
       fireEvent.click(screen.getByText('Submit'));
       await waitFor(() => {
         expect(UserAgentUtils.addUserAgent).toHaveBeenCalledWith(
@@ -236,8 +224,6 @@ describe('UserAgent', () => {
       });
     });
   });
-
-  // ── useEffect reset ──────────────────────────────────────────────────────────
 
   describe('form reset on userAgent change', () => {
     it('resets form values when userAgent prop changes', () => {

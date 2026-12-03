@@ -50,7 +50,6 @@ _MIN_DAYS = 1
 _MAX_DAYS = 365
 _SECONDS_PER_DAY = 86_400
 
-# Serialize this many program objects before yielding a chunk.
 _GRID_JSON_YIELD_BATCH_SIZE = 500
 _GRID_DB_ITERATOR_CHUNK_SIZE = 2000
 
@@ -184,19 +183,14 @@ def _dummy_generation_span(now, lookback, cutoff):
     default_lookback = now - _DEFAULT_LOOKBACK
 
     if lookback >= truncated_now:
-        # Future-only window: align to the start and size off of it directly.
         base = lookback.replace(minute=0, second=0, microsecond=0)
         return base, _days_covering(cutoff - base)
 
     if lookback < default_lookback:
-        # Rewound further than the default lookback: extend backward, then
-        # size num_days off of the rewound base so the far edge still reaches
-        # cutoff.
         days_back = _days_covering(truncated_now - lookback)
         base = truncated_now - timedelta(days=days_back)
         return base, _days_covering(cutoff - base)
 
-    # No rewind requested: keep the historical alignment and day count.
     return truncated_now, _days_covering(cutoff - now)
 
 
@@ -231,7 +225,6 @@ def _visible_channels_queryset(user, profile_id=None):
     """
     qs = Channel.objects.filter(hidden_from_output=False)
     if user is not None and getattr(user, "is_authenticated", False):
-        # An explicit profile_id applies its own membership filter below.
         qs = channels_queryset_for_user(qs, user, profiles=profile_id is None)
         if profile_id is not None and not user_may_use_profile(user, profile_id):
             return qs.none()
@@ -397,7 +390,6 @@ def _encode_program_batch(programs, *, first):
         separators=(',', ':'),
         ensure_ascii=False,
     )
-    # encoded is "[...]" ; strip brackets to splice into the outer data array.
     body = encoded[1:-1].encode('utf-8')
     if first:
         return body, False
@@ -482,9 +474,6 @@ def _iter_grid_json_chunks(
             dummy_count,
         )
     finally:
-        # Avoid close_connections here: Django TestCase reuses the test
-        # transaction's connection for the request, and closing it mid-test
-        # breaks later queries. Request teardown still returns it to the pool.
         spawn_memory_trim()
 
 

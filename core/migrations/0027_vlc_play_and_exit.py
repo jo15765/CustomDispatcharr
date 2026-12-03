@@ -1,4 +1,3 @@
-# Add --play-and-exit so cvlc exits when the input cannot be opened.
 
 from django.db import migrations
 

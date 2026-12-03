@@ -3,6 +3,7 @@ import {
   Play,
   Database,
   LayoutGrid,
+  PanelsTopLeft,
   Settings as LucideSettings,
   ChartLine,
   Video,
@@ -14,11 +15,6 @@ import {
   ScrollText,
 } from 'lucide-react';
 
-// Shared by the top-level `settings` entry and the nested entry under
-// `system.paths`, so the two stay in sync instead of drifting apart.
-// `panel: 'settings'` marks this item as one that opens the sidebar's
-// settings sub-panel instead of routing directly, so Sidebar.jsx can check
-// `item.panel` instead of comparing against the '/settings' path string.
 const SETTINGS_NAV_BASE = { label: 'Settings', icon: LucideSettings, path: '/settings', panel: 'settings' };
 
 export const NAV_ITEMS = {
@@ -72,10 +68,16 @@ export const NAV_ITEMS = {
     path: '/plugins',
     panel: 'plugins',
     adminOnly: true,
-    // Sidebar.jsx renders pinned-plugin rows (from usePluginStore + the
-    // user's pinnedPlugins preference) directly beneath this entry in the
-    // primary nav, in addition to the full list living in the slide-over.
+
     dynamicPinned: true,
+  },
+  pluginPages: {
+    id: 'pluginPages',
+    label: 'Plugin Pages',
+    icon: PanelsTopLeft,
+    adminOnly: true,
+
+    dynamicPluginPages: true,
   },
   system: {
     id: 'system',
@@ -107,6 +109,7 @@ export const DEFAULT_ADMIN_ORDER = [
   'dvr',
   'stats',
   'plugins',
+  'pluginPages',
   'system',
 ];
 
@@ -116,20 +119,12 @@ export const DEFAULT_USER_ORDER = [
   'settings',
 ];
 
-/** Whether a nav item renders as its own visually-grouped block (heading + rows). */
-const isGroupedItem = (item) => Boolean(item.paths || item.dynamicPinned);
+const isGroupedItem = (item) =>
+  Boolean(item.paths || item.dynamicPinned || item.dynamicPluginPages);
 
-/** True when a divider should render before navItems[idx] (start or end of a grouped section). */
 export const isGroupBoundary = (navItems, idx) =>
   idx > 0 && (isGroupedItem(navItems[idx]) || isGroupedItem(navItems[idx - 1]));
 
-/**
- * Default nav order for a user. For standard users, inserts 'vods' after
- * 'channels' when canViewVod, and 'dvr' after 'guide' when canViewDvr.
- * Shared by getOrderedNavItems and any caller (e.g. NavOrderForm) that needs
- * the default order on its own, such as to reset to defaults or revert an
- * optimistic update.
- */
 export const getDefaultOrder = (
   isAdmin,
   { canViewDvr = false, canViewVod = false } = {}
@@ -161,10 +156,9 @@ export const getOrderedNavItems = (
 
   let order;
   if (userOrder && Array.isArray(userOrder) && userOrder.length > 0) {
-    // Filter saved order to only include allowed items
+
     const filteredOrder = userOrder.filter((id) => defaultOrder.includes(id));
 
-    // Find any new items that aren't in the saved order and append them
     const missingItems = defaultOrder.filter(
       (id) => !filteredOrder.includes(id)
     );
@@ -178,13 +172,12 @@ export const getOrderedNavItems = (
     const item = NAV_ITEMS[id];
     if (!item) return null;
 
-    // Group item (has paths array)
     if (item.paths) {
       return {
         id: item.id,
         label: item.label,
         icon: item.icon,
-        // A missing flag keeps the entry.
+
         paths: item.paths.filter(
           (entry) => !entry.requires || access[entry.requires] !== false
         ),
@@ -200,9 +193,9 @@ export const getOrderedNavItems = (
       canHide: item.canHide,
       panel: item.panel,
       dynamicPinned: item.dynamicPinned,
+      dynamicPluginPages: item.dynamicPluginPages,
     };
 
-    // Add badge for channels
     if (id === 'channels') {
       navItem.badge = `(${Array.isArray(channelIds) ? channelIds.length : 0})`;
     }

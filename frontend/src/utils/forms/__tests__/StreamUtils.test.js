@@ -16,7 +16,6 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { getResolver, updateStream, addStream } from '../StreamUtils.js';
 
 describe('StreamUtils', () => {
-  // ─── getResolver ──────────────────────────────────────────────────────────────
 
   describe('getResolver', () => {
     it('calls yupResolver and returns its result', () => {
@@ -31,8 +30,6 @@ describe('StreamUtils', () => {
       expect(r1).toEqual(r2);
     });
   });
-
-  // ─── updateStream ─────────────────────────────────────────────────────────────
 
   describe('updateStream', () => {
     beforeEach(() => {
@@ -62,8 +59,6 @@ describe('StreamUtils', () => {
       expect(API.updateStream).toHaveBeenCalledWith({ id: 5 });
     });
   });
-
-  // ─── addStream ────────────────────────────────────────────────────────────────
 
   describe('addStream', () => {
     beforeEach(() => {

@@ -2,13 +2,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import UserLimitsForm from '../UserLimitsForm';
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 
-// ── @mantine/form mock ────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({ useForm: vi.fn() }));
 
-// ── @mantine/core mock ────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ title, color, variant }) => (
     <div data-testid="alert" data-color={color} data-variant={variant}>
@@ -53,20 +50,15 @@ vi.mock('@mantine/core', () => ({
   Stack: ({ children, gap }) => <div data-gap={gap}>{children}</div>,
 }));
 
-// ── SettingsUtils mock ────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   updateSetting: vi.fn(),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../../../store/settings.jsx';
 import { useForm } from '@mantine/form';
 import { updateSetting } from '../../../../utils/pages/SettingsUtils.js';
 import { USER_LIMITS_OPTIONS } from '../../../../constants.js';
 
-// ── Derived constants (mirrors the component) ─────────────────────────────────
 const USER_LIMIT_DEFAULTS = Object.keys(USER_LIMITS_OPTIONS).reduce(
   (acc, key) => {
     acc[key] = USER_LIMITS_OPTIONS[key].default;
@@ -74,8 +66,6 @@ const USER_LIMIT_DEFAULTS = Object.keys(USER_LIMITS_OPTIONS).reduce(
   },
   {}
 );
-
-// ── Form mock factory ─────────────────────────────────────────────────────────
 
 let mockForm;
 
@@ -106,13 +96,9 @@ const createMockForm = (initialValues = { ...USER_LIMIT_DEFAULTS }) => {
   };
 };
 
-// ── Settings factories ────────────────────────────────────────────────────────
-
 const makeSettings = (userLimitValue = {}) => ({
   user_limit_settings: { id: 1, value: userLimitValue },
 });
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('UserLimitsForm', () => {
   beforeEach(() => {
@@ -127,8 +113,6 @@ describe('UserLimitsForm', () => {
 
     vi.mocked(updateSetting).mockResolvedValue({ id: 1 });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders without crashing', () => {
@@ -169,8 +153,6 @@ describe('UserLimitsForm', () => {
     });
   });
 
-  // ── Initialization ─────────────────────────────────────────────────────────
-
   describe('initialization', () => {
     it('calls useForm with mode="controlled"', () => {
       render(<UserLimitsForm active={true} />);
@@ -195,8 +177,6 @@ describe('UserLimitsForm', () => {
       });
     });
   });
-
-  // ── Settings effect ────────────────────────────────────────────────────────
 
   describe('settings effect', () => {
     it('calls setValues with merged defaults + stored values when settings provided', () => {
@@ -237,8 +217,6 @@ describe('UserLimitsForm', () => {
     });
   });
 
-  // ── active prop effect ─────────────────────────────────────────────────────
-
   describe('active prop effect', () => {
     it('resets the saved alert when active changes to false', async () => {
       vi.mocked(useSettingsStore).mockImplementation((sel) =>
@@ -262,8 +240,6 @@ describe('UserLimitsForm', () => {
     });
   });
 
-  // ── Reset to Defaults ──────────────────────────────────────────────────────
-
   describe('"Reset to Defaults" button', () => {
     it('calls form.setValues with USER_LIMIT_DEFAULTS when clicked', () => {
       render(<UserLimitsForm active={true} />);
@@ -279,8 +255,6 @@ describe('UserLimitsForm', () => {
     });
   });
 
-  // ── Submit — success ───────────────────────────────────────────────────────
-
   describe('submit — success', () => {
     it('calls updateSetting with merged user_limit_settings + current values', async () => {
       const stored = { id: 42, key: 'user_limit_settings', value: {} };
@@ -289,7 +263,7 @@ describe('UserLimitsForm', () => {
       );
 
       render(<UserLimitsForm active={true} />);
-      // Set values after render to avoid settings effect overwriting them
+
       Object.assign(mockForm.values, { terminate_on_limit_exceeded: false });
 
       fireEvent.click(screen.getByText('Save'));
@@ -364,21 +338,17 @@ describe('UserLimitsForm', () => {
 
       render(<UserLimitsForm active={true} />);
 
-      // First save
       fireEvent.click(screen.getByText('Save'));
       await waitFor(() =>
         expect(screen.getByTestId('alert')).toBeInTheDocument()
       );
 
-      // Second save — alert should still appear after re-submit
       fireEvent.click(screen.getByText('Save'));
       await waitFor(() =>
         expect(screen.getByTestId('alert')).toBeInTheDocument()
       );
     });
   });
-
-  // ── Submit — error ─────────────────────────────────────────────────────────
 
   describe('submit — error', () => {
     it('does not show alert when updateSetting throws', async () => {
@@ -409,8 +379,6 @@ describe('UserLimitsForm', () => {
       ).resolves.not.toThrow();
     });
   });
-
-  // ── Submit disabled state ──────────────────────────────────────────────────
 
   describe('Save button disabled state', () => {
     it('is disabled when form.submitting is true', () => {

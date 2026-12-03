@@ -2,30 +2,25 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api', () => ({
   default: {
     deleteUserAgent: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/userAgents', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/UserAgent', () => ({
   default: ({ isOpen, onClose, userAgent }) =>
     isOpen ? (
@@ -43,7 +38,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -76,7 +70,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Check: ({ color }) => <svg data-testid="icon-check" data-color={color} />,
   SquareMinus: () => <svg data-testid="icon-square-minus" />,
@@ -85,7 +78,6 @@ vi.mock('lucide-react', () => ({
   X: ({ color }) => <svg data-testid="icon-x" data-color={color} />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useUserAgentsStore from '../../../store/userAgents';
 import useSettingsStore from '../../../store/settings';
 import { useTable } from '../CustomTable';
@@ -93,7 +85,6 @@ import { showNotification } from '../../../utils/notificationUtils.js';
 import API from '../../../api';
 import UserAgentsTable from '../UserAgentsTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeUA = (overrides = {}) => ({
   id: 1,
   name: 'Chrome Default',
@@ -134,18 +125,12 @@ const makeRowCtx = (ua) => ({
   },
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('UserAgentsTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedTableOptions = null;
     vi.mocked(API.deleteUserAgent).mockResolvedValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the "Add User-Agent" button', () => {
@@ -180,8 +165,6 @@ describe('UserAgentsTable', () => {
     });
   });
 
-  // ── Add User-Agent ─────────────────────────────────────────────────────────
-
   describe('Add User-Agent', () => {
     it('opens the form with no user-agent when "Add User-Agent" is clicked', () => {
       setupMocks();
@@ -199,8 +182,6 @@ describe('UserAgentsTable', () => {
       expect(screen.queryByTestId('user-agent-form')).not.toBeInTheDocument();
     });
   });
-
-  // ── Edit via RowActions ────────────────────────────────────────────────────
 
   describe('edit user-agent via RowActions', () => {
     it('opens the form populated with the user-agent when edit icon is clicked', () => {
@@ -233,8 +214,6 @@ describe('UserAgentsTable', () => {
       expect(screen.queryByTestId('user-agent-form')).not.toBeInTheDocument();
     });
   });
-
-  // ── Delete via RowActions (single) ─────────────────────────────────────────
 
   describe('delete user-agent via RowActions (single id)', () => {
     it('calls API.deleteUserAgent with the user-agent id', async () => {
@@ -276,8 +255,6 @@ describe('UserAgentsTable', () => {
     });
   });
 
-  // ── Active column cell renderer ────────────────────────────────────────────
-
   describe('is_active column cell renderer', () => {
     const renderIsActiveCell = (value) => {
       const col = capturedTableOptions.columns.find(
@@ -303,8 +280,6 @@ describe('UserAgentsTable', () => {
     });
   });
 
-  // ── user_agent column cell renderer ───────────────────────────────────────
-
   describe('user_agent column cell renderer', () => {
     it('renders the user_agent string', () => {
       setupMocks();
@@ -320,8 +295,6 @@ describe('UserAgentsTable', () => {
     });
   });
 
-  // ── description column cell renderer ──────────────────────────────────────
-
   describe('description column cell renderer', () => {
     it('renders the description string', () => {
       setupMocks();
@@ -336,8 +309,6 @@ describe('UserAgentsTable', () => {
       expect(getByText('A custom user agent')).toBeInTheDocument();
     });
   });
-
-  // ── store reactivity ───────────────────────────────────────────────────────
 
   describe('store reactivity', () => {
     it('passes allRowIds derived from userAgent ids to useTable', () => {

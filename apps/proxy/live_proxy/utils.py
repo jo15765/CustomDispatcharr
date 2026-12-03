@@ -43,21 +43,17 @@ def detect_stream_type(url):
 
     url_lower = url.lower()
 
-    # Check for UDP streams (requires FFmpeg)
     if url_lower.startswith('udp://'):
         return 'udp'
 
-    # Check for RTSP/RTP streams (requires FFmpeg)
     if url_lower.startswith('rtsp://') or url_lower.startswith('rtp://'):
         return 'rtsp'
 
-    # Look for common HLS indicators
     if (url_lower.endswith('.m3u8') or
         '.m3u8?' in url_lower or
         '/playlist.m3u' in url_lower):
         return 'hls'
 
-    # Additional HLS patterns
     parsed = urlparse(url)
     path = parsed.path.lower()
     if ('playlist' in path and ('.m3u' in path or '.m3u8' in path)) or \
@@ -65,7 +61,6 @@ def detect_stream_type(url):
        ('master' in path and ('.m3u' in path or '.m3u8' in path)):
         return 'hls'
 
-    # Default to TS
     return 'ts'
 
 def create_ts_packet(packet_type='null', message=None):
@@ -81,18 +76,15 @@ def create_ts_packet(packet_type='null', message=None):
     """
     packet = bytearray(188)
 
-    # TS packet header
-    packet[0] = 0x47  # Sync byte
+    packet[0] = 0x47
 
-    # PID - Use different PIDs based on packet type
     if packet_type == 'error':
-        packet[1] = 0x1F  # PID high bits
-        packet[2] = 0xFF  # PID low bits
-    else:  # null/keepalive packets
-        packet[1] = 0x1F  # PID high bits (null packet)
-        packet[2] = 0xFF  # PID low bits (null packet)
+        packet[1] = 0x1F
+        packet[2] = 0xFF
+    else:
+        packet[1] = 0x1F
+        packet[2] = 0xFF
 
-    # Add message to payload if provided
     if message:
         msg_bytes = message.encode('utf-8', errors='replace') if isinstance(message, str) else message
         packet[4:4+min(len(msg_bytes), 180)] = msg_bytes[:180]
@@ -113,15 +105,12 @@ def get_logger(component_name=None):
     if component_name:
         logger_name = f"live_proxy.{component_name}"
     else:
-        # Try to get the calling module name if not explicitly specified
         frame = inspect.currentframe().f_back
         module = inspect.getmodule(frame)
         if module:
-            # Extract just the filename without extension
             module_name = module.__name__.split('.')[-1]
             logger_name = f"live_proxy.{module_name}"
         else:
-            # Default if detection fails
             logger_name = "live_proxy"
 
     return logging.getLogger(logger_name)
@@ -170,9 +159,9 @@ def posix_spawn_proc(cmd):
     import subprocess
     import time
 
-    stdin_r, stdin_w = os.pipe()    # child reads stdin  (FD 0) from here
-    stdout_r, stdout_w = os.pipe()  # child writes stdout (FD 1) here; parent reads
-    stderr_r, stderr_w = os.pipe()  # child writes stderr (FD 2) here; parent reads
+    stdin_r, stdin_w = os.pipe()
+    stdout_r, stdout_w = os.pipe()
+    stderr_r, stderr_w = os.pipe()
 
     stdin_w_ok = stdout_r_ok = stderr_r_ok = False
     try:
@@ -190,10 +179,6 @@ def posix_spawn_proc(cmd):
             setsid=True,
         )
 
-        # Parent ends must be nonblocking: greenlets select then read/write, and
-        # os.read / FileIO.read are not gevent-cooperative. A full stdin pipe or
-        # a select-then-read race on a reused empty pipe would otherwise block
-        # the whole worker thread.
         os.set_blocking(stdin_w, False)
         os.set_blocking(stdout_r, False)
         os.set_blocking(stderr_r, False)

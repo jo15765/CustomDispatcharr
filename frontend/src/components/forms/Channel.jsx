@@ -38,7 +38,7 @@ import {
 import { ListOrdered, SquarePlus, Undo2, X, Zap } from 'lucide-react';
 import ProgramPreview from '../ProgramPreview';
 import useEPGsStore from '../../store/epgs';
-import { FixedSizeList as List } from 'react-window';
+import { PickerList } from '../PickerList';
 import { USER_LEVEL_LABELS, USER_LEVELS } from '../../constants';
 import {
   showNotification,
@@ -66,8 +66,6 @@ const validationSchema = Yup.object({
   channel_group_id: Yup.string().required('Channel group is required'),
 });
 
-// Provider hint plus a reset-to-provider icon for auto-synced
-// channels; rendered as the field's `description` prop.
 const ProviderHintRow = ({ channel, field, formValue, hintText, onReset }) => {
   if (!hintText) return null;
   const overridden = isFormFieldOverridden(channel, field, formValue);
@@ -100,9 +98,6 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
   const logoListRef = useRef(null);
   const groupListRef = useRef(null);
 
-  // Local copy so in-modal mutations (clear overrides, etc.) update the
-  // form immediately. Reset on each open from `channelProp`; mutated in
-  // place with API responses.
   const [channel, setChannel] = useState(channelProp);
   useEffect(() => {
     setChannel(channelProp);
@@ -116,10 +111,8 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     isLoading: logosLoading,
   } = useChannelLogoSelection();
 
-  // Import the full logos store for duplicate checking
   const allLogos = useLogosStore((s) => s.logos);
 
-  // Ensure logos are loaded when component mounts
   useEffect(() => {
     ensureLogosLoaded();
   }, [ensureLogosLoaded]);
@@ -146,13 +139,13 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
   const handleLogoSuccess = ({ logo }) => {
     if (logo && logo.id) {
       setValue('logo_id', logo.id);
-      ensureLogosLoaded(); // Refresh logos
+      ensureLogosLoaded();
     }
     setLogoModalOpen(false);
   };
 
   const handleAutoMatchEpg = async () => {
-    // Only attempt auto-match for existing channels (editing mode)
+
     if (!channel || !channel.id) {
       showNotification({
         title: 'Info',
@@ -260,7 +253,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     }
 
     try {
-      // Try to find a logo that matches the EPG icon URL - check ALL logos to avoid duplicates
+
       const matchingLogo = Object.values(allLogos).find(
         (logo) => logo.url === tvg.icon_url
       );
@@ -273,7 +266,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
           color: 'green',
         });
       } else {
-        // Logo doesn't exist - create it
+
         showNotification({
           id: 'creating-logo',
           title: 'Creating Logo',
@@ -287,7 +280,6 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
             url: tvg.icon_url,
           };
 
-          // Create logo by calling the Logo API directly
           const newLogo = await createLogo(newLogoData);
 
           setValue('logo_id', newLogo.id);
@@ -352,7 +344,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
 
   const defaultValues = useMemo(
     () => getChannelFormDefaultValues(channel, channelGroups),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [channel]
   );
 
@@ -414,8 +406,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     if (!channel) return;
     try {
       const updated = await clearChannelOverrides(channel.id);
-      // Update local state first so the form reflects the cleared
-      // overrides immediately; the table-store refresh is best-effort.
+
       if (updated && typeof updated === 'object') {
         setChannel(updated);
       }
@@ -435,15 +426,13 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     }
   };
 
-  // Computed from live form values so per-field resets update the
-  // Clear-all button immediately, before submit.
   const watchedFormValues = watch();
   const overriddenFieldLabels = useMemo(() => {
     if (!channel) return [];
     return OVERRIDABLE_FIELDS.filter((field) =>
       isFormFieldOverridden(channel, field, watchedFormValues[field])
     ).map((field) => OVERRIDE_FIELD_LABELS[field]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [channel, JSON.stringify(watchedFormValues)]);
   const hasAnyOverride = overriddenFieldLabels.length > 0;
 
@@ -455,7 +444,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
       if (channel) {
         await handleEpgUpdate(channel, values, formattedValues, channelStreams);
       } else {
-        // New channel creation - use the standard method
+
         await addChannel({
           ...formattedValues,
           streams: channelStreams.map((stream) => stream.id),
@@ -473,8 +462,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     }
 
     if (saveFailed) {
-      // Keep the form open with the user's edits intact so they can correct
-      // a validation error without retyping.
+
       return;
     }
 
@@ -489,7 +477,6 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     reset();
     requeryChannels();
 
-    // Refresh channel profiles to update the membership information
     useChannelsStore.getState().fetchChannelProfiles();
 
     setTvgFilter('');
@@ -518,21 +505,18 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
   const { currentProgram, isLoadingProgram, hasFetchedProgram } =
     useEpgPreview(epgDataId);
 
-  // Memoize logo options to prevent infinite re-renders during background loading
   const logoOptions = useMemo(() => {
     const options = [{ id: '0', name: 'Default' }].concat(
       Object.values(channelLogos)
     );
     return options;
-  }, [channelLogos]); // Only depend on channelLogos object
+  }, [channelLogos]);
 
-  // Update the handler for when channel group modal is closed
   const handleChannelGroupModalClose = (newGroup) => {
     setChannelGroupModalOpen(false);
 
-    // If a new group was created and returned, update the form with it
     if (newGroup && newGroup.id) {
-      // Preserve all current form values while updating just the channel_group_id
+
       setValue('channel_group_id', `${newGroup.id}`);
     }
   };
@@ -541,14 +525,12 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
     return <></>;
   }
 
-  // Case- and accent-insensitive.
   const foldText = (text) =>
     text
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
 
-  // Every term must match, against name and id combined.
   const tvgFilterTerms = foldText(tvgFilter).split(/\s+/).filter(Boolean);
   const filteredTvgs = tvgs
     .filter((tvg) => tvg.epg_source == selectedEPG)
@@ -592,7 +574,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
             </Text>
           )}
           <Group justify="space-between" align="top">
-            {/* Col 1: Identity - Channel Name, Number, Group, Logo */}
+            {}
             <Stack gap="5" style={{ flex: 1, minWidth: 0 }}>
               <TextInput
                 id="name"
@@ -664,7 +646,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                 <Popover
                   opened={groupPopoverOpened}
                   onChange={setGroupPopoverOpened}
-                  // position="bottom-start"
+
                   withArrow
                 >
                   <PopoverTarget>
@@ -715,28 +697,23 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                     </Group>
 
                     <ScrollArea style={{ height: 200 }}>
-                      <List
-                        height={200} // Set max height for visible items
-                        itemCount={filteredGroups.length}
-                        itemSize={20} // Adjust row height for each item
+                      <PickerList
+                        height={200}
+                        itemSize={20}
                         width={200}
-                        ref={groupListRef}
+                        items={filteredGroups}
+                        listRef={groupListRef}
                       >
-                        {({ index, style }) => (
-                          <Box
-                            style={{ ...style, height: 20, overflow: 'hidden' }}
-                          >
+                        {(item) => (
+                          <Box style={{ height: 20, overflow: 'hidden' }}>
                             <Tooltip
                               openDelay={500}
-                              label={filteredGroups[index].name}
+                              label={item.name}
                               size="xs"
                             >
                               <UnstyledButton
                                 onClick={() => {
-                                  setValue(
-                                    'channel_group_id',
-                                    filteredGroups[index].id
-                                  );
+                                  setValue('channel_group_id', item.id);
                                   setGroupPopoverOpened(false);
                                 }}
                               >
@@ -748,13 +725,13 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                                     textOverflow: 'ellipsis',
                                   }}
                                 >
-                                  {filteredGroups[index].name}
+                                  {item.name}
                                 </Text>
                               </UnstyledButton>
                             </Tooltip>
                           </Box>
                         )}
-                      </List>
+                      </PickerList>
                     </ScrollArea>
                   </PopoverDropdown>
                 </Popover>
@@ -778,7 +755,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                   opened={logoPopoverOpened}
                   onChange={(opened) => {
                     setLogoPopoverOpened(opened);
-                    // Load all logos when popover is opened
+
                     if (opened) {
                       console.log(
                         'Popover opened, calling ensureLogosLoaded...'
@@ -786,7 +763,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                       ensureLogosLoaded();
                     }
                   }}
-                  // position="bottom-start"
+
                   withArrow
                 >
                   <PopoverTarget>
@@ -868,23 +845,21 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                           </Text>
                         </Center>
                       ) : (
-                        <List
-                          height={200} // Set max height for visible items
-                          itemCount={filteredLogos.length}
-                          itemSize={55} // Increased row height for logo + text
-                          style={{ width: '100%' }}
-                          ref={logoListRef}
+                        <PickerList
+                          height={200}
+                          itemSize={55}
+                          items={filteredLogos}
+                          listRef={logoListRef}
                         >
-                          {({ index, style }) => (
+                          {(item) => (
                             <div
                               style={{
-                                ...style,
                                 cursor: 'pointer',
                                 padding: '5px',
                                 borderRadius: '4px',
                               }}
                               onClick={() => {
-                                setValue('logo_id', filteredLogos[index].id);
+                                setValue('logo_id', item.id);
                                 setLogoPopoverOpened(false);
                               }}
                               onMouseEnter={(e) => {
@@ -900,12 +875,12 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                                 style={{ flexDirection: 'column', gap: '2px' }}
                               >
                                 <img
-                                  src={filteredLogos[index].cache_url || logo}
+                                  src={item.cache_url || logo}
                                   height="30"
                                   style={{ maxWidth: 80, objectFit: 'contain' }}
-                                  alt={filteredLogos[index].name || 'Logo'}
+                                  alt={item.name || 'Logo'}
                                   onError={(e) => {
-                                    // Fallback to default logo if image fails to load
+
                                     if (e.target.src !== logo) {
                                       e.target.src = logo;
                                     }
@@ -922,12 +897,12 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                                     whiteSpace: 'nowrap',
                                   }}
                                 >
-                                  {filteredLogos[index].name || 'Default'}
+                                  {item.name || 'Default'}
                                 </Text>
                               </Center>
                             </div>
                           )}
-                        </List>
+                        </PickerList>
                       )}
                     </ScrollArea>
                   </PopoverDropdown>
@@ -953,7 +928,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
 
             <Divider size="sm" orientation="vertical" />
 
-            {/* Col 2: Guide Data - TVG-ID, Gracenote StationId, EPG, Program Preview */}
+            {}
             <Stack
               gap="5"
               style={{ flex: 1, minWidth: 0 }}
@@ -1099,7 +1074,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                     rightSection={
                       <Tooltip label="Use dummy EPG">
                         <ActionIcon
-                          // color={theme.tailwind.green[5]}
+
                           color="white"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -1133,7 +1108,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                       mb="xs"
                     />
 
-                    {/* Filter Input */}
+                    {}
                     <TextInput
                       label="Filter"
                       name="tvg-filter"
@@ -1148,46 +1123,38 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
                   </Group>
 
                   <ScrollArea style={{ height: 200 }}>
-                    <List
-                      height={200} // Set max height for visible items
-                      itemCount={filteredTvgs.length}
-                      itemSize={40} // Adjust row height for each item
-                      style={{ width: '100%' }}
-                      ref={listRef}
+                    <PickerList
+                      height={200}
+                      itemSize={40}
+                      items={filteredTvgs}
+                      listRef={listRef}
                     >
-                      {({ index, style }) => (
-                        <div style={style}>
-                          <Button
-                            key={filteredTvgs[index].id}
-                            variant="subtle"
-                            color="gray"
-                            style={{ width: '100%' }}
-                            justify="left"
-                            size="xs"
-                            onClick={() => {
-                              if (filteredTvgs[index].id == '0') {
-                                setValue('epg_data_id', null);
-                              } else {
-                                setValue('epg_data_id', filteredTvgs[index].id);
-                                // Also update selectedEPG to match the EPG source of the selected tvg
-                                if (filteredTvgs[index].epg_source) {
-                                  setSelectedEPG(
-                                    `${filteredTvgs[index].epg_source}`
-                                  );
-                                }
+                      {(item) => (
+                        <Button
+                          key={item.id}
+                          variant="subtle"
+                          color="gray"
+                          style={{ width: '100%' }}
+                          justify="left"
+                          size="xs"
+                          onClick={() => {
+                            if (item.id == '0') {
+                              setValue('epg_data_id', null);
+                            } else {
+                              setValue('epg_data_id', item.id);
+                              if (item.epg_source) {
+                                setSelectedEPG(`${item.epg_source}`);
                               }
-                              setEpgPopoverOpened(false);
-                            }}
-                          >
-                            {filteredTvgs[index].name &&
-                            filteredTvgs[index].tvg_id
-                              ? `${filteredTvgs[index].name} (${filteredTvgs[index].tvg_id})`
-                              : filteredTvgs[index].name ||
-                                filteredTvgs[index].tvg_id}
-                          </Button>
-                        </div>
+                            }
+                            setEpgPopoverOpened(false);
+                          }}
+                        >
+                          {item.name && item.tvg_id
+                            ? `${item.name} (${item.tvg_id})`
+                            : item.name || item.tvg_id}
+                        </Button>
                       )}
-                    </List>
+                    </PickerList>
                   </ScrollArea>
                 </PopoverDropdown>
               </Popover>
@@ -1206,7 +1173,7 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
 
             <Divider size="sm" orientation="vertical" />
 
-            {/* Col 3: Behavior/Access - Stream Profile, User Level, Radio, Mature Content, Hidden */}
+            {}
             <Stack justify="flex-start" style={{ flex: 1, minWidth: 0 }}>
               <Select
                 id="stream_profile_id"

@@ -63,8 +63,6 @@ def _make_stream(account, group, name="ESPN", tvg_id="espn", stream_chno=None):
 
 
 def _sync(account):
-    # Use a scan_start_time prior to the freshly-created streams so
-    # `last_seen__gte=scan_start_time` includes them.
     return sync_auto_channels(
         account.id,
         scan_start_time=(timezone.now() - timezone.timedelta(minutes=1)).isoformat(),
@@ -89,7 +87,6 @@ class CustomPropertiesTypeHandlingTests(TestCase):
     def test_group_custom_properties_as_string_does_not_abort_sync(self):
         account = _make_account()
         group = _make_group(name="Sports")
-        # Deliberately stored as a JSON-encoded string (reproducing #432).
         _attach_group_to_account(
             account,
             group,
@@ -99,16 +96,9 @@ class CustomPropertiesTypeHandlingTests(TestCase):
 
         result = _sync(account)
 
-        # Post-fix: sync does not abort with an error and the stream is
-        # processed normally. Pre-fix this returned "Auto sync error: ...".
         self.assertEqual(result.get("status"), "ok")
 
     def test_group_custom_properties_as_string_with_streams_still_creates_channels(self):
-        # Tighter version of the first test: with a real stream attached to
-        # the group, the pre-fix failure aborts before creating the channel.
-        # Post-fix, the channel is created normally and the string-typed
-        # custom_properties is treated as an empty dict (no custom regex,
-        # no group_override, etc.).
         account = _make_account()
         group = _make_group(name="Sports")
         _attach_group_to_account(
@@ -154,8 +144,6 @@ class NullAutoCreatedByOrphanTests(TestCase):
             auto_created_by=None,
         )
 
-        # Run sync with no streams; normal orphan cleanup only deletes rows
-        # scoped to the account. The NULL-owner row should still be there.
         _sync(account)
 
         orphan.refresh_from_db()
@@ -195,8 +183,6 @@ class AccountDeleteCleanupTests(TestCase):
         client.force_authenticate(user=admin)
         response = client.delete(f"/api/m3u/accounts/{account.id}/")
 
-        # Cascade returns 200 with the deleted count body so the UI can
-        # toast the number of channels removed alongside the account.
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data.get("deleted_channels"), 1)
         self.assertEqual(
@@ -235,8 +221,6 @@ class AccountDeleteCleanupTests(TestCase):
             f"/api/m3u/accounts/{account.id}/?cleanup_channels=true"
         )
 
-        # Cleanup returns 200 with the deleted count body (so the UI can
-        # toast "Deleted N channels"). Without cleanup it would be 204.
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data.get("deleted_channels"), 2)
         self.assertEqual(
@@ -386,7 +370,6 @@ class RangeEnforcementTests(TestCase):
         account = _make_account()
         group = _make_group(name="Sports")
         rel = _attach_group_to_account(account, group)
-        # Range holds 2 slots: 100, 101.
         rel.auto_sync_channel_start = 100
         rel.auto_sync_channel_end = 101
         rel.save()
@@ -405,11 +388,6 @@ class RangeEnforcementTests(TestCase):
             self.assertEqual(detail["reason"], "RANGE_EXHAUSTED")
 
     def test_used_numbers_seed_includes_override_pinned_values(self):
-        # Channel A has override.channel_number=42 pinning effective #42
-        # globally. Sync creating a new channel B in fixed mode starting
-        # at 1 must skip 42; otherwise B's raw channel_number=42 collides
-        # with A's effective number, producing duplicate output entries
-        # at the same channel number.
         from apps.channels.models import ChannelOverride
 
         account = _make_account()
@@ -418,7 +396,6 @@ class RangeEnforcementTests(TestCase):
         rel.auto_sync_channel_start = 1.0
         rel.save()
 
-        # A: pre-existing manual channel with override pinning #42.
         a = Channel.objects.create(
             channel_number=999.0,
             name="UserPinned",
@@ -428,7 +405,6 @@ class RangeEnforcementTests(TestCase):
         )
         ChannelOverride.objects.create(channel=a, channel_number=42.0)
 
-        # Provide enough new streams to walk past 42 in fixed mode.
         for i in range(45):
             _make_stream(account, group, name=f"S{i}", tvg_id=f"s{i}")
 
@@ -448,20 +424,14 @@ class RangeEnforcementTests(TestCase):
         )
 
     def test_provider_mode_numberless_fallback_uses_visible_start(self):
-        # In provider mode the visible "Start #" is channel_numbering_fallback,
-        # so a numberless stream's fallback walks from there, not from the
-        # hidden auto_sync_channel_start (set far above the range here to prove
-        # it is ignored).
-        # Fail signature: 0 channels created, or a channel below 100 = fallback
-        # seeded from the wrong field.
         account = _make_account()
         group = _make_group(name="Sports")
         rel = _attach_group_to_account(account, group)
-        rel.auto_sync_channel_start = 5000  # hidden; must be ignored
+        rel.auto_sync_channel_start = 5000
         rel.auto_sync_channel_end = 200
         rel.custom_properties = {
             "channel_numbering_mode": "provider",
-            "channel_numbering_fallback": 100,  # the visible "Start #"
+            "channel_numbering_fallback": 100,
         }
         rel.save()
 
@@ -491,8 +461,6 @@ class ReservationBehaviorTests(TestCase):
     """
 
     def test_self_reservation_lets_group_use_its_own_range(self):
-        # A group with a range assigns within that range. This is the
-        # baseline case the UI advisory is built around.
         account = _make_account()
         group = _make_group(name="Sports")
         rel = _attach_group_to_account(account, group)
@@ -520,9 +488,6 @@ class ReservationBehaviorTests(TestCase):
         )
 
     def test_overlapping_ranges_cooperate_when_no_existing_channels(self):
-        # Two groups with overlapping ranges but no pre-existing channels
-        # in the overlap should both be able to fill numbers in the shared
-        # range. Sync only avoids actual occupancy, not declared intent.
         account_a = _make_account(name="Provider A")
         account_b = _make_account(name="Provider B")
         group_a = _make_group(name="Entertainment A")
@@ -538,8 +503,6 @@ class ReservationBehaviorTests(TestCase):
         rel_b.auto_sync_channel_end = 10
         rel_b.save()
 
-        # 3 streams in A, 3 in B. With shared range 1-10 and no prior
-        # occupancy, A fills some numbers, B fills the remaining free ones.
         for i in range(3):
             _make_stream(account_a, group_a, name=f"A{i}", tvg_id=f"a{i}")
             _make_stream(account_b, group_b, name=f"B{i}", tvg_id=f"b{i}")
@@ -553,7 +516,6 @@ class ReservationBehaviorTests(TestCase):
             )
         )
         self.assertEqual(len(all_numbers), 6)
-        # All numbers are unique and all fit inside the shared range.
         self.assertEqual(len(set(all_numbers)), 6)
         self.assertTrue(
             all(1 <= n <= 10 for n in all_numbers),
@@ -610,8 +572,6 @@ class NumbersInRangeLookupTests(TestCase):
         self.assertEqual(response.data["occupants"], [])
 
     def test_single_number_lookup_when_end_omitted(self):
-        # Mirrors the case where the user has set Start # but not End #.
-        # Endpoint should treat omitted end as a single-number lookup.
         group = _make_group(name="Sports")
         Channel.objects.create(
             name="CNN", channel_number=100, channel_group=group
@@ -636,7 +596,6 @@ class NumbersInRangeLookupTests(TestCase):
         ChannelOverride.objects.create(channel=ch, channel_number=777)
         client = self._client()
 
-        # Raw value 500 must NOT match - overrides are authoritative.
         miss = client.get(
             "/api/channels/channels/numbers-in-range/?start=500&end=500"
         )
@@ -651,9 +610,6 @@ class NumbersInRangeLookupTests(TestCase):
         )
 
     def test_response_includes_group_account_and_override_flags(self):
-        # The frontend uses these three fields to decide whether a hit is
-        # a genuine collision or the expected output of the group it's
-        # currently configuring. The endpoint must carry them through.
         account = _make_account()
         group = _make_group(name="Sports")
         Channel.objects.create(
@@ -678,11 +634,6 @@ class NumbersInRangeLookupTests(TestCase):
         self.assertFalse(occupant["has_channel_number_override"])
 
     def test_group_override_channel_reports_target_group(self):
-        # When auto-sync routes channels into a different group via
-        # group_override, the occupant's channel_group_id is the override
-        # target, not the source group being configured. The frontend relies
-        # on this to recognize override-routed channels as the config's own
-        # output (effectiveSyncGroupId), so the warning does not flag them.
         account = _make_account()
         source = _make_group(name="SourceGrp")
         target = _make_group(name="TargetGrp")
@@ -706,9 +657,6 @@ class NumbersInRangeLookupTests(TestCase):
         self.assertEqual(occupant["auto_created_by_account_id"], account.id)
 
     def test_manual_channel_exposed_with_auto_created_false(self):
-        # Manual channels are always a real collision worth surfacing.
-        # The response must flag them with auto_created=False and a null
-        # account id so the frontend classifier warns.
         group = _make_group(name="Sports")
         Channel.objects.create(
             name="MyManual", channel_number=100, channel_group=group
@@ -724,8 +672,6 @@ class NumbersInRangeLookupTests(TestCase):
         self.assertIsNone(occupant["auto_created_by_account_id"])
 
     def test_results_are_capped_at_50_entries(self):
-        # The endpoint caps at 50 to keep payloads bounded; the frontend
-        # only needs to know whether any unfiltered occupants remain.
         group = _make_group(name="Sports")
         for i in range(60):
             Channel.objects.create(
@@ -787,7 +733,6 @@ class RegexPreviewTests(TestCase):
         self.assertEqual(response.data["find_match_count"], 2)
         names = sorted(m["before"] for m in response.data["find_matches"])
         self.assertEqual(names, ["ESPN HD", "Fox Sports HD"])
-        # Replacement is correctly applied in the after field.
         self.assertEqual(
             sorted(m["after"] for m in response.data["find_matches"]),
             ["ESPN", "Fox Sports"],
@@ -797,10 +742,6 @@ class RegexPreviewTests(TestCase):
         self.assertFalse(response.data["scan_limit_hit"])
 
     def test_find_replace_applies_numbered_capture_group(self):
-        # The replace field accepts JS-style $1 backreferences, but the regex
-        # engine expects \1. Without the conversion the preview echoes the
-        # literal "$1", so the previewed "after" disagrees with the name the
-        # live rename produces.
         account = self._make_account()
         group = _make_group(name="Sports")
         Stream.objects.create(
@@ -824,9 +765,6 @@ class RegexPreviewTests(TestCase):
         self.assertNotIn("$1", after)
 
     def test_preview_after_matches_live_sync_rename(self):
-        # Guards the defect class: the preview and the live rename are
-        # separate code paths that must convert the replacement identically,
-        # so the preview can never promise an output the sync would not yield.
         name = "High Limit Racing at Eagle @ Jun 9 7:00 PM"
         account = self._make_account()
         group = _make_group(name="Racing")
@@ -857,10 +795,6 @@ class RegexPreviewTests(TestCase):
         self.assertEqual(preview_after, "High Limit Racing at Eagle")
 
     def test_regex_engine_pattern_transforms_in_preview(self):
-        # Both the preview and the live rename use the regex module, which is
-        # more permissive than stdlib re and matches the JS-style syntax the UI
-        # authors. A quantified anchor like "^*" (which stdlib re rejects)
-        # compiles and transforms rather than reporting an error.
         account = self._make_account()
         group = _make_group(name="Sports")
         Stream.objects.create(
@@ -880,17 +814,11 @@ class RegexPreviewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("find_error", response.data)
         self.assertEqual(response.data["find_match_count"], 1)
-        # ^* matches the empty string at every position, so the literal $
-        # replacement is inserted between characters.
         self.assertEqual(
             response.data["find_matches"][0]["after"], "$D$o$c$9$5$"
         )
 
     def test_preview_and_sync_agree_on_regex_only_pattern(self):
-        # Parity guard for the engine alignment: a pattern valid in regex but
-        # not stdlib re must transform identically in the sync and the preview,
-        # rather than diverging (the sync no longer silently keeps the
-        # original name for these patterns).
         name = "Doc95"
         account = self._make_account()
         group = _make_group(name="Docs")
@@ -965,9 +893,6 @@ class RegexPreviewTests(TestCase):
         self.assertEqual(response.data["find_matches"], [])
 
     def test_invalid_find_pattern_returns_error_field(self):
-        # The endpoint reports compile errors via response fields rather
-        # than 400 so the UI can surface them inline without the request
-        # being treated as a hard failure.
         account = self._make_account()
         group = _make_group(name="Sports")
         Stream.objects.create(
@@ -988,9 +913,6 @@ class RegexPreviewTests(TestCase):
         self.assertIn("find_error", response.data)
 
     def test_scan_limit_hit_when_group_exceeds_5000_streams(self):
-        # Build a group with 5050 streams so we cross the SCAN_CAP boundary.
-        # The endpoint must still return promptly and flag scan_limit_hit
-        # so the UI can disclose that the preview isn't full coverage.
         account = self._make_account()
         group = _make_group(name="Bigly")
         Stream.objects.bulk_create(
@@ -1023,8 +945,6 @@ class RegexPreviewTests(TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_exclude_returns_matched_names_with_count(self):
-        # Exclude pattern returns the streams it would remove, mirroring
-        # the include preview shape so the UI can render both side-by-side.
         account = self._make_account()
         group = _make_group(name="Sports")
         for name in ["Sports Live", "Sports TEST", "Sports BACKUP"]:
@@ -1074,7 +994,6 @@ class ExcludeRegexSyncTests(TestCase):
         result = _sync(account)
 
         self.assertEqual(result["status"], "ok")
-        # Only Sports Live and Sports Pro should have been turned into channels.
         names = sorted(
             Channel.objects.filter(
                 channel_group=group,
@@ -1085,8 +1004,6 @@ class ExcludeRegexSyncTests(TestCase):
         self.assertEqual(names, ["Sports Live", "Sports Pro"])
 
     def test_invalid_exclude_pattern_does_not_abort_sync(self):
-        # Bad regex must be logged + ignored, not crash the sync. The
-        # streams are imported as if no exclude filter was set.
         account = _make_account()
         group = _make_group(name="Sports")
         rel = _attach_group_to_account(
@@ -1147,9 +1064,6 @@ class ChannelOverrideClearResponseTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.data["override"])
-        # The effective name must come from the provider value now that
-        # the override is gone, not the cached override that was still
-        # attached to the in-memory instance.
         self.assertEqual(response.data["effective_name"], "ProviderName")
 
 
@@ -1164,9 +1078,6 @@ class HiddenChannelPreservationTests(TestCase):
     """
 
     def test_hidden_channel_survives_when_its_stream_disappears(self):
-        # Build a channel auto-created from a stream that exists in the
-        # group, then mark it hidden, then run a sync where the stream is
-        # absent from the current scan window. The channel must remain.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -1194,10 +1105,6 @@ class HiddenChannelPreservationTests(TestCase):
         )
         ChannelStream.objects.create(channel=ch, stream=stream, order=0)
 
-        # Sync's scan_start_time is now (stream's last_seen is older,
-        # so the stream is excluded from current_streams - simulating
-        # the provider dropping it). Without the hidden_from_output guard, the
-        # channel would be cleaned up here.
         result = _sync(account)
 
         self.assertEqual(result["status"], "ok")
@@ -1208,10 +1115,6 @@ class HiddenChannelPreservationTests(TestCase):
         )
 
     def test_visible_channel_for_disappeared_stream_is_still_deleted(self):
-        # The hide-preservation rule must not accidentally apply to
-        # visible channels - those should still get cleaned up when
-        # their source stream goes away. Otherwise sync would never
-        # remove anything.
         account = _make_account()
         group = _make_group(name="Sports")
         rel = _attach_group_to_account(account, group)
@@ -1270,10 +1173,6 @@ class CompactNumberingTests(TestCase):
         return account, group, rel
 
     def test_full_sync_packs_visible_and_releases_hidden(self):
-        # Five streams, three of which produce visible channels and two of
-        # which we mark hidden after the first sync. Compact pack should
-        # leave the three visible channels at 100/101/102 and NULL out the
-        # hidden ones.
         account, group, rel = self._compact_account_with_group(
             start=100, end=110
         )
@@ -1284,7 +1183,6 @@ class CompactNumberingTests(TestCase):
         self.assertEqual(first["status"], "ok")
         self.assertEqual(first["channels_created"], 5)
 
-        # Hide two of the resulting channels.
         hidden_targets = list(
             Channel.objects.filter(
                 auto_created=True, auto_created_by=account
@@ -1294,7 +1192,6 @@ class CompactNumberingTests(TestCase):
             id__in=[c.id for c in hidden_targets]
         ).update(hidden_from_output=True)
 
-        # Re-run sync; compact pack runs at the end.
         _sync(account)
 
         nums = sorted(
@@ -1319,9 +1216,6 @@ class CompactNumberingTests(TestCase):
         )
 
     def test_override_pinned_number_survives_compact_pass(self):
-        # Channel B has a channel_number override of 105. After compact
-        # pack, B's effective number stays at 105, and the other visible
-        # channels get packed around it (skipping 105 in the pool).
         from apps.channels.models import ChannelOverride
 
         account, group, rel = self._compact_account_with_group(
@@ -1342,9 +1236,6 @@ class CompactNumberingTests(TestCase):
 
         _sync(account)
 
-        # Override-pinned channel: raw cleared to None (override controls
-        # effective). The other three channels packed into 100/101/102 -
-        # skipping 105 because the override reserved it.
         non_pinned = sorted(
             float(n)
             for n in Channel.objects.filter(
@@ -1359,9 +1250,6 @@ class CompactNumberingTests(TestCase):
         self.assertIsNone(pinned.channel_number)
 
     def test_unhide_signal_assigns_immediately(self):
-        # Toggle hide → unhide on a single channel; the post_save signal
-        # under compact mode should give it a number from the range
-        # without requiring a sync pass to run.
         account, group, rel = self._compact_account_with_group(
             start=100, end=110
         )
@@ -1381,10 +1269,6 @@ class CompactNumberingTests(TestCase):
         self.assertEqual(ch.channel_number, 100)
 
     def test_repack_endpoint_packs_around_overrides(self):
-        # Simulate a user who set overrides on a couple of channels to
-        # pin specific numbers and then clicks Re-pack to compact the
-        # rest. Override-pinned channels survive; everything else fills
-        # the remaining slots in order.
         from rest_framework.test import APIClient
         from apps.accounts.models import User
         from apps.channels.models import ChannelOverride
@@ -1392,18 +1276,16 @@ class CompactNumberingTests(TestCase):
         account, group, rel = self._compact_account_with_group(
             start=100, end=110
         )
-        # Six visible channels, no overrides
         channels = [
             Channel.objects.create(
                 name=f"C{i}",
-                channel_number=200 + i,  # arbitrary starting numbers
+                channel_number=200 + i,
                 channel_group=group,
                 auto_created=True,
                 auto_created_by=account,
             )
             for i in range(6)
         ]
-        # Pin two of them via override
         ChannelOverride.objects.create(channel=channels[0], channel_number=110)
         ChannelOverride.objects.create(channel=channels[1], channel_number=105)
 
@@ -1417,11 +1299,8 @@ class CompactNumberingTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        # 4 non-pinned channels assigned, no failures
         self.assertEqual(response.data["assigned"], 4)
         self.assertEqual(response.data["failed"], 0)
-        # Non-pinned channels get the lowest available numbers in the
-        # range, skipping 105 and 110 (override reservations).
         non_pinned_nums = sorted(
             Channel.objects.filter(
                 id__in=[c.id for c in channels[2:]]
@@ -1430,9 +1309,6 @@ class CompactNumberingTests(TestCase):
         self.assertEqual(non_pinned_nums, [100, 101, 102, 103])
 
     def test_repack_reports_failed_when_range_too_small(self):
-        # Range covers 3 slots but visible channels need 5; the extra 2
-        # are reported as failed and have their channel_number set to
-        # None so their state is unambiguous.
         account, group, rel = self._compact_account_with_group(
             start=100, end=102
         )
@@ -1450,7 +1326,6 @@ class CompactNumberingTests(TestCase):
         result = repack_group(rel)
         self.assertEqual(result["assigned"], 3)
         self.assertEqual(result["failed"], 2)
-        # Those that didn't fit got their channel_number nulled
         nulled = Channel.objects.filter(
             channel_group=group,
             channel_number__isnull=True,
@@ -1458,13 +1333,6 @@ class CompactNumberingTests(TestCase):
         self.assertEqual(nulled, 2)
 
     def test_assign_releases_lock_on_outer_atomic_rollback(self):
-        # The Redis-backed task lock is not transactional, so a release
-        # scheduled via `transaction.on_commit` is silently discarded
-        # when the caller's outer atomic rolls back. This left the lock
-        # held until its 5-minute TTL expired and silently blocked all
-        # subsequent syncs for the affected account. The function now
-        # releases via try/finally so the lock comes back regardless
-        # of outer transaction state.
         from unittest.mock import patch
         from django.db import transaction
         from apps.channels.compact_numbering import (
@@ -1483,25 +1351,19 @@ class CompactNumberingTests(TestCase):
             hidden_from_output=False,
         )
 
-        # Make sure the lock starts free.
         release_task_lock("refresh_single_m3u_account", account.id)
 
         try:
             with transaction.atomic():
                 assign_compact_numbers_for_channels([ch.id])
-                # Simulate downstream work in the outer atomic blowing up
-                # AFTER the inner assignment succeeded.
                 raise RuntimeError("simulated downstream failure")
         except RuntimeError:
             pass
 
-        # If the lock is still held, the next acquire returns False and
-        # subsequent syncs would silently skip auto-sync.
         self.assertTrue(
             acquire_task_lock("refresh_single_m3u_account", account.id),
             "Lock leaked after outer atomic rollback",
         )
-        # Clean up so other tests in this class are not affected.
         release_task_lock("refresh_single_m3u_account", account.id)
 
 
@@ -1551,8 +1413,6 @@ class OverrideChannelNumberValidationTests(TestCase):
         )
 
     def test_override_channel_number_reusing_own_is_allowed(self):
-        # Editing an override and re-submitting the same number the channel
-        # already effectively holds must succeed (no "conflicts with itself").
         from rest_framework.test import APIClient
         from apps.accounts.models import User
 
@@ -1596,8 +1456,6 @@ class SyncPerformanceRegressionTests(TestCase):
         group = _make_group(name="Sports")
         _attach_group_to_account(account, group)
 
-        # Seed 10 streams with 3 distinct logo URLs so the batch cache has
-        # an interesting ratio of cache hits to misses.
         logo_urls = [
             "http://logos.example.com/a.png",
             "http://logos.example.com/b.png",
@@ -1614,12 +1472,6 @@ class SyncPerformanceRegressionTests(TestCase):
                 last_seen=timezone.now(),
             )
 
-        # Count Logo queries during the sync. Without batching, this would
-        # issue at least one SELECT per stream (10+) plus 10 separate INSERTs.
-        # With batching, a single SELECT populates the cache for all 3 URLs
-        # and each new Logo row requires one INSERT (the get_or_create miss
-        # path). Allow headroom for the initial cache-populate query and
-        # per-insert overhead, but keep the total well below the N+1 count.
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
@@ -1632,8 +1484,6 @@ class SyncPerformanceRegressionTests(TestCase):
         ]
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["channels_created"], 10)
-        # Target: at most ~6 Logo-related queries for 10 streams / 3 urls.
-        # Without the batch cache the count would be 10+ SELECTs + 3 INSERTs.
         self.assertLessEqual(
             len(logo_queries),
             8,
@@ -2032,8 +1882,6 @@ class OrphanCleanupModeTests(TestCase):
         account.save()
 
     def test_default_mode_when_key_absent_is_always(self):
-        # Account with no custom_properties.orphan_channel_cleanup value
-        # behaves like "always": orphans get cleaned up.
         account = _make_account()
         group = _make_group(name="Sports")
         _attach_group_to_account(account, group)
@@ -2147,8 +1995,6 @@ class OrphanCleanupModeTests(TestCase):
         )
 
     def test_hidden_channels_universally_preserved(self):
-        # Hidden orphans must survive in every mode, including the
-        # default "always" mode.
         for mode in ("always", "preserve_customized", "never"):
             with self.subTest(mode=mode):
                 account = _make_account(name=f"Provider-{mode}")
@@ -2206,9 +2052,6 @@ class MultiStreamChannelTests(TestCase):
         rel.auto_sync_channel_start = 100
         rel.save()
 
-        # Two streams in the same group, same account, attached to one
-        # auto-created channel. Stream A is current, Stream B is stale
-        # (provider dropped it).
         stream_a = Stream.objects.create(
             name="StarMovie HD",
             url="http://example.com/star-a.m3u8",
@@ -2235,10 +2078,6 @@ class MultiStreamChannelTests(TestCase):
         ChannelStream.objects.create(channel=ch, stream=stream_a, order=0)
         ChannelStream.objects.create(channel=ch, stream=stream_b, order=1)
 
-        # Sync sees stream_a as current (live) and stream_b as gone.
-        # Stream_a means the channel is still wanted; the channel must
-        # survive. Direct DB check works on both old and new sync return
-        # shapes (baseline returns a string, overhaul returns a dict).
         _sync(account)
 
         self.assertTrue(
@@ -2248,12 +2087,6 @@ class MultiStreamChannelTests(TestCase):
         )
 
     def test_channel_with_two_streams_metadata_consistent_after_sync(self):
-        # When two ChannelStream rows resolve to the same Channel,
-        # in-memory mutations from each iteration must land on the SAME
-        # Channel instance so the post-loop bulk_update writes the
-        # merged final state. With per-row Channel instances (the bug),
-        # later iterations would mutate a different in-memory copy and
-        # those changes would be lost.
 
         account = _make_account()
         group = _make_group(name="Sports")
@@ -2261,9 +2094,6 @@ class MultiStreamChannelTests(TestCase):
         rel.auto_sync_channel_start = 100
         rel.save()
 
-        # Two streams attached to the same channel, both currently
-        # served by the provider. Each carries different tvg_id so the
-        # sync code wants to update the channel's tvg_id field.
         stream_a = Stream.objects.create(
             name="SportsCh HD",
             url="http://example.com/sports-a.m3u8",
@@ -2294,11 +2124,6 @@ class MultiStreamChannelTests(TestCase):
         _sync(account)
 
         ch.refresh_from_db()
-        # The channel exists, was updated, and either tvg_id ('sports-a'
-        # or 'sports-b') is acceptable - the key invariant is that it is
-        # NOT 'initial' (the pre-sync value), which would mean updates
-        # were silently dropped because they targeted a different
-        # in-memory instance than the one bulk_update'd.
         self.assertNotEqual(
             ch.tvg_id,
             "initial",
@@ -2331,9 +2156,6 @@ class HiddenChannelNumberCollisionTests(TestCase):
         rel_b.auto_sync_channel_start = 100
         rel_b.save()
 
-        # A hidden auto-created channel pinned at #100 in group_a.
-        # Its source stream is gone (last_seen old), but hidden_from_output=True
-        # protects the channel from cleanup.
         old_seen = timezone.now() - timedelta(days=1)
         Stream.objects.create(
             name="HiddenStream",
@@ -2352,9 +2174,6 @@ class HiddenChannelNumberCollisionTests(TestCase):
             hidden_from_output=True,
         )
 
-        # A NEW stream in group_b, no channel yet. Sync should create a
-        # channel for it and pick its number. If hidden_ch's number is
-        # free (the bug), this new channel would also get 100, colliding.
         Stream.objects.create(
             name="NewStream",
             url="http://example.com/new.m3u8",
@@ -2373,7 +2192,6 @@ class HiddenChannelNumberCollisionTests(TestCase):
         ).first()
         self.assertIsNotNone(new_ch, "Sync did not create a channel for the new stream")
 
-        # Both rows must coexist with DIFFERENT channel_numbers.
         hidden_ch.refresh_from_db()
         self.assertNotEqual(
             new_ch.channel_number,
@@ -2396,7 +2214,6 @@ class HDHRLineupNullChannelNumberTests(TestCase):
     """
 
     def test_legacy_lineup_skips_channels_with_null_effective_number(self):
-        # Set up two channels: one with a number, one without.
         account = _make_account()
         group = _make_group(name="Legacy")
         with_number = Channel.objects.create(
@@ -2426,7 +2243,6 @@ class HDHRLineupNullChannelNumberTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         body = response.json() if hasattr(response, "json") else response.data
-        # Body is a list of {GuideNumber, GuideName, URL, ...}
         guide_numbers = {entry.get("GuideNumber") for entry in body}
         self.assertIn(
             "42", guide_numbers, "Numbered channel must appear in lineup"
@@ -2461,7 +2277,6 @@ class DuplicateOverrideChannelNumberAllowedTests(TestCase):
             username="dup_override_admin", password="x", user_level=10
         )
 
-        # Existing channel claiming #50 by raw channel_number.
         Ch.objects.create(
             name="Existing",
             channel_number=50,
@@ -2511,7 +2326,6 @@ class EPGDispatchExistingChannelTests(TestCase):
         rel.auto_sync_channel_start = 100
         rel.save()
 
-        # First sync: create channel with one tvg_id.
         s1 = Stream.objects.create(
             name="EPGCh",
             url="http://example.com/epg.m3u8",
@@ -2525,17 +2339,9 @@ class EPGDispatchExistingChannelTests(TestCase):
         ch = Channel.objects.get(
             auto_created=True, auto_created_by=account
         )
-        # Force epg_data divergence on the next sync by changing the
-        # stream's tvg_id (the resolver will see a different EPG link).
-        # Without changing the actual EPG resolution logic here we just
-        # set epg_data_id to something different in DB and verify the
-        # next sync detects the change via update_fields="epg_data" in
-        # the dirty set; the dispatch loop must fire.
         ch.epg_data_id = None
         ch.save(update_fields=["epg_data"])
 
-        # Update the stream's tvg_id so the resolver picks up a new
-        # EPGData on the next sync.
         from apps.epg.models import EPGData, EPGSource
 
         src = EPGSource.objects.create(
@@ -2544,15 +2350,12 @@ class EPGDispatchExistingChannelTests(TestCase):
         new_epg = EPGData.objects.create(
             tvg_id="initial-tvg", name="EPGCh", epg_source=src
         )
-        # Sync should now associate ch with new_epg via tvg_id match.
 
         with patch(
             "apps.epg.tasks.parse_programs_for_tvg_id.delay"
         ) as mock_dispatch:
             _sync(account)
 
-        # The exact number of calls is 1 per unique epg_data_id; for one
-        # changed channel that is at least 1 call.
         called_for = {c.args[0] for c in mock_dispatch.call_args_list}
         self.assertIn(
             new_epg.id,
@@ -2572,8 +2375,6 @@ class Migration0037DemoteOrphansTests(TestCase):
     """
 
     def test_orphan_with_no_streams_is_demoted_not_deleted(self):
-        # Create an orphaned auto-created channel with no streams. This
-        # is the case that a delete-on-orphan strategy would silently lose.
         ch = Channel.objects.create(
             name="OrphanGhost",
             channel_number=999,
@@ -2581,10 +2382,6 @@ class Migration0037DemoteOrphansTests(TestCase):
             auto_created_by=None,
         )
 
-        # The migration's backfill function takes (apps, schema_editor)
-        # where `apps` is normally the historical app registry. For this
-        # unit test we call with the live registry. The migration file
-        # name starts with a digit so it must be loaded via importlib.
         from importlib import import_module
         from django.apps import apps as django_apps
 
@@ -2654,10 +2451,6 @@ class CompactNumberingWithGroupOverrideTests(TestCase):
         )
 
     def test_hide_releases_slot_under_group_override(self):
-        # Fail signature: channel_number stays populated after hide =
-        # release_compact_number_on_hide bailed because
-        # get_group_relation_for_channel returned None for the override
-        # target group.
         account, source, target, rel = self._override_setup()
         ch = self._auto_channel(account, target, number=100)
 
@@ -2672,8 +2465,6 @@ class CompactNumberingWithGroupOverrideTests(TestCase):
         )
 
     def test_unhide_assigns_slot_under_group_override(self):
-        # Fail signature: channel_number stays None after unhide =
-        # assign_compact_number_on_unhide bailed on the override target.
         account, source, target, rel = self._override_setup()
         ch = self._auto_channel(account, target, number=None, hidden=True)
 
@@ -2689,8 +2480,6 @@ class CompactNumberingWithGroupOverrideTests(TestCase):
         )
 
     def test_repack_sees_channels_under_override_target(self):
-        # Fail signature: assigned=0 = _repack_inner filtered on the source
-        # group id and found none of the channels stored under the target.
         from apps.channels.compact_numbering import repack_group
 
         account, source, target, rel = self._override_setup()
@@ -2711,9 +2500,6 @@ class CompactNumberingWithGroupOverrideTests(TestCase):
         self.assertEqual(nums, [100, 101, 102])
 
     def test_no_override_fast_path_still_resolves(self):
-        # Regression guard: the common no-override case must still resolve
-        # the relation via the direct lookup (channel.channel_group_id ==
-        # source group id), unaffected by the override fallback.
         from apps.channels.compact_numbering import (
             get_group_relation_for_channel,
         )
@@ -2730,9 +2516,6 @@ class CompactNumberingWithGroupOverrideTests(TestCase):
         self.assertEqual(resolved.id, rel.id)
 
     def test_repack_under_override_query_count_does_not_scale(self):
-        # Perf guard: the override-aware repack widens the channel lookup's
-        # IN clause; it must not add a query per channel. Query count must
-        # be identical for N and 3*N channels.
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
         from apps.channels.compact_numbering import repack_group
@@ -2787,9 +2570,6 @@ class CompactNumberingIdempotencyTests(TransactionTestCase):
     query .order_by("id")).
     """
 
-    # TransactionTestCase commits its rows (TestCase's savepoint rollback
-    # would hide them from CLUSTER, which also cannot run inside the
-    # transaction block TestCase wraps each test in).
 
     def _mapping(self, account):
         return {
@@ -2811,7 +2591,6 @@ class CompactNumberingIdempotencyTests(TransactionTestCase):
         rel.auto_sync_channel_end = 8099
         rel.save()
 
-        # Eight visible auto channels; ascending id is creation order.
         channels = [
             Channel.objects.create(
                 name=f"C{i}",
@@ -2824,14 +2603,9 @@ class CompactNumberingIdempotencyTests(TransactionTestCase):
 
         repack_group(rel)
         first = self._mapping(account)
-        # Provider-order pack (the default) assigns by id, so the lowest id
-        # takes the range start.
         lowest_id = min(c.id for c in channels)
         self.assertEqual(first[lowest_id], 8000)
 
-        # Set channel_number to the reverse of id order, then cluster the
-        # heap on that column so physical order becomes reverse-id order.
-        # Values sit above the range so they cannot collide with the pack.
         table = Channel._meta.db_table
         with connection.cursor() as cur:
             for pos, ch in enumerate(channels):
@@ -2870,9 +2644,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
     """
 
     def test_provider_number_below_high_auto_start_is_honored(self):
-        # Provider numbers 100-104 with an auto-set start of 5000 must land at
-        # their provider numbers.
-        # Fail signature: channels at 5000-5004 = start used as a hard floor.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -2900,7 +2671,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(numbers, [100.0, 101.0, 102.0, 103.0, 104.0])
 
     def test_provider_number_honored_when_start_unset(self):
-        # start blank -> defaults to 1.0; provider numbers still honored.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -2917,10 +2687,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(created.channel_number, 100.0)
 
     def test_numberless_stream_uses_fallback_not_hidden_start(self):
-        # In provider mode without a range, a stream lacking a provider
-        # number falls back to channel_numbering_fallback (the visible
-        # "Start #"), not the hidden auto_sync_channel_start.
-        # Fail signature: channel at 5000 = fallback bumped to hidden start.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -2940,10 +2706,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(created.channel_number, 300.0)
 
     def test_provider_number_below_range_is_honored_verbatim(self):
-        # A provider number below the group's Start/End is used as-is, not
-        # coerced into the range.
-        # Fail signature: channel pulled to >= 100 = range coercing a provider
-        # number.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -2962,8 +2724,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(created.channel_number, 50.0)
 
     def test_provider_number_above_end_is_honored_verbatim(self):
-        # Provider numbers above the configured End are also honored as-is;
-        # the End caps only the fallback for numberless streams.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -2982,7 +2742,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(created.channel_number, 5000.0)
 
     def test_provider_number_within_range_is_honored(self):
-        # An in-range provider number is used as-is.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -3001,9 +2760,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(created.channel_number, 150.0)
 
     def test_duplicate_provider_numbers_keep_one_and_fall_back_the_other(self):
-        # Two streams claim the same provider number (common in messy event
-        # feeds). One keeps it; the colliding one falls back to a different free
-        # number rather than being dropped or overwriting the first.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -3028,8 +2784,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertNotEqual(numbers[0], numbers[1])
 
     def test_provider_number_colliding_with_manual_channel_falls_back(self):
-        # A provider number matching an existing channel must not overwrite it;
-        # the auto-created channel falls back to a different free number.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -3050,8 +2804,6 @@ class ProviderNumberingHonorsProviderNumberTests(TestCase):
         self.assertEqual(manual.channel_number, 88250.0)
 
     def test_provider_fallback_exhaustion_reports_visible_start(self):
-        # RANGE_EXHAUSTED must cite the fallback range (channel_numbering_fallback
-        # to End), not the hidden auto_sync_channel_start left from another mode.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -3090,16 +2842,11 @@ class CrossModeNumberingFieldTests(TestCase):
         )
 
     def test_next_available_ignores_configured_end(self):
-        # next_available exposes no Start/End in its UI, so a stale End left
-        # over from a prior mode must not cap it. Every stream gets the lowest
-        # free number from 1 regardless of the End.
-        # Fail signature: streams beyond the End fail = next_available honoring
-        # a hidden cap.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
         rel.auto_sync_channel_start = 1
-        rel.auto_sync_channel_end = 3  # stale cap from a prior mode
+        rel.auto_sync_channel_end = 3
         rel.custom_properties = {"channel_numbering_mode": "next_available"}
         rel.save()
         for i in range(5):
@@ -3112,11 +2859,6 @@ class CrossModeNumberingFieldTests(TestCase):
         self.assertEqual(result["channels_failed"], 0)
 
     def test_provider_channels_outside_range_are_not_deleted(self):
-        # Range enforcement (the overflow-delete) is fixed-mode only. A provider
-        # channel whose number is outside [start, end] is authoritative and must
-        # survive sync, not be deleted and churned into a new row.
-        # Fail signature: channels_deleted > 0 on the second sync = overflow
-        # delete firing in provider mode.
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -3142,8 +2884,6 @@ class CrossModeNumberingFieldTests(TestCase):
         self.assertEqual(survivor.channel_number, 5000.0)
 
     def test_next_available_channels_outside_stale_range_not_deleted(self):
-        # Same gate for next_available: tightening a stale End must not delete
-        # already-assigned channels (range enforcement is fixed-mode only).
         account = _make_account()
         group = _make_group(name="PPV")
         rel = _attach_group_to_account(account, group)
@@ -3156,7 +2896,7 @@ class CrossModeNumberingFieldTests(TestCase):
 
         self.assertEqual(_sync(account)["channels_created"], 5)
 
-        rel.auto_sync_channel_end = 3  # stale cap appears
+        rel.auto_sync_channel_end = 3
         rel.save()
         self._restamp(account)
         second = _sync(account)

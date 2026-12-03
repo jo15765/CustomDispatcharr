@@ -35,8 +35,6 @@ class StreamUrlVisibilityTests(TestCase):
         )
         self.channel_a.streams.add(self.stream_a)
 
-        # Assigned profile (channel A only in practice). Stream B must still
-        # be listable as metadata so Standard users can build playlists.
         self.profile = ChannelProfile.objects.create(name="Profile A")
         self.standard = _make_user("standard-url", User.UserLevel.STANDARD)
         self.standard.channel_profiles.add(self.profile)

@@ -7,27 +7,24 @@ const getLogosArray = (response) => {
 
 const useLogosStore = create((set, get) => ({
   logos: {},
-  channelLogos: {}, // Separate cache for channel forms to avoid reloading
+  channelLogos: {},
   isLoading: false,
   backgroundLoading: false,
-  hasLoadedAll: false, // Track if we've loaded all logos
-  hasLoadedChannelLogos: false, // Track if we've loaded channel logos
+  hasLoadedAll: false,
+  hasLoadedChannelLogos: false,
   error: null,
-  allowLogoRendering: false, // Gate to prevent logo rendering until tables are ready
+  allowLogoRendering: false,
 
-  // Enable logo rendering (call this after tables have loaded and painted)
   enableLogoRendering: () => set({ allowLogoRendering: true }),
 
   addLogo: (newLogo) =>
     set((state) => {
-      // Add to main logos store always
+
       const newLogos = {
         ...state.logos,
         [newLogo.id]: { ...newLogo },
       };
 
-      // Add to channelLogos if the user has loaded channel logos
-      // This means they're using channel forms and the new logo should be available there
       const newChannelLogos = state.hasLoadedChannelLogos
         ? {
             ...state.channelLogos,
@@ -47,7 +44,7 @@ const useLogosStore = create((set, get) => ({
         ...state.logos,
         [logo.id]: { ...logo },
       },
-      // Update in channelLogos if it exists there
+
       channelLogos: state.channelLogos[logo.id]
         ? {
             ...state.channelLogos,
@@ -68,13 +65,11 @@ const useLogosStore = create((set, get) => ({
       };
     }),
 
-  // Smart loading methods
   fetchLogos: async (pageSize = 100) => {
     set({ isLoading: true, error: null });
     try {
       const response = await api.getLogos({ page_size: pageSize });
 
-      // Handle both paginated and non-paginated responses
       const logos = getLogosArray(response);
 
       set((state) => ({
@@ -98,7 +93,6 @@ const useLogosStore = create((set, get) => ({
   fetchAllLogos: async (force = false) => {
     const { isLoading, hasLoadedAll, logos } = get();
 
-    // Prevent unnecessary reloading if we already have all logos
     if (
       !force &&
       (isLoading || (hasLoadedAll && Object.keys(logos).length > 0))
@@ -108,10 +102,9 @@ const useLogosStore = create((set, get) => ({
 
     set({ isLoading: true, error: null });
     try {
-      // Disable pagination to get all logos for management interface
+
       const response = await api.getLogos({ no_pagination: 'true' });
 
-      // Handle both paginated and non-paginated responses
       const logosArray = getLogosArray(response);
 
       set({
@@ -119,7 +112,7 @@ const useLogosStore = create((set, get) => ({
           acc[logo.id] = { ...logo };
           return acc;
         }, {}),
-        hasLoadedAll: true, // Mark that we've loaded all logos
+        hasLoadedAll: true,
         isLoading: false,
       });
       return logosArray;
@@ -133,13 +126,12 @@ const useLogosStore = create((set, get) => ({
   fetchUsedLogos: async (pageSize = 100) => {
     set({ isLoading: true, error: null });
     try {
-      // Load used logos with pagination for better performance
+
       const response = await api.getLogos({
         used: 'true',
         page_size: pageSize,
       });
 
-      // Handle both paginated and non-paginated responses
       const logos = getLogosArray(response);
 
       set((state) => ({
@@ -163,12 +155,10 @@ const useLogosStore = create((set, get) => ({
   fetchChannelAssignableLogos: async () => {
     const { hasLoadedChannelLogos, channelLogos } = get();
 
-    // Return cached if already loaded
     if (hasLoadedChannelLogos && Object.keys(channelLogos).length > 0) {
       return Object.values(channelLogos);
     }
 
-    // Fetch all logos and cache them as channel logos
     const logos = await get().fetchAllLogos();
 
     set({
@@ -184,13 +174,12 @@ const useLogosStore = create((set, get) => ({
 
   fetchLogosByIds: async (logoIds) => {
     try {
-      // Filter out logos we already have
+
       const missingIds = logoIds.filter((id) => !get().logos[id]);
       if (missingIds.length === 0) return [];
 
       const response = await api.getLogosByIds(missingIds);
 
-      // Handle both paginated and non-paginated responses
       const logos = getLogosArray(response);
 
       set((state) => ({
@@ -212,7 +201,7 @@ const useLogosStore = create((set, get) => ({
   fetchLogosInBackground: async () => {
     set({ backgroundLoading: true });
     try {
-      // Load logos in chunks using pagination for better performance
+
       let page = 1;
       const pageSize = 200;
       let hasMore = true;
@@ -230,42 +219,36 @@ const useLogosStore = create((set, get) => ({
           },
         }));
 
-        // Check if there are more pages
         hasMore = !!response.next;
         page++;
 
-        // Add a small delay between chunks to avoid overwhelming the server
         if (hasMore) {
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
       }
     } catch (error) {
       console.error('Background logo loading failed:', error);
-      // Don't throw error for background loading
+
     } finally {
       set({ backgroundLoading: false });
     }
   },
 
-  // Background loading specifically for all logos after login
   backgroundLoadAllLogos: async () => {
     const { backgroundLoading, hasLoadedAll } = get();
 
-    // Don't start if already loading or if we already have all logos loaded
     if (backgroundLoading || hasLoadedAll) {
       return;
     }
 
     set({ backgroundLoading: true });
 
-    // Use setTimeout to make this truly non-blocking
     setTimeout(async () => {
       try {
-        // Use the API directly to avoid interfering with the main isLoading state
+
         const response = await api.getLogos({ no_pagination: 'true' });
         const logosArray = getLogosArray(response);
 
-        // Process logos in smaller chunks to avoid blocking the main thread
         const chunkSize = 1000;
         const logoObject = {};
 
@@ -275,7 +258,6 @@ const useLogosStore = create((set, get) => ({
             logoObject[logo.id] = { ...logo };
           });
 
-          // Yield control back to the main thread between chunks
           if (i + chunkSize < logosArray.length) {
             await new Promise((resolve) => setTimeout(resolve, 0));
           }
@@ -290,14 +272,12 @@ const useLogosStore = create((set, get) => ({
         console.error('Background all logos loading failed:', error);
         set({ backgroundLoading: false });
       }
-    }, 0); // Execute immediately but asynchronously
+    }, 0);
   },
 
-  // Background loading for channel logos after login
   backgroundLoadChannelLogos: async () => {
     const { backgroundLoading, channelLogos, hasLoadedChannelLogos } = get();
 
-    // Don't start if already loading or if we already have channel logos loaded
     if (
       backgroundLoading ||
       hasLoadedChannelLogos ||
@@ -315,26 +295,24 @@ const useLogosStore = create((set, get) => ({
       );
     } catch (error) {
       console.error('Background channel logo loading failed:', error);
-      // Don't throw error for background loading
+
     } finally {
       set({ backgroundLoading: false });
     }
   },
 
-  // Start background loading after app is fully initialized
   startBackgroundLoading: () => {
-    // Use a longer delay to ensure app is fully loaded
+
     setTimeout(() => {
-      // Fire and forget - don't await this
+
       get()
         .backgroundLoadAllLogos()
         .catch((error) => {
           console.error('Background logo loading failed:', error);
         });
-    }, 3000); // Wait 3 seconds after app initialization
+    }, 3000);
   },
 
-  // Helper methods
   getLogoById: (logoId) => {
     return get().logos[logoId] || null;
   },
@@ -347,7 +325,6 @@ const useLogosStore = create((set, get) => ({
     return Object.keys(get().logos).length;
   },
 
-  // Check if we need to fetch all logos (haven't loaded them yet or store is empty)
   needsAllLogos: () => {
     const state = get();
     return !state.hasLoadedAll || Object.keys(state.logos).length === 0;

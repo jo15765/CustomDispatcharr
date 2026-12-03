@@ -175,11 +175,6 @@ export const RECURRING_DAY_OPTIONS = [
   { value: 5, label: 'Sat' },
 ];
 
-// Date format strings per Settings → UI → Date format preference.
-// - dateFormat: short prose date (guide day headers)
-// - dateYearFormat: prose date with year (DVR cards/modals, date pickers)
-// - fullDateFormat: numeric date (tables, logs)
-// - shortDateFormat: numeric date without year (system events)
 export const DATE_FORMAT_OPTIONS = [
   { value: 'mdy', label: 'MM/DD/YYYY' },
   { value: 'dmy', label: 'DD/MM/YYYY' },
@@ -199,7 +194,7 @@ const DATE_FORMATS = {
     fullDateFormat: 'DD/MM/YYYY',
     shortDateFormat: 'DD/MM',
   },
-  // ISO 8601: the same unambiguous form everywhere, year included
+
   ymd: {
     dateFormat: 'YYYY-MM-DD',
     dateYearFormat: 'YYYY-MM-DD',
@@ -214,12 +209,11 @@ export const getDateFormats = (dateFormatSetting) =>
 export const useDateTimeFormat = () => {
   const [timeFormatSetting] = useBrowserStorage('time-format', '12h');
   const [dateFormatSetting] = useBrowserStorage('date-format', 'mdy');
-  // Use user preference for time format
+
   const timeFormat = timeFormatSetting === '12h' ? 'h:mma' : 'HH:mm';
   const { dateFormat, dateYearFormat, fullDateFormat, shortDateFormat } =
     getDateFormats(dateFormatSetting);
 
-  // Full format strings for detailed date-time displays
   const fullTimeFormat = timeFormatSetting === '12h' ? 'h:mm:ss A' : 'HH:mm:ss';
   const fullDateTimeFormat = `${fullDateFormat}, ${fullTimeFormat}`;
 
@@ -231,7 +225,7 @@ export const useDateTimeFormat = () => {
     shortDateFormat,
     fullTimeFormat,
     fullDateTimeFormat,
-    // Also return raw settings for cases that need them
+
     timeFormatSetting,
     dateFormatSetting,
   };
@@ -418,13 +412,6 @@ export const MONTH_ABBR = [
   'dec',
 ];
 
-/**
- * @param {number} seconds
- * @param {object} [options]
- * @param {'hms'|'hm'|'m'|'human'} [options.precision='hms'] - Segments to include
- * @param {boolean} [options.alwaysShowHours=false] - Always include hours segment
- * @param {string|null} [options.zeroValue=null] - Return this when seconds is 0/falsy
- */
 export const formatDuration = (seconds, options = {}) => {
   const {
     precision = 'hms',

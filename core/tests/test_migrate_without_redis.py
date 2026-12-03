@@ -18,7 +18,6 @@ from django.core.management import call_command
 from django.db import connection, connections
 from django.test import SimpleTestCase, override_settings
 
-# Port 1 is never a Redis listener; Connection refused matches AIO first boot.
 _UNREACHABLE_REDIS_CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
@@ -78,8 +77,6 @@ def _point_default_connection_at(name: str) -> None:
     """
     connections.close_all()
     settings.DATABASES["default"]["NAME"] = name
-    # connections.settings is the same dict after first configure; keep NAME
-    # in sync if a copy was ever taken.
     connections.settings["default"]["NAME"] = name
 
 
@@ -100,14 +97,11 @@ class FreshMigrateWithoutRedisTests(SimpleTestCase):
             _point_default_connection_at(_TEMP_DB_NAME)
             with override_settings(CACHES=_UNREACHABLE_REDIS_CACHES):
                 self.assertEqual(connection.settings_dict["NAME"], _TEMP_DB_NAME)
-                # interactive=False: same as entrypoint ``migrate --noinput``.
                 call_command("migrate", verbosity=0, interactive=False)
 
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT COUNT(*) FROM django_migrations")
                     applied = cursor.fetchone()[0]
-                # Sanity check: we actually migrated the empty DB, not a no-op
-                # against the shared test database.
                 self.assertGreater(applied, 50)
         finally:
             connections.close_all()

@@ -32,8 +32,6 @@ if (typeof window !== 'undefined' && !window.ResizeObserver) {
   window.ResizeObserver = ResizeObserver;
 }
 
-// Node 25+ exposes a broken native localStorage stub on globalThis (missing
-// Storage methods) that shadows jsdom's implementation.
 if (typeof window !== 'undefined') {
   const brokenTargets = [globalThis, window].filter(
     (target) => typeof target?.localStorage?.getItem !== 'function'

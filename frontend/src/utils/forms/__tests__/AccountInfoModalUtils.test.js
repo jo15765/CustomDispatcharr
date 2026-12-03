@@ -1,13 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: { refreshAccountInfo: vi.fn() },
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import API from '../../../api.js';
 import {
   formatTimestamp,
@@ -15,15 +11,10 @@ import {
   refreshAccountInfo,
 } from '../AccountInfoModalUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('AccountInfoModalUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── formatTimestamp ────────────────────────────────────────────────────────
 
   describe('formatTimestamp', () => {
     it('returns "Unknown" for null', () => {
@@ -57,7 +48,7 @@ describe('AccountInfoModalUtils', () => {
     });
 
     it('returns a string containing the year for a valid Unix timestamp', () => {
-      // 1700000000 => Nov 14, 2023
+
       const result = formatTimestamp('1700000000');
       expect(result).toContain('2023');
     });
@@ -79,7 +70,7 @@ describe('AccountInfoModalUtils', () => {
     it('uses parseInt for numeric strings without T', () => {
       const spy = vi.spyOn(global, 'Date');
       formatTimestamp('1700000000');
-      // Called with 1700000000 * 1000
+
       expect(spy).toHaveBeenCalledWith(1700000000 * 1000);
       spy.mockRestore();
     });
@@ -92,8 +83,6 @@ describe('AccountInfoModalUtils', () => {
       spy.mockRestore();
     });
   });
-
-  // ── getTimeRemaining ───────────────────────────────────────────────────────
 
   describe('getTimeRemaining', () => {
     afterEach(() => {
@@ -119,7 +108,7 @@ describe('AccountInfoModalUtils', () => {
     it('returns "Expired" when expiry is in the past', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2024-01-10T00:00:00Z'));
-      // Jan 1, 2024 Unix timestamp
+
       const past = String(
         Math.floor(new Date('2024-01-01T00:00:00Z').getTime() / 1000)
       );
@@ -137,7 +126,7 @@ describe('AccountInfoModalUtils', () => {
     it('returns only hours when less than 1 day remains', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2024-06-01T00:00:00Z'));
-      // 5 hours from now
+
       const exp = Math.floor(new Date('2024-06-01T05:00:00Z').getTime() / 1000);
       expect(getTimeRemaining(String(exp))).toBe('5 hours');
     });
@@ -152,7 +141,7 @@ describe('AccountInfoModalUtils', () => {
     it('returns days and hours when more than 1 day remains', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2024-06-01T00:00:00Z'));
-      // 2 days + 3 hours
+
       const exp = Math.floor(new Date('2024-06-03T03:00:00Z').getTime() / 1000);
       expect(getTimeRemaining(String(exp))).toBe('2 days 3 hours');
     });
@@ -160,7 +149,7 @@ describe('AccountInfoModalUtils', () => {
     it('uses singular "day" when exactly 1 day and some hours remain', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2024-06-01T00:00:00Z'));
-      // 1 day + 4 hours
+
       const exp = Math.floor(new Date('2024-06-02T04:00:00Z').getTime() / 1000);
       expect(getTimeRemaining(String(exp))).toBe('1 day 4 hours');
     });
@@ -175,7 +164,7 @@ describe('AccountInfoModalUtils', () => {
     it('shows 0 hours when exactly N full days remain', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2024-06-01T00:00:00Z'));
-      // Exactly 3 days, 0 hours
+
       const exp = Math.floor(new Date('2024-06-04T00:00:00Z').getTime() / 1000);
       expect(getTimeRemaining(String(exp))).toBe('3 days 0 hours');
     });
@@ -195,8 +184,6 @@ describe('AccountInfoModalUtils', () => {
       expect(getTimeRemaining(exp)).toBe('2 hours');
     });
   });
-
-  // ── refreshAccountInfo ─────────────────────────────────────────────────────
 
   describe('refreshAccountInfo', () => {
     it('calls API.refreshAccountInfo with the profile id', async () => {
@@ -228,7 +215,7 @@ describe('AccountInfoModalUtils', () => {
 
     it('throws when profile has no id', async () => {
       vi.mocked(API.refreshAccountInfo).mockResolvedValue({ success: true });
-      // API receives undefined; test that the call is made with undefined
+
       await refreshAccountInfo({ id: undefined });
       expect(API.refreshAccountInfo).toHaveBeenCalledWith(undefined);
     });

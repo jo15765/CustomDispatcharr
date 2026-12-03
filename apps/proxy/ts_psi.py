@@ -4,7 +4,6 @@ Stream types, descriptor tags, PAT/PMT parsing, and section reassembly.
 Stdlib only, so it stays unit-testable without Django or Redis.
 """
 
-# ISO/IEC 13818-1 transport packet size.
 TS_PACKET_SIZE = 188
 
 STREAM_TYPE_MPEG1_VIDEO = 0x01
@@ -16,34 +15,26 @@ STREAM_TYPE_AAC_ADTS = 0x0F
 STREAM_TYPE_MPEG4_VIDEO = 0x10
 STREAM_TYPE_AAC_LATM = 0x11
 STREAM_TYPE_H264 = 0x1B
-# ISO/IEC 14496-3 audio with no extra transport syntax.
 STREAM_TYPE_MPEG4_AUDIO = 0x1C
 STREAM_TYPE_HEVC = 0x24
-# FFmpeg calls this CAVS.
 STREAM_TYPE_AVS = 0x42
 
-# Also Blu-ray AC-3.
 STREAM_TYPE_AC3 = 0x81
 STREAM_TYPE_EAC3 = 0x87
-# User private. FFmpeg maps it to DTS.
 STREAM_TYPE_DTS = 0x8A
 
-# FFmpeg applies these only for an HDMV registration. In cable, 0x82 is
-# subtitles, 0x83 is isochronous data, and 0x86 is SCTE-35.
 STREAM_TYPE_BLURAY_DTS = 0x82
 STREAM_TYPE_BLURAY_TRUEHD = 0x83
 STREAM_TYPE_BLURAY_EAC3 = 0x84
 STREAM_TYPE_BLURAY_DTS_HD = 0x85
 STREAM_TYPE_BLURAY_DTS_HD_MASTER = 0x86
 
-# HLS sample encryption. FFmpeg demuxes these as audio from the type.
 STREAM_TYPE_SAMPLE_AES_AC3 = 0xC1
 STREAM_TYPE_SAMPLE_AES_EAC3 = 0xC2
 STREAM_TYPE_SAMPLE_AES_AAC = 0xCF
 
 DESCRIPTOR_REGISTRATION = 0x05
 DESCRIPTOR_ISO_639_LANGUAGE = 0x0A
-# DVB audio descriptors (ETSI EN 300 468).
 DESCRIPTOR_AC3 = 0x6A
 DESCRIPTOR_EAC3 = 0x7A
 DESCRIPTOR_DTS = 0x7B
@@ -55,7 +46,6 @@ REGISTRATION_DTS1 = b"DTS1"
 REGISTRATION_DTS2 = b"DTS2"
 REGISTRATION_DTS3 = b"DTS3"
 
-# Narrow set the HLS segmenter uses to pick one video PID and one audio PID.
 VIDEO_STREAM_TYPES = {
     STREAM_TYPE_MPEG1_VIDEO: "mpeg1",
     STREAM_TYPE_MPEG2_VIDEO: "mpeg2",
@@ -101,8 +91,6 @@ def parse_pat(packet):
         return None
     pointer = packet[base]
     section = base + 1 + pointer
-    # table_id(1) section_length(2) tsid(2) ver(1) sec(1) last(1) = 8 bytes,
-    # then 4-byte program entries.
     offset = section + 8
     while offset + 3 < TS_PACKET_SIZE:
         program_number = (packet[offset] << 8) | packet[offset + 1]
@@ -120,16 +108,14 @@ def parse_pmt_section(section):
     loop. Returns None when the section is truncated or internally inconsistent,
     so a partial ES loop is never treated as the whole program.
     """
-    if len(section) < 12 or section[0] != 0x02:  # table_id must be PMT
+    if len(section) < 12 or section[0] != 0x02:
         return None
-    # section_length: bytes after the length field, including CRC.
     section_length = ((section[1] & 0x0F) << 8) | section[2]
     end = 3 + section_length
     if section_length < 13 or end > len(section):
         return None
     program_info_length = ((section[10] & 0x0F) << 8) | section[11]
     offset = 12 + program_info_length
-    # ES loop ends before the 4-byte CRC.
     section_end = end - 4
     if offset > section_end:
         return None
@@ -141,7 +127,6 @@ def parse_pmt_section(section):
         es_info_length = ((section[offset + 3] & 0x0F) << 8) | section[offset + 4]
         entry_end = offset + 5 + es_info_length
         if entry_end > section_end:
-            # Truncated descriptor inside an otherwise sized section: refuse.
             return None
         streams.append((stream_type, es_pid, bytes(section[offset + 5:entry_end])))
         offset = entry_end
@@ -186,12 +171,9 @@ class PsiSectionAssembler:
                 self._reset()
                 return []
             if self._active and pointer:
-                # pointer_field is the tail of the previous section only.
                 self._buf.extend(payload[1:1 + pointer])
                 self._packets.append((raw, origin))
                 done.extend(self._drain_complete(one=True))
-            # One payload may hold several sections back to back. Stuffing
-            # (0xFF) ends the packet; anything else is the next section.
             rest = payload[1 + pointer:]
             self._active = True
             self._buf = bytearray(rest)
@@ -215,7 +197,6 @@ class PsiSectionAssembler:
                 if self._buf[:1] == b"\xff":
                     self._buf.clear()
                 break
-            # section_length is 12 bits; a PSI section is at most 1024 bytes.
             need = 3 + (((self._buf[1] & 0x0F) << 8) | self._buf[2])
             if need < 16 or need > 1024:
                 self._reset()
@@ -227,7 +208,6 @@ class PsiSectionAssembler:
             del self._buf[:need]
             done.append((section, packets))
             if self._buf and self._packets:
-                # The next section starts in the packet that finished this one.
                 self._packets = [self._packets[-1]]
             if one:
                 break

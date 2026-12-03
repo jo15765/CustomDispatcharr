@@ -78,7 +78,6 @@ def _write(plugin_key: str, task_id: str, patch: dict, *, create: bool = False) 
                     record.update(patch)
                     if record.get("startedAt") is None:
                         record["startedAt"] = patch.get("updatedAt") or _now_ms()
-                    # Evict after including the new entry in the ordered set.
                     pipe.multi()
                     pipe.hset(data_key, task_id, json.dumps(record))
                     pipe.zadd(zset_key, {task_id: record["startedAt"]})
@@ -91,8 +90,6 @@ def _write(plugin_key: str, task_id: str, patch: dict, *, create: bool = False) 
         else:
             logger.warning("Plugin task history: concurrent write retries exhausted for '%s'/%s", plugin_key, task_id)
             return
-        # Eviction removes only entries that remain outside the newest window.
-        # Lua keeps the sorted-set and hash removals atomic with concurrent writes.
         client.eval("""
             local ids = redis.call('ZRANGE', KEYS[1], 0, -tonumber(ARGV[1]) - 1)
             for _, id in ipairs(ids) do

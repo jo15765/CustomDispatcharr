@@ -16,12 +16,6 @@ export const rehashStreams = async () => {
   return await API.rehashStreams();
 };
 
-/**
- * Per-group field definitions. One source of truth for parse, diff, and save.
- *
- * ``type`` drives coerce/compare (and default parse). Optional ``parse`` /
- * ``default`` override per-field form hydration.
- */
 const GROUP_CONFIG = {
   stream_settings: {
     name: 'Stream Settings',
@@ -31,7 +25,7 @@ const GROUP_CONFIG = {
       m3u_hash_key: { type: 'm3u_hash_key', default: [] },
       default_output_format: { type: 'string', default: 'mpegts' },
       hdhr_output_profile_id: { type: 'id' },
-      // mpegts/fmp4/hls pin a format; "system" inherits Default Output Format.
+
       hdhr_output_format: { type: 'string', default: 'mpegts' },
     },
   },
@@ -62,7 +56,7 @@ const GROUP_CONFIG = {
       comskip_hw_accel: {
         type: 'string',
         default: 'none',
-        // Legacy "qsv" never worked with the bundled binary; map to hwassist.
+
         parse: (value) => {
           const hwAccel = value || 'none';
           return hwAccel === 'qsv' ? 'hwassist' : hwAccel;
@@ -99,7 +93,7 @@ const toIntOr = (value, fallback) => {
     return Math.trunc(value);
   }
   const parsed = parseInt(value, 10);
-  // 0 is a real value for several EPG day fields; do not treat it as missing.
+
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
@@ -140,7 +134,7 @@ const parseFieldValue = (def, rawValue) => {
       }
       return String(rawValue);
     case 'raw':
-      // Apply default only when missing; keep an explicit empty string.
+
       if (rawValue == null && 'default' in def) {
         return def.default;
       }
@@ -222,9 +216,6 @@ const coerceFieldValue = (groupKey, field, value) => {
   return value;
 };
 
-/**
- * Parse one settings group into flat form values for that group only.
- */
 export const parseGroupSettings = (settings, groupKey) => {
   if (!GROUP_CONFIG[groupKey]) {
     return {};
@@ -232,10 +223,6 @@ export const parseGroupSettings = (settings, groupKey) => {
   return parseGroupValue(groupKey, settings?.[groupKey]?.value);
 };
 
-/**
- * Diff form values against one group's stored `.value`. Only changed fields
- * are returned (including explicit null clears for optional IDs).
- */
 export const getChangedGroupSettings = (values, settings, groupKey) => {
   const group = GROUP_CONFIG[groupKey];
   if (!group) {
@@ -271,9 +258,6 @@ export const getChangedGroupSettings = (values, settings, groupKey) => {
   return changed;
 };
 
-/**
- * Coerce and merge a patch into one settings group row (update or create).
- */
 export const saveGroupSettings = async (settings, groupKey, patch) => {
   const group = GROUP_CONFIG[groupKey];
   if (!group) {

@@ -29,12 +29,12 @@ const LogFilesPage = () => {
       const response = await API.getLogFiles();
       if (response) {
         setFiles(response.files || []);
-        // A missing flag counts as running.
+
         setCollectorRunning(response.collector_running !== false);
         setLoadError(false);
       }
     } catch {
-      // errorNotification already surfaced the failure
+
       setLoadError(true);
     } finally {
       setLoading(false);

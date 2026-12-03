@@ -4,7 +4,6 @@ import {
   formatBestAudioBadge,
 } from '../utils/audioStreamUtils.js';
 
-/** Pink audio badge shared by the live card, the timeshift card and the streams table. */
 const AudioStreamBadge = ({ stats, size = 'sm' }) => {
   if (!stats?.audio_codec && !stats?.audio_channels) return null;
 

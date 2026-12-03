@@ -2,13 +2,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AboutModal from '../AboutModal';
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../store/settings', () => ({ default: vi.fn() }));
 
-// ── Image mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../images/logo.png', () => ({ default: 'mocked-logo.png' }));
 
-// ── Custom icons mock ──────────────────────────────────────────────────────────
 vi.mock('../icons.jsx', () => ({
   DiscordIcon: ({ size }) => (
     <svg data-testid="discord-icon" data-size={size} />
@@ -16,14 +13,12 @@ vi.mock('../icons.jsx', () => ({
   GitHubIcon: ({ size }) => <svg data-testid="github-icon" data-size={size} />,
 }));
 
-// ── lucide-react mock ──────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   BookOpen: ({ size }) => <svg data-testid="icon-book-open" data-size={size} />,
   Heart: ({ size }) => <svg data-testid="icon-heart" data-size={size} />,
   Users: ({ size }) => <svg data-testid="icon-users" data-size={size} />,
 }));
 
-// ── Mantine core mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   Box: ({ children, style }) => <div style={style}>{children}</div>,
   Button: ({ children, href, target, rel, variant, color, leftSection }) => (
@@ -72,12 +67,8 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../store/settings';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const setupStore = (version = { version: '1.2.3', timestamp: '20240601' }) => {
   vi.mocked(useSettingsStore).mockImplementation((sel) => sel({ version }));
 };
@@ -86,8 +77,6 @@ describe('AboutModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ───────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders modal content when isOpen is true', () => {
@@ -118,8 +107,6 @@ describe('AboutModal', () => {
       );
     });
   });
-
-  // ── Version string ───────────────────────────────────────────────────────────
 
   describe('version string', () => {
     it('displays version with timestamp when both are present', () => {
@@ -155,8 +142,6 @@ describe('AboutModal', () => {
     });
   });
 
-  // ── Logo & branding ──────────────────────────────────────────────────────────
-
   describe('logo and branding', () => {
     it('renders the Dispatcharr logo', () => {
       setupStore();
@@ -172,8 +157,6 @@ describe('AboutModal', () => {
       expect(screen.getByText('Dispatcharr')).toBeInTheDocument();
     });
   });
-
-  // ── Action buttons ───────────────────────────────────────────────────────────
 
   describe('action buttons', () => {
     it('renders the Documentation button with correct href', () => {
@@ -237,8 +220,6 @@ describe('AboutModal', () => {
     });
   });
 
-  // ── Icons ────────────────────────────────────────────────────────────────────
-
   describe('icons', () => {
     it('renders BookOpen icon for Documentation button', () => {
       setupStore();
@@ -271,8 +252,6 @@ describe('AboutModal', () => {
     });
   });
 
-  // ── Contributors section ─────────────────────────────────────────────────────
-
   describe('contributors section', () => {
     it('renders the Contributors heading', () => {
       setupStore();
@@ -290,8 +269,6 @@ describe('AboutModal', () => {
       ).toBeInTheDocument();
     });
   });
-
-  // ── Memorial section ─────────────────────────────────────────────────────────
 
   describe('memorial section', () => {
     it('renders the memorial text for Jesse Mann', () => {

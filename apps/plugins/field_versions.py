@@ -17,7 +17,6 @@ FIELD_TYPE_VERSIONS = {
     "file": {"min_manifest_version": 1, "max_manifest_version": None},
 }
 
-# A None field_types value applies to every field type.
 FIELD_ATTRIBUTE_VERSIONS = {
     "section": {"field_types": None, "min_manifest_version": 1, "max_manifest_version": None},
     "collapsed": {"field_types": {"section"}, "min_manifest_version": 1, "max_manifest_version": None},

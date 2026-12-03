@@ -12,18 +12,11 @@ const persistSelectedProfileId = (id) => {
   writeStoredJSON(SELECTED_PROFILE_ID_KEY, id, 'session');
 };
 
-// Seconds-precision timestamp recorded when this module is first loaded.
-// Compared against client.connected_at (also in seconds) to distinguish connections
-// that were already active before the page loaded from ones that started after.
 const pageLoadTime = Date.now() / 1000;
 
-// Returns true when a client connected after the page was loaded (genuinely new).
-// Falls back to true when connected_at is absent so we don't silently drop notifications.
 const isClientNewSincePageLoad = (client) =>
   !client.connected_at || client.connected_at >= pageLoadTime;
 
-// Resolve identity info for a client: { username, ip }.
-// username is null when no user account is linked.
 const getClientIdentity = (client) => {
   let username = null;
   if (client?.user_id && client.user_id !== '0') {
@@ -34,7 +27,6 @@ const getClientIdentity = (client) => {
   return { username, ip: client?.ip_address || 'unknown' };
 };
 
-// Build a two-line notification message: channel name on top, identity below.
 const clientMessage = (channelName, client) => {
   const { username, ip } = getClientIdentity(client);
   const identity = username ? `${username} (${ip})` : ip;
@@ -62,7 +54,7 @@ const showNotificationIfChannelStopped = (
   channelsByUUID,
   channels
 ) => {
-  // Safe on first poll: oldChannels is {} so the loop body never runs and no false "stopped" notifications fire.
+
   for (const uuid in oldChannels) {
     if (newChannels[uuid] === undefined) {
       const channelId = channelsByUUID[uuid];
@@ -84,7 +76,7 @@ const showNotificationIfClientStopped = (
   channelsByUUID,
   channels
 ) => {
-  // Safe on first poll: oldClients is {} so the loop body never runs and no false "stopped" notifications fire.
+
   for (const clientId in oldClients) {
     if (newClients[clientId] === undefined) {
       const client = oldClients[clientId];
@@ -173,7 +165,6 @@ const useChannelsStore = create((set, get) => ({
     try {
       const channelGroups = await api.getChannelGroups();
 
-      // Process groups to add association flags
       const processedGroups = channelGroups.reduce((acc, group) => {
         acc[group.id] = {
           ...group,
@@ -266,8 +257,6 @@ const useChannelsStore = create((set, get) => ({
     set((state) => {
       const { channelsByUUID, channelsByID } = reduceChannels(newChannels);
 
-      // Don't automatically add to all profiles anymore - let the backend handle profile assignments
-      // Just maintain the existing profile structure
       return {
         channels: {
           ...state.channels,
@@ -293,7 +282,7 @@ const useChannelsStore = create((set, get) => ({
     })),
 
   updateChannels: (channels) => {
-    // Ensure channels is an array
+
     if (!Array.isArray(channels)) {
       console.error(
         'updateChannels expects an array, received:',
@@ -321,7 +310,7 @@ const useChannelsStore = create((set, get) => ({
     set((state) => {
       const updatedChannels = { ...state.channels };
       const channelsByUUID = { ...state.channelsByUUID };
-      const channelIdsSet = new Set(state.channelIds); // Convert to Set for O(1) lookups
+      const channelIdsSet = new Set(state.channelIds);
       for (const id of channelIds) {
         delete updatedChannels[id];
         channelIdsSet.delete(id);
@@ -399,8 +388,6 @@ const useChannelsStore = create((set, get) => ({
         delete updatedProfiles[id];
       }
 
-      // Compare as strings: Select values are strings, but profile.id from the
-      // API (and confirmation dialog) is a number.
       const nextSelectedProfileId = removedIds.has(
         String(state.selectedProfileId)
       )
@@ -441,7 +428,7 @@ const useChannelsStore = create((set, get) => ({
         }
       }
 
-      if (!hasChanged) return {}; // No need to update anything
+      if (!hasChanged) return {};
 
       const updatedProfile = {
         ...profile,
@@ -497,9 +484,7 @@ const useChannelsStore = create((set, get) => ({
         });
 
         if (isNewChannel) {
-          // Only notify for clients that connected after the page loaded.
-          // This naturally suppresses pre-existing connections on the first poll
-          // while still firing for connections that started mid-session.
+
           const genuinelyNewClients = ch.clients.filter(
             (client) =>
               oldClients[client.client_id] === undefined &&
@@ -520,7 +505,7 @@ const useChannelsStore = create((set, get) => ({
             });
           }
         } else {
-          // Existing channel, notify only for clients that just joined.
+
           ch.clients.forEach((client) => {
             if (
               oldClients[client.client_id] === undefined &&
@@ -654,15 +639,12 @@ const useChannelsStore = create((set, get) => ({
         : [],
     })),
 
-  // Optimistically remove a single recording from the local store
   removeRecording: (id) =>
     set((state) => {
       const target = String(id);
       const current = state.recordings;
       if (Array.isArray(current)) {
-        // Early return if item doesn't exist — avoids a new array reference
-        // (and thus a needless re-render) when called redundantly, e.g. both
-        // the optimistic API delete and the WS recording_cancelled handler.
+
         if (!current.some((r) => String(r?.id) === target)) return {};
         return {
           recordings: current.filter((r) => String(r?.id) !== target),
@@ -682,7 +664,6 @@ const useChannelsStore = create((set, get) => ({
       return {};
     }),
 
-  // Add helper methods for validation
   canEditChannelGroup: (groupIdOrGroup) => {
     const groupId =
       typeof groupIdOrGroup === 'object' ? groupIdOrGroup.id : groupIdOrGroup;

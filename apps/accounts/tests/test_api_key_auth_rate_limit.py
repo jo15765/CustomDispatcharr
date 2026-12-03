@@ -54,7 +54,6 @@ class ApiKeyFailedAuthRateLimitTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["username"], "keyuser")
 
-        # One more failure reaches the limit (success did not consume a slot).
         response = self._get(api_key="wrong-key")
         self.assertEqual(response.status_code, 401)
 
@@ -115,8 +114,6 @@ class ApiKeyFailedAuthRateLimitTests(TestCase):
         self.assertEqual(response.status_code, 429)
 
     def test_non_utf8_apikey_authorization_is_401_not_500(self):
-        # WSGI stores Authorization as a latin-1 str; non-UTF-8 ApiKey bytes
-        # must not escape as UnicodeDecodeError / 500.
         response = self.api.get(
             ME_URL,
             HTTP_AUTHORIZATION="ApiKey " + "caf\xe9",

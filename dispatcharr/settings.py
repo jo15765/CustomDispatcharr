@@ -32,22 +32,10 @@ REDIS_DB = os.environ.get("REDIS_DB", "0")
 REDIS_USER = os.environ.get("REDIS_USER", "")
 REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
 REDIS_URL = os.environ.get("REDIS_URL", '')
-# Cap Redis TCP sockets per process-local pool. Under gevent, redis-py's default
-# unbounded ConnectionPool grows one ESTABLISHED fd per concurrent waiter.
-# BlockingConnectionPool waits instead of raising when the cap is reached.
-# Default 50 is per pool (client / buffer / pubsub / django-redis each have
-# their own); raise via REDIS_MAX_CONNECTIONS if a busy install queues.
 REDIS_MAX_CONNECTIONS = int(os.environ.get("REDIS_MAX_CONNECTIONS", "50"))
-# Seconds a greenlet waits for a free BlockingConnectionPool slot before
-# raising. Unrelated to REDIS_IDLE_TIMEOUT (server idle-client close) below.
 REDIS_POOL_TIMEOUT = float(os.environ.get("REDIS_POOL_TIMEOUT", "20"))
-# Redis-server idle-client timeout (CONFIG SET timeout / --timeout). Closes
-# pooled TCP sockets with no commands for this long. Not the pool wait above.
-# Celery BRPOP/BZPOPMIN waiters are exempt. 0 disables. Applied at
-# redis-server start (AIO) and via CONFIG SET on connect.
 REDIS_IDLE_TIMEOUT = int(os.environ.get("REDIS_IDLE_TIMEOUT", "300"))
 
-# Redis TLS configuration
 REDIS_SSL = os.environ.get("REDIS_SSL", "false").lower() == "true"
 REDIS_SSL_VERIFY = os.environ.get("REDIS_SSL_VERIFY", "true").lower() == "true"
 REDIS_SSL_CA_CERT = os.environ.get("REDIS_SSL_CA_CERT", "")
@@ -85,8 +73,6 @@ def redis_tls_status_from_url(redis_url):
     return {"enabled": True, "verify": verify, "mtls": mtls}
 
 
-# Reusable dict of SSL kwargs for redis.Redis() constructors.
-# Skipped when REDIS_URL is set: the URL carries scheme and cert query params.
 REDIS_SSL_PARAMS = {}
 if REDIS_SSL and not REDIS_URL:
     _validate_tls_cert_paths([
@@ -122,7 +108,6 @@ if REDIS_TLS_STATUS["enabled"]:
 
 ENABLE_IP_LOOKUP = os.environ.get("DISPATCHARR_ENABLE_IP_LOOKUP", "true").lower() == "true"
 
-# Set DEBUG to True for development, False for production
 DEBUG = os.environ.get("DISPATCHARR_DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = ["*"]
@@ -160,31 +145,19 @@ INSTALLED_APPS = [
     "apps.timeshift.apps.TimeshiftConfig",
 ]
 
-# EPG Processing optimization settings
-EPG_BATCH_SIZE = 1000  # Number of records to process in a batch
-EPG_MEMORY_LIMIT = 512  # Memory limit in MB before forcing garbage collection
-EPG_ENABLE_MEMORY_MONITORING = True  # Whether to monitor memory usage during processing
+EPG_BATCH_SIZE = 1000
+EPG_MEMORY_LIMIT = 512
+EPG_ENABLE_MEMORY_MONITORING = True
 
-# XtreamCodes Rate Limiting Settings
-# Delay between profile authentications when refreshing multiple profiles
-# This prevents providers from temporarily banning users with many profiles
-XC_PROFILE_REFRESH_DELAY = float(os.environ.get('XC_PROFILE_REFRESH_DELAY', '2.5'))  # seconds between profile refreshes
+XC_PROFILE_REFRESH_DELAY = float(os.environ.get('XC_PROFILE_REFRESH_DELAY', '2.5'))
 
-# Database optimization settings
-DATABASE_STATEMENT_TIMEOUT = 300  # Seconds before timing out long-running queries
-DATABASE_CONN_MAX_AGE = 0  # geventpool intercepts close(); pool handles reuse
-# Pooled connections are closed and replaced after this many seconds (per worker).
-# psycopg3 cache grows on long-lived handles; rotating bounds RAM without recycling
-# uWSGI workers (which would interrupt live streams). Reuse within the window keeps
-# the warm-pool performance win over opening a new TCP session every request.
-# Override via DATABASE_POOL_CONN_MAX_LIFETIME; set 0 to disable. Default 600 (10 min).
+DATABASE_STATEMENT_TIMEOUT = 300
+DATABASE_CONN_MAX_AGE = 0
 DATABASE_POOL_CONN_MAX_LIFETIME = int(os.environ.get("DATABASE_POOL_CONN_MAX_LIFETIME", "600"))
 
-# Disable atomic requests for performance-sensitive views
 ATOMIC_REQUESTS = False
 
-# Timeouts for external connections
-REQUESTS_TIMEOUT = 30  # Seconds for external API requests
+REQUESTS_TIMEOUT = 30
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -221,7 +194,6 @@ ASGI_APPLICATION = "dispatcharr.asgi.application"
 
 _redis_scheme = "rediss" if REDIS_SSL else "redis"
 
-# URL-encoded auth string shared by CHANNEL_LAYERS and Celery broker URLs
 if REDIS_PASSWORD:
     _encoded_password = quote_plus(REDIS_PASSWORD)
     if REDIS_USER:
@@ -232,14 +204,8 @@ else:
     _redis_auth = ""
 
 _channels_redis_url = REDIS_URL if REDIS_URL else f"{_redis_scheme}://{_redis_auth}{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
-# Channels blocks in BZPOPMIN for five seconds. redis-py 8 defaults its socket
-# read timeout to the same value, which can abort a healthy idle receive. Keep
-# the read timeout disabled as it was in earlier redis-py versions. An explicit
-# socket_timeout in REDIS_URL still takes precedence in redis-py.
 _channels_host = {"address": _channels_redis_url, "socket_timeout": None}
 if REDIS_SSL and not REDIS_URL:
-    # Filter out "ssl" key; the rediss:// scheme already enables SSL.
-    # Passing ssl=True as a kwarg to aioredis from_url causes an error.
     _channels_host.update({k: v for k, v in REDIS_SSL_PARAMS.items() if k != "ssl"})
 
 CHANNEL_LAYERS = {
@@ -256,8 +222,6 @@ _django_redis_pool_kwargs = {
     "timeout": REDIS_POOL_TIMEOUT,
 }
 if REDIS_SSL and not REDIS_URL:
-    # rediss:// in the URL already enables SSL; pass cert paths and verify
-    # settings separately via CONNECTION_POOL_KWARGS.
     _django_redis_pool_kwargs.update(
         {k: v for k, v in REDIS_SSL_PARAMS.items() if k != "ssl"}
     )
@@ -277,7 +241,6 @@ CACHES = {
     }
 }
 
-# PostgreSQL TLS configuration (defined before DATABASES for module-level access)
 POSTGRES_SSL = os.environ.get("POSTGRES_SSL", "false").lower() == "true"
 POSTGRES_SSL_MODE = os.environ.get("POSTGRES_SSL_MODE", "verify-full")
 POSTGRES_SSL_CA_CERT = os.environ.get("POSTGRES_SSL_CA_CERT", "")
@@ -298,8 +261,8 @@ else:
     }
     if _use_geventpool_db:
         _pg_options.update({
-            "MAX_CONNS": 8,   # Per-worker pool size; 4 workers × 8 = 32 total < pg max_connections=100
-            "REUSE_CONNS": 3, # Connections to keep warm between requests
+            "MAX_CONNS": 8,
+            "REUSE_CONNS": 3,
             "CONN_MAX_LIFETIME": DATABASE_POOL_CONN_MAX_LIFETIME or None,
         })
 
@@ -368,9 +331,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [],
     "DEFAULT_THROTTLE_RATES": {
         "login": "3/minute",
-        # Failed XC credential attempts only (see apps.accounts.xc_auth).
         "xc_auth": "10/minute",
-        # Failed API-key attempts only (see ApiKeyAuthentication).
         "api_key_auth": "10/minute",
     },
 }
@@ -388,11 +349,10 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATIC_ROOT = BASE_DIR / "static"  # Directory where static files will be collected
+STATIC_ROOT = BASE_DIR / "static"
 
-# Adjust STATICFILES_DIRS to include the paths to the directories that contain your static files.
 STATICFILES_DIRS = [
-    os.path.join(BASE_DIR, "frontend/dist"),  # React build static files
+    os.path.join(BASE_DIR, "frontend/dist"),
 ]
 
 
@@ -422,8 +382,6 @@ def celery_broker_url_from_redis_url(redis_url):
 
 
 _default_redis_url = celery_broker_url_from_redis_url(REDIS_URL) if REDIS_URL else f"{_redis_scheme}://{_redis_auth}{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
-# Celery/Kombu require SSL parameters in the URL query string because
-# internal URL parsing can overwrite the CELERY_BROKER_USE_SSL dict.
 if REDIS_SSL and not REDIS_URL:
     _celery_ssl_params = [
         f"ssl_cert_reqs={'CERT_REQUIRED' if REDIS_SSL_VERIFY else 'CERT_NONE'}",
@@ -440,7 +398,6 @@ else:
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", _default_celery_url)
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", CELERY_BROKER_URL)
 
-# Validate that URL overrides don't conflict with TLS settings
 for _url_var, _url_val in [
     ("CELERY_BROKER_URL", CELERY_BROKER_URL),
     ("CELERY_RESULT_BACKEND", CELERY_RESULT_BACKEND),
@@ -460,74 +417,55 @@ for _url_var, _url_val in [
             f"Set REDIS_SSL=true and configure the TLS certificate settings."
         )
 
-# Celery TLS configuration — required in addition to the rediss:// URL scheme.
-# Uses the same cert params as REDIS_SSL_PARAMS, minus the "ssl" key that
-# redis-py needs but Celery/Kombu does not.
 if REDIS_SSL and not REDIS_URL:
     CELERY_BROKER_USE_SSL = {k: v for k, v in REDIS_SSL_PARAMS.items() if k != "ssl"}
     CELERY_RESULT_BACKEND_USE_SSL = CELERY_BROKER_USE_SSL
 
-# Configure Redis key prefix
 CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
-    "global_keyprefix": "celery-tasks:",  # Set the Redis key prefix for Celery
+    "global_keyprefix": "celery-tasks:",
 }
 
-# Set TTL (Time-to-Live) for task results (in seconds)
-CELERY_RESULT_EXPIRES = 3600  # 1 hour TTL for task results
+CELERY_RESULT_EXPIRES = 3600
 
-# Optionally, set visibility timeout for task retries (if using Redis)
 CELERY_BROKER_TRANSPORT_OPTIONS = {
-    "visibility_timeout": 3600,  # Time in seconds that a task remains invisible during retries
+    "visibility_timeout": 3600,
 }
 
-# Kombu (Celery's broker client) keeps its own Redis connection pool per
-# process, separate from Django's RedisClient/cache pools above. It already
-# defaults to a bounded pool (10), but pin it explicitly so an upstream
-# default change can't silently let broker connections grow unbounded on
-# the autoscaled `default` worker or the 20-thread `dvr` worker.
 CELERY_BROKER_POOL_LIMIT = int(os.environ.get("CELERY_BROKER_POOL_LIMIT", "10"))
 
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 
-# Worker memory safety net: recycle prefork workers exceeding 512MB RSS.
-# Prevents unbounded growth from memory fragmentation or unexpected leaks.
-CELERY_WORKER_MAX_MEMORY_PER_CHILD = 524_288  # 512 MB in KB
+CELERY_WORKER_MAX_MEMORY_PER_CHILD = 524_288
 
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers.DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
-    # Explicitly disable the old fetch-channel-statuses task
-    # This ensures it gets disabled when DatabaseScheduler syncs
     "fetch-channel-statuses": {
         "task": "apps.proxy.tasks.fetch_channel_stats",
-        "schedule": 2.0,  # Original schedule (doesn't matter since disabled)
-        "enabled": False,  # Explicitly disabled
+        "schedule": 2.0,
+        "enabled": False,
     },
-    # Keep the file scanning task
     "scan-files": {
-        "task": "core.tasks.scan_and_process_files",  # Direct task call
-        "schedule": 20.0,  # Every 20 seconds
+        "task": "core.tasks.scan_and_process_files",
+        "schedule": 20.0,
     },
     "maintain-recurring-recordings": {
         "task": "apps.channels.tasks.maintain_recurring_recordings",
-        "schedule": 3600.0,  # Once an hour ensure recurring schedules stay ahead
+        "schedule": 3600.0,
     },
-    # Check for version updates daily
     "check-version-updates": {
         "task": "core.tasks.check_for_version_update",
-        "schedule": 86400.0,  # Once every 24 hours
+        "schedule": 86400.0,
     },
-    # Check for account expirations daily
     "check-account-expirations": {
         "task": "apps.m3u.tasks.check_account_expirations",
-        "schedule": 86400.0,  # Once every 24 hours
+        "schedule": 86400.0,
     },
 }
 
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 
-# Backup settings
 BACKUP_ROOT = os.environ.get("BACKUP_ROOT", "/data/backups")
 BACKUP_DATA_DIRS = [
     os.environ.get("LOGOS_DIR", "/data/logos"),
@@ -544,22 +482,21 @@ APPEND_SLASH = True
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-    "ROTATE_REFRESH_TOKENS": False,  # Optional: Whether to rotate refresh tokens
-    "BLACKLIST_AFTER_ROTATION": True,  # Optional: Whether to blacklist refresh tokens
+    "ROTATE_REFRESH_TOKENS": False,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
-REDIS_SOCKET_TIMEOUT = 60  # Socket timeout in seconds
-REDIS_SOCKET_CONNECT_TIMEOUT = 5  # Connection timeout in seconds
-REDIS_HEALTH_CHECK_INTERVAL = 15  # Health check every 15 seconds
-REDIS_SOCKET_KEEPALIVE = True  # Enable socket keepalive
-REDIS_RETRY_ON_TIMEOUT = True  # Retry on timeout
-REDIS_MAX_RETRIES = 10  # Maximum number of retries
-REDIS_RETRY_INTERVAL = 1  # Initial retry interval in seconds
+REDIS_SOCKET_TIMEOUT = 60
+REDIS_SOCKET_CONNECT_TIMEOUT = 5
+REDIS_HEALTH_CHECK_INTERVAL = 15
+REDIS_SOCKET_KEEPALIVE = True
+REDIS_RETRY_ON_TIMEOUT = True
+REDIS_MAX_RETRIES = 10
+REDIS_RETRY_INTERVAL = 1
 
-# Proxy Settings
 PROXY_SETTINGS = {
     "HLS": {
-        "DEFAULT_URL": "",  # Default HLS stream URL if needed
+        "DEFAULT_URL": "",
         "BUFFER_SIZE": 1000,
         "USER_AGENT": "VLC/3.0.20 LibVLC/3.0.20",
         "CHUNK_SIZE": 8192,
@@ -571,14 +508,13 @@ PROXY_SETTINGS = {
         "INITIAL_SEGMENTS": 3,
     },
     "TS": {
-        "DEFAULT_URL": "",  # Default TS stream URL if needed
+        "DEFAULT_URL": "",
         "BUFFER_SIZE": 1000,
         "RECONNECT_DELAY": 5,
         "USER_AGENT": "VLC/3.0.20 LibVLC/3.0.20",
     },
 }
 
-# Map log level names to their numeric values
 LOG_LEVEL_MAP = {
     "TRACE": 5,
     "DEBUG": 10,
@@ -588,33 +524,27 @@ LOG_LEVEL_MAP = {
     "CRITICAL": 50,
 }
 
-# Get log level from environment variable, default to INFO if not set
 env_log_level = os.environ.get("DISPATCHARR_LOG_LEVEL", "")
 LOG_LEVEL_NAME = env_log_level.upper() if env_log_level else "INFO"
-LOG_LEVEL = LOG_LEVEL_MAP.get(LOG_LEVEL_NAME, 20)  # Default to INFO (20) if invalid
+LOG_LEVEL = LOG_LEVEL_MAP.get(LOG_LEVEL_NAME, 20)
 if LOG_LEVEL_NAME not in LOG_LEVEL_MAP:
     startup_log(
         f"Unrecognised DISPATCHARR_LOG_LEVEL '{env_log_level}', using INFO",
         level="WARNING",
     )
 
-# Read before Django re-stamps os.environ["TZ"] to TIME_ZONE. Migration 0020
-# seeds the display time zone from this on a fresh install.
 DISPATCHARR_DISPLAY_TZ = (
     os.environ.get("DISPATCHARR_TIME_ZONE") or os.environ.get("TZ") or "UTC"
 )
 
-# Loggers can fire during app loading, before dictConfig runs.
 configure_early_logging(LOG_LEVEL)
 
-# Startup hooks read the database deliberately (scheduler sync, live proxy start).
 warnings.filterwarnings(
     "ignore",
     message="Accessing the database during app initialization",
     category=RuntimeWarning,
 )
 
-# Add this to your existing LOGGING configuration or create one if it doesn't exist
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -629,14 +559,14 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
-            "level": 5,  # Always allow TRACE level messages through the handler
+            "level": 5,
         },
     },
     "loggers": {
         "core.tasks": {
             "handlers": ["console"],
-            "level": LOG_LEVEL,  # Use environment-configured level
-            "propagate": False,  # Don't propagate to root logger to avoid duplicate logs
+            "level": LOG_LEVEL,
+            "propagate": False,
         },
         "core.utils": {
             "handlers": ["console"],
@@ -645,70 +575,58 @@ LOGGING = {
         },
         "apps.proxy": {
             "handlers": ["console"],
-            "level": LOG_LEVEL,  # Use environment-configured level
-            "propagate": False,  # Don't propagate to root logger
+            "level": LOG_LEVEL,
+            "propagate": False,
         },
-        # Add parent logger for all app modules
         "apps": {
             "handlers": ["console"],
             "level": LOG_LEVEL,
             "propagate": False,
         },
-        # Celery loggers to capture task execution messages
         "celery": {
             "handlers": ["console"],
-            "level": LOG_LEVEL,  # Use configured log level for Celery logs
+            "level": LOG_LEVEL,
             "propagate": False,
         },
         "celery.task": {
             "handlers": ["console"],
-            "level": LOG_LEVEL,  # Use configured log level for task-specific logs
+            "level": LOG_LEVEL,
             "propagate": False,
         },
         "celery.worker": {
             "handlers": ["console"],
-            "level": LOG_LEVEL,  # Use configured log level for worker logs
+            "level": LOG_LEVEL,
             "propagate": False,
         },
         "celery.beat": {
             "handlers": ["console"],
-            "level": LOG_LEVEL,  # Use configured log level for scheduler logs
+            "level": LOG_LEVEL,
             "propagate": False,
         },
-        # geventpool connection lifecycle
         "django.geventpool": {
             "handlers": ["console"],
             "level": LOG_LEVEL,
             "propagate": False,
         },
-        # Add any other loggers you need to capture TRACE logs from
     },
     "root": {
         "handlers": ["console"],
-        "level": LOG_LEVEL,  # Use user-configured level instead of hardcoded 'INFO'
+        "level": LOG_LEVEL,
     },
 }
 
-# The log collector process files the container's merged stdout; Python
-# logging stays console-only. LOG_FILE_DIR is where the log browser reads.
 LOG_FILE_DIR = os.environ.get("DISPATCHARR_LOG_DIR", "/data/logs")
 try:
     os.makedirs(LOG_FILE_DIR, exist_ok=True)
 except OSError:
-    # No writable /data (e.g. some test environments): console-only.
     LOG_FILE_DIR = None
 
-# Connect script execution safety settings
-# Allowed base directories for custom scripts; real paths must be inside
 _allowed_dirs_env = os.environ.get("DISPATCHARR_ALLOWED_SCRIPT_DIRS", "/data/scripts")
 CONNECT_ALLOWED_SCRIPT_DIRS = [p for p in _allowed_dirs_env.split(":") if p]
 
-# Max execution time (seconds) for scripts
 CONNECT_SCRIPT_TIMEOUT = int(os.environ.get("DISPATCHARR_SCRIPT_TIMEOUT", "10"))
 
-# Truncate stdout/stderr to this many characters to avoid large outputs
 CONNECT_SCRIPT_MAX_OUTPUT = int(os.environ.get("DISPATCHARR_SCRIPT_MAX_OUTPUT", "65536"))
 
-# Require executable bit and disallow world-writable files
 CONNECT_SCRIPT_REQUIRE_EXECUTABLE = True
 CONNECT_SCRIPT_DISALLOW_WORLD_WRITABLE = True

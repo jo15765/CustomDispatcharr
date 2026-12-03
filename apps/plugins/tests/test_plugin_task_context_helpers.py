@@ -41,7 +41,7 @@ class ReportProgressTests(SimpleTestCase):
             "apps.plugins.task_history.record_task_progress"
         ):
             report_progress(10)
-            report_progress(11)  # too soon, too small a jump: dropped
+            report_progress(11)
             report_progress(12)
 
         self.assertEqual(mock_send.call_count, 1)

@@ -8,19 +8,16 @@ from django.db.models import Count, Sum
 
 from .models import User, UserAppData
 
-# App-supplied namespace: 8 to 64 chars, reverse-DNS style is fine.
 APP_DATA_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
 APP_DATA_KEY_MIN_LEN = 8
 APP_DATA_KEY_MAX_LEN = 64
 
-APP_DATA_MAX_VALUE_BYTES = 128 * 1024  # 128 KiB per app
-APP_DATA_MAX_TOTAL_BYTES = 1024 * 1024  # 1 MiB per user
+APP_DATA_MAX_VALUE_BYTES = 128 * 1024
+APP_DATA_MAX_TOTAL_BYTES = 1024 * 1024
 APP_DATA_MAX_APPS = 25
 APP_DATA_MAX_DEPTH = 8
-# Allow a little whitespace beyond the compact stored size before we refuse to parse.
 APP_DATA_MAX_CONTENT_LENGTH = APP_DATA_MAX_VALUE_BYTES + 1024
 
-# Stable machine-readable identifiers for app-data API errors.
 CODE_KEY_INVALID = "key_invalid"
 CODE_VALUE_NOT_OBJECT = "value_not_object"
 CODE_VALUE_HAS_NUL = "value_has_nul"
@@ -211,9 +208,6 @@ def _check_put_fits(user_pk, new_size, existing_byte_size):
 def put_app_data_value(user_pk, key, value, new_size):
     """Replace one app's JSON. Touches only that row; locks the user for quotas."""
     with transaction.atomic():
-        # Serialize quota checks across concurrent writers for this user.
-        # NO KEY UPDATE conflicts with other writers here but not with foreign
-        # key checks from unrelated tables that reference the user.
         User.objects.select_for_update(no_key=True).only("id").get(pk=user_pk)
         entry = (
             _entries()
@@ -221,7 +215,6 @@ def put_app_data_value(user_pk, key, value, new_size):
             .filter(user_id=user_pk, key=key)
             .first()
         )
-        # Apps often re-PUT unchanged settings on launch; skip the write.
         if entry is not None and entry.value == value:
             return value
 

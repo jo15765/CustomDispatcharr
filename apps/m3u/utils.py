@@ -1,15 +1,12 @@
-# apps/m3u/utils.py
 import regex
 import threading
 import logging
 from django.db import models
 
 lock = threading.Lock()
-# Dictionary to track usage: {m3u_account_id: current_usage}
 active_streams_map = {}
 logger = logging.getLogger(__name__)
 
-# Fields accepted by Stream.generate_hash_key / the M3U Hash Key UI.
 M3U_HASH_KEY_FIELDS = frozenset({"name", "url", "tvg_id", "m3u_id", "group"})
 
 
@@ -114,14 +111,11 @@ def normalize_stream_url(url):
     if not url:
         return url
 
-    # Handle VLC-style UDP multicast URLs: udp://@239.0.0.1:1234 -> udp://239.0.0.1:1234
-    # The @ symbol in VLC means "listen on all interfaces" but FFmpeg doesn't use this syntax
     if url.startswith('udp://@'):
         normalized = url.replace('udp://@', 'udp://', 1)
         logger.debug(f"Normalized VLC-style UDP URL: {url} -> {normalized}")
         return normalized
 
-    # Could add other normalizations here in the future (rtp://@, etc.)
     return url
 
 
@@ -162,16 +156,13 @@ def calculate_tuner_count(minimum=1, unlimited_default=10):
         from apps.m3u.models import M3UAccountProfile
         from apps.channels.models import Stream
 
-        # Calculate tuner count from active profiles from active M3U accounts (excluding default "custom Default" profile)
         profiles = M3UAccountProfile.objects.filter(
             is_active=True,
-            m3u_account__is_active=True,  # Only include profiles from enabled M3U accounts
+            m3u_account__is_active=True,
         ).exclude(id=1)
 
-        # 1. Check if any profile has unlimited streams (max_streams=0)
         has_unlimited = profiles.filter(max_streams=0).exists()
 
-        # 2. Calculate tuner count from limited profiles
         limited_tuners = 0
         if not has_unlimited:
             limited_tuners = (
@@ -181,19 +172,14 @@ def calculate_tuner_count(minimum=1, unlimited_default=10):
                 or 0
             )
 
-        # 3. Add custom stream count to tuner count
         custom_stream_count = Stream.objects.filter(is_custom=True).count()
         logger.debug(f"Found {custom_stream_count} custom streams")
 
-        # 4. Calculate final tuner count
         if has_unlimited:
-            # If there are unlimited profiles, start with unlimited_default plus custom streams
             tuner_count = unlimited_default + custom_stream_count
         else:
-            # Otherwise use the limited profile sum plus custom streams
             tuner_count = limited_tuners + custom_stream_count
 
-        # 5. Ensure minimum number
         tuner_count = max(minimum, tuner_count)
 
         logger.debug(
@@ -204,7 +190,7 @@ def calculate_tuner_count(minimum=1, unlimited_default=10):
 
     except Exception as e:
         logger.error(f"Error calculating tuner count: {e}")
-        return minimum  # Fallback to minimum value
+        return minimum
 
 
 ALLOWED_M3U_PROFILE_IDS_KEY = "allowed_m3u_profile_ids"
@@ -230,11 +216,9 @@ def get_allowed_m3u_profiles(user):
         return None
 
     profile_ids = custom_properties.get(ALLOWED_M3U_PROFILE_IDS_KEY)
-    # Stale null (e.g. create payload before key scrub) means unrestricted.
     if profile_ids is None:
         return None
     if not isinstance(profile_ids, list):
-        # Malformed value: fail closed (explicit allowlist, nothing usable).
         return {}
 
     if not profile_ids:

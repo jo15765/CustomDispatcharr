@@ -17,7 +17,7 @@ export const getEpisodeDisplayTitle = (metadata) => {
 export const getMovieSubtitle = (metadata) => {
   const parts = [];
   if (metadata.genre) parts.push(metadata.genre);
-  // We'll handle rating separately as a badge now
+
   return parts;
 };
 
@@ -37,58 +37,54 @@ export const calculateProgress = (connection, duration_secs) => {
   const totalSeconds = duration_secs;
   let percentage = 0;
   let currentTime = 0;
-  const now = getNowMs() / 1000; // Current time in seconds
+  const now = getNowMs() / 1000;
 
-  // Priority 1: Use last_seek_percentage if available (most accurate from range requests)
   if (
     connection.last_seek_percentage &&
     connection.last_seek_percentage > 0 &&
     connection.last_seek_timestamp
   ) {
-    // Calculate the position at the time of seek
+
     const seekPosition = Math.round(
       (connection.last_seek_percentage / 100) * totalSeconds
     );
 
-    // Add elapsed time since the seek
     const elapsedSinceSeek = now - connection.last_seek_timestamp;
     currentTime = seekPosition + Math.floor(elapsedSinceSeek);
 
-    // Don't exceed the total duration
     currentTime = Math.min(currentTime, totalSeconds);
 
     percentage = (currentTime / totalSeconds) * 100;
   }
-  // Priority 2: Use position_seconds if available
+
   else if (connection.position_seconds && connection.position_seconds > 0) {
     currentTime = connection.position_seconds;
     percentage = (currentTime / totalSeconds) * 100;
   }
 
   return {
-    percentage: Math.min(percentage, 100), // Cap at 100%
-    currentTime: Math.max(0, currentTime), // Don't go negative
+    percentage: Math.min(percentage, 100),
+    currentTime: Math.max(0, currentTime),
     totalTime: totalSeconds,
   };
 };
 
 export const calculateConnectionDuration = (connection) => {
-  // If duration is provided by API, use it
+
   if (connection.duration && connection.duration > 0) {
     return toFriendlyDuration(connection.duration, 'seconds');
   }
 
-  // Fallback: try to extract from client_id timestamp
   if (connection.client_id && connection.client_id.startsWith('vod_')) {
     try {
       const parts = connection.client_id.split('_');
       if (parts.length >= 2) {
-        const clientStartTime = parseInt(parts[1]) / 1000; // Convert ms to seconds
+        const clientStartTime = parseInt(parts[1]) / 1000;
         const currentTime = getNowMs() / 1000;
         return toFriendlyDuration(currentTime - clientStartTime, 'seconds');
       }
     } catch {
-      // Ignore parsing errors
+
     }
   }
 
@@ -103,7 +99,6 @@ export const calculateConnectionStartTime = (
     return format(connection.connected_at * 1000, fullDateTimeFormat);
   }
 
-  // Fallback: calculate from client_id timestamp
   if (connection.client_id && connection.client_id.startsWith('vod_')) {
     try {
       const parts = connection.client_id.split('_');
@@ -112,7 +107,7 @@ export const calculateConnectionStartTime = (
         return format(clientStartTime, fullDateTimeFormat);
       }
     } catch {
-      // Ignore parsing errors
+
     }
   }
 

@@ -55,7 +55,6 @@ class OutputStreamBuffer(DiscontinuitySidecarMixin):
 
         self.chunk_available = gevent.event.Event()
 
-        # Lua script for time-based start positioning (same as StreamBuffer)
         _LUA = """
         local ts_key = KEYS[1]
         local target = tonumber(ARGV[1])
@@ -78,9 +77,6 @@ class OutputStreamBuffer(DiscontinuitySidecarMixin):
         try:
             now = time.time()
             with self.lock:
-                # Local index + publish-after-write: avoids permanent holes when
-                # an INCR succeeds but the chunk pipeline fails (same contract
-                # as StreamBuffer; single writer under self.lock).
                 chunk_index = self.index + 1
                 chunk_key = RedisKeys.output_buffer_chunk(self.channel_id, self.fmt, chunk_index)
                 pipe = self.redis_client.pipeline(transaction=False)

@@ -4,17 +4,17 @@ import * as VODCardUtils from '../VODCardUtils';
 describe('VODCardUtils', () => {
   describe('formatDuration', () => {
     it('should format duration with hours and minutes', () => {
-      const result = VODCardUtils.formatDuration(3661); // 1h 1m 1s
+      const result = VODCardUtils.formatDuration(3661);
       expect(result).toBe('1h 1m');
     });
 
     it('should format duration with minutes and seconds when less than an hour', () => {
-      const result = VODCardUtils.formatDuration(125); // 2m 5s
+      const result = VODCardUtils.formatDuration(125);
       expect(result).toBe('2m 5s');
     });
 
     it('should format duration with only minutes when seconds are zero', () => {
-      const result = VODCardUtils.formatDuration(120); // 2m 0s
+      const result = VODCardUtils.formatDuration(120);
       expect(result).toBe('2m 0s');
     });
 
@@ -24,7 +24,7 @@ describe('VODCardUtils', () => {
     });
 
     it('should handle multiple hours correctly', () => {
-      const result = VODCardUtils.formatDuration(7325); // 2h 2m 5s
+      const result = VODCardUtils.formatDuration(7325);
       expect(result).toBe('2h 2m');
     });
 

@@ -30,7 +30,6 @@ class StartupLogTests(SimpleTestCase):
         self.assertTrue(line.endswith(" INFO dispatcharr.startup Redis TLS: disabled"))
 
     def test_startup_log_carries_a_caller_level_and_source(self):
-        # A warning printed before logging exists must not arrive as INFO stdout.
         buf = io.StringIO()
         startup_log(
             "gevent-early-monkey-patch did not run.",
@@ -60,7 +59,6 @@ class StartupLogTests(SimpleTestCase):
         self.assertRegex(line.encode(), log_collector._PY)
 
     def test_multiline_messages_keep_their_tail_as_continuations(self):
-        # celery's FUNHEAD_TEMPLATE starts with a newline; an unindented tail arrives as stdout.
         record = logging.LogRecord(
             "celery.utils.functional",
             logging.DEBUG,
@@ -99,9 +97,7 @@ class StartupLogTests(SimpleTestCase):
         record.msecs = 123.0
         line = formatter.format(record)
         self.assertTrue(line.startswith("2025-08-18 18:53:20,123"))
-        # No collector reads this stream, so tails keep their own indentation.
         self.assertIn("\ntail", line)
 
     def test_the_migration_seed_source_is_still_defined(self):
-        # Migration 0020 seeds the system time zone from this setting.
         self.assertTrue(getattr(settings, "DISPATCHARR_DISPLAY_TZ", None))

@@ -5,14 +5,12 @@ import {
   saveAndRefreshPlaylist,
 } from '../M3uGroupFilterUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     updateM3UGroupSettings: vi.fn(),
   },
 }));
 
-// ── M3uUtils mock ──────────────────────────────────────────────────────────────
 vi.mock('../M3uUtils.js', () => ({
   refreshPlaylist: vi.fn(),
   updatePlaylist: vi.fn(),
@@ -21,7 +19,6 @@ vi.mock('../M3uUtils.js', () => ({
 import API from '../../../api.js';
 import { refreshPlaylist, updatePlaylist } from '../M3uUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makePlaylist = (overrides = {}) => ({
   id: 'playlist-1',
   name: 'My Playlist',
@@ -62,8 +59,6 @@ describe('M3uGroupFilterUtils', () => {
     vi.mocked(API.updateM3UGroupSettings).mockResolvedValue(undefined);
     vi.mocked(refreshPlaylist).mockResolvedValue(undefined);
   });
-
-  // ── buildGroupStates ───────────────────────────────────────────────────────
 
   describe('buildGroupStates', () => {
     it('maps playlistChannelGroups to group states with channel group names', () => {
@@ -153,8 +148,6 @@ describe('M3uGroupFilterUtils', () => {
       expect(result.map((r) => r.name)).toEqual(['Sports', 'News', 'Movies']);
     });
 
-    // ── parseCustomProperties (via buildGroupStates) ─────────────────────────
-
     describe('parseCustomProperties (via custom_properties field)', () => {
       it('returns {} when custom_properties is null', () => {
         const result = buildGroupStates(makeChannelGroups(), [
@@ -192,8 +185,6 @@ describe('M3uGroupFilterUtils', () => {
       });
     });
   });
-
-  // ── saveAndRefreshPlaylist ─────────────────────────────────────────────────
 
   describe('saveAndRefreshPlaylist', () => {
     it('calls updatePlaylist with playlist and autoEnableSettings', async () => {
@@ -360,8 +351,6 @@ describe('M3uGroupFilterUtils', () => {
 
       expect(refreshPlaylist).not.toHaveBeenCalled();
     });
-
-    // ── prepareCategorySettings (via categorySettings arg) ───────────────────
 
     describe('prepareCategorySettings (via API.updateM3UGroupSettings call)', () => {
       it('includes category states where enabled differs from original_enabled', async () => {

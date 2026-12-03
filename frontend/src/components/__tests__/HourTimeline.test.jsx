@@ -5,7 +5,6 @@ import HourTimeline from '../HourTimeline';
 import { format } from '../../utils/dateTimeUtils';
 import { HOUR_WIDTH } from '../../utils/guideUtils';
 
-// Mock date utilities
 vi.mock('../../utils/dateTimeUtils', () => ({
   format: vi.fn((date, formatStr) => {
     if (!formatStr) return date.toISOString();
@@ -13,7 +12,6 @@ vi.mock('../../utils/dateTimeUtils', () => ({
   }),
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     Box: ({ children, ...props }) => <div {...props}>{children}</div>,
@@ -201,7 +199,7 @@ describe('HourTimeline', () => {
       const markers = container.querySelectorAll(
         '[style*="background-color: rgb(113, 128, 150);"]'
       );
-      expect(markers.length).toBe(3); // 15, 30, 45 minute markers
+      expect(markers.length).toBe(3);
     });
 
     it('should position quarter hour markers correctly', () => {

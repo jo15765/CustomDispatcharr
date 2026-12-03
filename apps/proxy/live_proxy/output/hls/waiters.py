@@ -12,7 +12,6 @@ import threading
 import gevent.event
 
 _lock = threading.Lock()
-# (channel_id, fmt) -> set of Events for held cold-start requests on this worker.
 _waiters = {}
 
 

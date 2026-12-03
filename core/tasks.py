@@ -27,16 +27,12 @@ logger = logging.getLogger(__name__)
 MIN_AGE_SECONDS = 6
 STARTUP_SKIP_AGE = 30
 REDIS_PREFIX = "processed_file:"
-REDIS_TTL = 60 * 60 * 24 * 3  # expire keys after 3 days (optional)
+REDIS_TTL = 60 * 60 * 24 * 3
 SUPPORTED_LOGO_FORMATS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg']
 
-# Store the last known value to compare with new data
 last_known_data = {}
-# Store when we last logged certain recurring messages
 _last_log_times = {}
-# Don't repeat similar log messages more often than this (in seconds)
-LOG_THROTTLE_SECONDS = 300  # 5 minutes
-# Track if this is the first scan since startup
+LOG_THROTTLE_SECONDS = 300
 _first_scan_completed = False
 
 
@@ -54,7 +50,6 @@ def parse_build_timestamp(value):
 def throttled_log(logger_method, message, key=None, *args, **kwargs):
     """Only log messages with the same key once per throttle period"""
     if key is None:
-        # Use message as key if no explicit key provided
         key = message
 
     now = time.time()
@@ -73,12 +68,10 @@ def scan_and_process_files():
     redis_client = RedisClient.get_client()
     now = time.time()
 
-    # Check if directories exist
     dirs_exist = all(os.path.exists(d) for d in [M3U_WATCH_DIR, EPG_WATCH_DIR, LOGO_WATCH_DIR])
     if not dirs_exist:
         throttled_log(logger.warning, f"Watch directories missing: M3U ({os.path.exists(M3U_WATCH_DIR)}), EPG ({os.path.exists(EPG_WATCH_DIR)}), LOGO ({os.path.exists(LOGO_WATCH_DIR)})", "watch_dirs_missing")
 
-    # Process M3U files
     m3u_files = [f for f in os.listdir(M3U_WATCH_DIR)
                 if os.path.isfile(os.path.join(M3U_WATCH_DIR, f)) and
                 (f.endswith('.m3u') or f.endswith('.m3u8'))]
@@ -93,12 +86,9 @@ def scan_and_process_files():
         redis_key = REDIS_PREFIX + filepath
         stored_mtime = redis_client.get(redis_key)
 
-        # Instead of assuming old files were processed, check if they exist in the database
         if not stored_mtime and age > STARTUP_SKIP_AGE:
-            # Check if this file is already in the database
             existing_m3u = M3UAccount.objects.filter(file_path=filepath).exists()
             if existing_m3u:
-                # Use trace level if not first scan
                 if _first_scan_completed:
                     logger.trace(f"Skipping {filename}: Already exists in database")
                 else:
@@ -108,17 +98,13 @@ def scan_and_process_files():
                 continue
             else:
                 logger.debug(f"Processing {filename} despite age: Not found in database")
-                # Continue processing this file even though it's old
 
-        # File too new — probably still being written
         if age < MIN_AGE_SECONDS:
             logger.debug(f"Skipping {filename}: Too new (age={age}s)")
             m3u_skipped += 1
             continue
 
-        # Skip if we've already processed this mtime
         if stored_mtime and float(stored_mtime) >= mtime:
-            # Use trace level if not first scan
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Already processed this version")
             else:
@@ -133,7 +119,6 @@ def scan_and_process_files():
 
         redis_client.set(redis_key, mtime, ex=REDIS_TTL)
 
-        # More descriptive creation logging that includes active status
         if created:
             if m3u_account.is_active:
                 logger.info(f"Created new M3U account '{filename}' (active)")
@@ -141,7 +126,6 @@ def scan_and_process_files():
                 logger.info(f"Created new M3U account '{filename}' (inactive due to auto-import setting)")
 
         if not m3u_account.is_active:
-            # Use trace level if not first scan
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: M3U account is inactive")
             else:
@@ -149,7 +133,6 @@ def scan_and_process_files():
             m3u_skipped += 1
             continue
 
-        # Log update for existing files (we've already logged creation above)
         if not created:
             logger.info(f"Detected update to existing M3U file: {filename}")
 
@@ -168,7 +151,6 @@ def scan_and_process_files():
 
     logger.trace(f"M3U processing complete: {m3u_processed} processed, {m3u_skipped} skipped, {len(m3u_files)} total")
 
-    # Process EPG files
     try:
         epg_files = os.listdir(EPG_WATCH_DIR)
         logger.trace(f"Found {len(epg_files)} files in EPG directory")
@@ -184,7 +166,6 @@ def scan_and_process_files():
         filepath = os.path.join(EPG_WATCH_DIR, filename)
 
         if not os.path.isfile(filepath):
-            # Use trace level if not first scan
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Not a file")
             else:
@@ -193,7 +174,6 @@ def scan_and_process_files():
             continue
 
         if not filename.endswith(('.xml', '.gz', '.zip', '.xz')):
-            # Use trace level if not first scan
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Not an XML, GZ, ZIP, or XZ file")
             else:
@@ -206,12 +186,9 @@ def scan_and_process_files():
         redis_key = REDIS_PREFIX + filepath
         stored_mtime = redis_client.get(redis_key)
 
-        # Instead of assuming old files were processed, check if they exist in the database
         if not stored_mtime and age > STARTUP_SKIP_AGE:
-            # Check if this file is already in the database
             existing_epg = EPGSource.objects.filter(file_path=filepath).exists()
             if existing_epg:
-                # Use trace level if not first scan
                 if _first_scan_completed:
                     logger.trace(f"Skipping {filename}: Already exists in database")
                 else:
@@ -221,11 +198,8 @@ def scan_and_process_files():
                 continue
             else:
                 logger.debug(f"Processing {filename} despite age: Not found in database")
-                # Continue processing this file even though it's old
 
-        # File too new — probably still being written
         if age < MIN_AGE_SECONDS:
-            # Use trace level if not first scan
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Too new, possibly still being written (age={age}s)")
             else:
@@ -233,9 +207,7 @@ def scan_and_process_files():
             epg_skipped += 1
             continue
 
-        # Skip if we've already processed this mtime
         if stored_mtime and float(stored_mtime) >= mtime:
-            # Use trace level if not first scan
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Already processed this version")
             else:
@@ -252,7 +224,6 @@ def scan_and_process_files():
 
             redis_client.set(redis_key, mtime, ex=REDIS_TTL)
 
-            # More descriptive creation logging that includes active status
             if created:
                 if epg_source.is_active:
                     logger.info(f"Created new EPG source '{filename}' (active)")
@@ -260,7 +231,6 @@ def scan_and_process_files():
                     logger.info(f"Created new EPG source '{filename}' (inactive due to auto-import setting)")
 
             if not epg_source.is_active:
-                # Use trace level if not first scan
                 if _first_scan_completed:
                     logger.trace(f"Skipping {filename}: EPG source is marked as inactive")
                 else:
@@ -268,12 +238,11 @@ def scan_and_process_files():
                 epg_skipped += 1
                 continue
 
-            # Log update for existing files (we've already logged creation above)
             if not created:
                 logger.info(f"Detected update to existing EPG file: {filename}")
 
             logger.info(f"Queueing refresh for EPG file: {filename}")
-            refresh_epg_data.delay(epg_source.id)  # Trigger Celery task
+            refresh_epg_data.delay(epg_source.id)
             epg_processed += 1
 
         except Exception as e:
@@ -283,7 +252,6 @@ def scan_and_process_files():
 
     logger.trace(f"EPG processing complete: {epg_processed} processed, {epg_skipped} skipped, {epg_errors} errors")
 
-    # Process Logo files (including subdirectories)
     try:
         logo_files = []
         if os.path.exists(LOGO_WATCH_DIR):
@@ -310,7 +278,6 @@ def scan_and_process_files():
             logo_skipped += 1
             continue
 
-        # Check if file has supported logo extension
         file_ext = os.path.splitext(filename)[1].lower()
         if file_ext not in SUPPORTED_LOGO_FORMATS:
             if _first_scan_completed:
@@ -325,7 +292,6 @@ def scan_and_process_files():
         redis_key = REDIS_PREFIX + filepath
         stored_mtime = redis_client.get(redis_key)
 
-        # Check if logo already exists in database
         if not stored_mtime and age > STARTUP_SKIP_AGE:
             from apps.channels.models import Logo
             existing_logo = Logo.objects.filter(url=filepath).exists()
@@ -340,7 +306,6 @@ def scan_and_process_files():
             else:
                 logger.debug(f"Processing {filename} despite age: Not found in database")
 
-        # File too new — probably still being written
         if age < MIN_AGE_SECONDS:
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Too new, possibly still being written (age={age}s)")
@@ -349,7 +314,6 @@ def scan_and_process_files():
             logo_skipped += 1
             continue
 
-        # Skip if we've already processed this mtime
         if stored_mtime and float(stored_mtime) >= mtime:
             if _first_scan_completed:
                 logger.trace(f"Skipping {filename}: Already processed this version")
@@ -361,7 +325,6 @@ def scan_and_process_files():
         try:
             from apps.channels.models import Logo
 
-            # Create logo entry with just the filename (without extension) as name
             logo_name = os.path.splitext(filename)[0]
 
             logo, created = Logo.objects.get_or_create(
@@ -387,7 +350,6 @@ def scan_and_process_files():
 
     logger.trace(f"LOGO processing complete: {logo_processed} processed, {logo_skipped} skipped, {logo_errors} errors")
 
-    # Send summary websocket update for logo processing
     if logo_processed > 0 or logo_errors > 0:
         send_websocket_update(
             "updates",
@@ -403,11 +365,9 @@ def scan_and_process_files():
             }
         )
 
-    # Rebuild EPG programme indices on first run if missing (e.g. after migration or container restart)
     if not _first_scan_completed:
         _rebuild_programme_indices()
 
-    # Mark that the first scan is complete
     _first_scan_completed = True
 
 def _rebuild_programme_indices():
@@ -426,7 +386,6 @@ def _rebuild_programme_indices():
 
         count = 0
         for source in sources:
-            # The task acquires its own build lock; taking it here would make the task no-op.
             build_programme_index_task.delay(source.id)
             count += 1
 
@@ -500,11 +459,7 @@ def get_rehash_lock_account_ids(account_id=None, override_account_ids=None):
     )
 
 
-# Handoff window for a rehash lock taken in the request before the Celery
-# worker starts. Two hours covers a worker stuck behind another long job.
 REHASH_LOCK_HANDOFF_TTL = 2 * 60 * 60
-# Once the task is running, locks use the same 300 second TTL as an M3U
-# refresh and TaskLockRenewer keeps them alive.
 REHASH_LOCK_TTL = 300
 _RELEASE_REHASH_LOCK_SCRIPT = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
@@ -598,8 +553,6 @@ def confirm_preacquired_rehash_locks(account_ids, token):
         lock_key = _rehash_lock_key(aid)
         current = _decode_lock_value(redis_client.get(lock_key))
         if current == token:
-            # Shrink the handoff TTL down to the running-task TTL before
-            # the renewer takes over.
             redis_client.expire(lock_key, REHASH_LOCK_TTL)
             owned.append(aid)
             continue
@@ -688,14 +641,9 @@ def rehash_streams(
 
     logger.info("Starting stream rehash process")
 
-    # Per-account hash key overrides, resolved once up front. Streams whose
-    # m3u_account isn't in this map fall back to the global `keys` default.
     account_hash_overrides = get_account_hash_key_overrides()
     override_account_ids = set(account_hash_overrides.keys())
 
-    # Lock targets and stream scope (see get_rehash_lock_account_ids).
-    # (note: use a different name than the ``account_id`` parameter - that
-    # value is still needed below to scope the stream queries)
     m3u_account_ids = get_rehash_lock_account_ids(
         account_id=account_id, override_account_ids=override_account_ids
     )
@@ -703,8 +651,6 @@ def rehash_streams(
 
     lock_token = None
     if locks_preacquired:
-        # The request acquired these locks before queueing. Confirm we still
-        # own them (or take them back if they expired) before writing.
         acquired_locks, blocked_accounts = confirm_preacquired_rehash_locks(
             preacquired_lock_ids, preacquired_lock_token
         )
@@ -744,23 +690,15 @@ def rehash_streams(
         lock_renewers = _start_rehash_lock_renewers(acquired_locks, lock_token)
         batch_size = 1000
 
-        # Track statistics
         total_processed = 0
         duplicates_merged = 0
-        # hash_keys maps new_hash -> stream_id for streams we've already processed
         hash_keys = {}
-        # Track IDs of streams that have been deleted to avoid stale references
         deleted_stream_ids = set()
 
-        # Get initial count for progress reporting
         base_stream_qs = Stream.objects.all()
         if account_id is not None:
             base_stream_qs = base_stream_qs.filter(m3u_account_id=account_id)
         elif excluded_account_ids:
-            # Unscoped run: accounts with their own override aren't affected
-            # by a global key change, so their streams are left untouched.
-            # Streams with no M3U account, and streams on accounts without
-            # an override (active or inactive), are still processed.
             base_stream_qs = base_stream_qs.exclude(m3u_account_id__in=excluded_account_ids)
         initial_total_records = base_stream_qs.count()
         logger.info(
@@ -768,7 +706,6 @@ def rehash_streams(
             f"(account_id={account_id}) with default keys: {keys}"
         )
 
-        # Send initial WebSocket update
         send_websocket_update(
             'updates',
             'update',
@@ -782,8 +719,6 @@ def rehash_streams(
             }
         )
 
-        # Use ID-based pagination to handle deletions correctly
-        # This ensures we don't skip records when items are deleted
         last_processed_id = 0
         batch_number = 0
 
@@ -793,8 +728,6 @@ def rehash_streams(
             batch_duplicates = 0
 
             with transaction.atomic():
-                # Fetch batch by ID ordering, using select_for_update to lock records
-                # This prevents race conditions and ensures we process each record exactly once
                 batch_qs = Stream.objects.filter(id__gt=last_processed_id)
                 if account_id is not None:
                     batch_qs = batch_qs.filter(m3u_account_id=account_id)
@@ -808,19 +741,14 @@ def rehash_streams(
                 )
 
                 if not batch:
-                    # No more records to process
                     break
 
                 for obj in batch:
-                    # Update the last processed ID for next batch
                     last_processed_id = obj.id
 
-                    # Generate new hash - handle XC accounts differently
                     group_name = obj.channel_group.name if obj.channel_group else None
                     account_type = obj.m3u_account.account_type if obj.m3u_account else None
                     stream_id_val = obj.stream_id if hasattr(obj, 'stream_id') else None
-                    # Use the stream's account-specific hash key override when
-                    # one exists, otherwise fall back to the default `keys`.
                     effective_keys = account_hash_overrides.get(obj.m3u_account_id, keys)
 
                     new_hash = Stream.generate_hash_key(
@@ -829,13 +757,10 @@ def rehash_streams(
                         account_type=account_type, stream_id=stream_id_val
                     )
 
-                    # Check if this hash already exists in our tracking dict
                     if new_hash in hash_keys:
                         existing_stream_id = hash_keys[new_hash]
 
-                        # Verify the target stream still exists and hasn't been deleted
                         if existing_stream_id in deleted_stream_ids:
-                            # The target was deleted, so this stream becomes the new canonical one
                             obj.stream_hash = new_hash
                             obj.save(update_fields=['stream_hash'])
                             hash_keys[new_hash] = obj.id
@@ -845,7 +770,6 @@ def rehash_streams(
                         try:
                             existing_stream = Stream.objects.get(id=existing_stream_id)
                         except Stream.DoesNotExist:
-                            # Target stream was deleted externally, make this the canonical one
                             deleted_stream_ids.add(existing_stream_id)
                             obj.stream_hash = new_hash
                             obj.save(update_fields=['stream_hash'])
@@ -853,47 +777,36 @@ def rehash_streams(
                             batch_processed += 1
                             continue
 
-                        # Determine which stream to keep based on channel ordering
                         stream_to_keep, stream_to_delete = _determine_stream_to_keep(existing_stream, obj)
 
-                        # Move channel relationships from the stream being deleted to the one being kept
                         _merge_stream_relationships(stream_to_delete, stream_to_keep)
 
-                        # Delete the duplicate FIRST to free up the unique hash constraint
                         deleted_stream_ids.add(stream_to_delete.id)
                         stream_to_delete.delete()
                         batch_duplicates += 1
 
-                        # Now safely set the hash on the kept stream (after deletion freed it up)
                         if stream_to_keep.stream_hash != new_hash:
                             stream_to_keep.stream_hash = new_hash
                             stream_to_keep.save(update_fields=['stream_hash'])
 
-                        # Update hash_keys to point to the kept stream
                         hash_keys[new_hash] = stream_to_keep.id
                     else:
-                        # Check if hash already exists in database (from streams not yet processed)
                         existing_stream = Stream.objects.filter(stream_hash=new_hash).exclude(id=obj.id).first()
                         if existing_stream:
-                            # Found duplicate in database - determine which to keep based on channel ordering
                             stream_to_keep, stream_to_delete = _determine_stream_to_keep(existing_stream, obj)
 
-                            # Move channel relationships from the stream being deleted to the one being kept
                             _merge_stream_relationships(stream_to_delete, stream_to_keep)
 
-                            # Delete the duplicate FIRST to free up the unique hash constraint
                             deleted_stream_ids.add(stream_to_delete.id)
                             stream_to_delete.delete()
                             batch_duplicates += 1
 
-                            # Now safely set the hash on the kept stream (after deletion freed it up)
                             if stream_to_keep.stream_hash != new_hash:
                                 stream_to_keep.stream_hash = new_hash
                                 stream_to_keep.save(update_fields=['stream_hash'])
 
                             hash_keys[new_hash] = stream_to_keep.id
                         else:
-                            # No duplicate - update hash for this stream
                             obj.stream_hash = new_hash
                             obj.save(update_fields=['stream_hash'])
                             hash_keys[new_hash] = obj.id
@@ -903,11 +816,8 @@ def rehash_streams(
             total_processed += batch_processed
             duplicates_merged += batch_duplicates
 
-            # Calculate progress percentage based on initial count
-            # Cap at 99% until we're actually done to avoid showing 100% prematurely
             progress_percent = min(99, int((total_processed / max(initial_total_records, 1)) * 100))
 
-            # Send progress update via WebSocket
             send_websocket_update(
                 'updates',
                 'update',
@@ -929,7 +839,6 @@ def rehash_streams(
         logger.info(f"Rehashing complete: {total_processed} streams processed, "
                    f"{duplicates_merged} duplicates merged")
 
-        # Send completion update via WebSocket
         send_websocket_update(
             'updates',
             'update',
@@ -943,7 +852,7 @@ def rehash_streams(
                 "final_count": total_processed - duplicates_merged,
                 "message": f"Rehashing complete: {total_processed} streams processed, {duplicates_merged} duplicates merged"
             },
-            collect_garbage=True  # Force garbage collection after completion
+            collect_garbage=True
         )
 
         logger.info("Stream rehash completed successfully")
@@ -953,8 +862,6 @@ def rehash_streams(
         logger.error(f"Error during stream rehash: {e}", exc_info=True)
         raise
     finally:
-        # Stop renewal before releasing so a late expire cannot extend a
-        # lock we just dropped.
         _stop_rehash_lock_renewers(lock_renewers)
         release_rehash_locks(acquired_locks, lock_token)
         logger.info(f"Released M3U task locks for {len(acquired_locks)} accounts")
@@ -967,21 +874,17 @@ def _merge_stream_relationships(source_stream, target_stream):
     Preserves the best ordering when merging relationships.
     """
     for channel_stream in ChannelStream.objects.filter(stream_id=source_stream.id):
-        # Check if this channel already has a relationship with the target stream
         existing_relationship = ChannelStream.objects.filter(
             channel_id=channel_stream.channel_id,
             stream_id=target_stream.id
         ).first()
 
         if existing_relationship:
-            # Relationship already exists - keep the one with better ordering (lower order value)
             if channel_stream.order < existing_relationship.order:
                 existing_relationship.order = channel_stream.order
                 existing_relationship.save(update_fields=['order'])
-            # Delete the duplicate relationship
             channel_stream.delete()
         else:
-            # Safe to update the relationship
             channel_stream.stream_id = target_stream.id
             channel_stream.save()
 
@@ -1011,27 +914,22 @@ def _determine_stream_to_keep(stream_a, stream_b):
     order_a = _get_best_channel_order(stream_a)
     order_b = _get_best_channel_order(stream_b)
 
-    # If one has channel relationships and the other doesn't, keep the one with relationships
     if order_a is not None and order_b is None:
         return (stream_a, stream_b)
     if order_b is not None and order_a is None:
         return (stream_b, stream_a)
 
-    # If both have channel relationships, keep the one with better (lower) order
     if order_a is not None and order_b is not None:
         if order_a < order_b:
             return (stream_a, stream_b)
         elif order_b < order_a:
             return (stream_b, stream_a)
-        # Same order, fall through to other criteria
 
-    # Neither has relationships, or same order - use updated_at
     if stream_a.updated_at > stream_b.updated_at:
         return (stream_a, stream_b)
     elif stream_b.updated_at > stream_a.updated_at:
         return (stream_b, stream_a)
 
-    # Same updated_at - keep lower ID for stability
     if stream_a.id < stream_b.id:
         return (stream_a, stream_b)
     return (stream_b, stream_a)
@@ -1061,7 +959,6 @@ def check_for_version_update():
         DISPATCHARR_HEADERS = dispatcharr_http_headers(content_type=None)
 
         if is_dev_build:
-            # Check Docker Hub for newer dev builds
             docker_hub_url = "https://hub.docker.com/v2/repositories/dispatcharr/dispatcharr/tags/dev"
 
             response = requests.get(docker_hub_url, headers=DISPATCHARR_HEADERS, timeout=10)
@@ -1077,20 +974,16 @@ def check_for_version_update():
                 logger.warning("No last_updated timestamp found in Docker Hub response")
                 return
 
-            # Parse timestamps for comparison
             local_dt = parse_build_timestamp(__timestamp__)
             docker_dt = datetime.fromisoformat(docker_last_updated.replace('Z', '+00:00'))
 
-            # Calculate difference in minutes
             diff_minutes = (docker_dt - local_dt).total_seconds() / 60
 
-            # Threshold to account for build/push time differences
             THRESHOLD_MINUTES = 10
 
             if diff_minutes > THRESHOLD_MINUTES:
                 logger.info(f"New dev build available on Docker Hub (updated {int(diff_minutes)} minutes after current build)")
 
-                # Delete any old version update notifications (both dev and stable, in case user switched)
                 deleted_count = SystemNotification.objects.filter(
                     notification_type='version_update'
                 ).delete()[0]
@@ -1106,7 +999,6 @@ def check_for_version_update():
                         }
                     )
 
-                # Create notification for new dev build
                 notification, created = SystemNotification.objects.get_or_create(
                     notification_key=f'version-dev-{docker_last_updated}',
                     defaults={
@@ -1126,13 +1018,11 @@ def check_for_version_update():
                 )
 
                 if created:
-                    # Only send WebSocket for newly created notifications
                     send_websocket_notification(notification)
                     logger.info(f"New dev build notification created and sent via WebSocket")
             else:
                 logger.debug(f"Dev build is up to date (Docker Hub image is {abs(int(diff_minutes))} minutes {'newer' if diff_minutes > 0 else 'older'})")
 
-                # Delete all version update notifications when up to date (both dev and stable)
                 deleted_count = SystemNotification.objects.filter(
                     notification_type='version_update'
                 ).delete()[0]
@@ -1149,10 +1039,6 @@ def check_for_version_update():
                         }
                     )
         else:
-            # Production build - check GitHub for stable releases.
-            # Delete any stale notification for the currently running version upfront;
-            # a "vX is available" notification is meaningless once the user is already on vX.
-            # Notify the frontend immediately so the badge clears without waiting for the API call.
             deleted_count = SystemNotification.objects.filter(
                 notification_key=f"version-{__version__}",
                 notification_type='version_update',
@@ -1184,13 +1070,11 @@ def check_for_version_update():
                 logger.warning("No version tag found in GitHub release")
                 return
 
-            # Compare versions
             current = pkg_version.parse(__version__)
             latest = pkg_version.parse(latest_version)
             if latest > current:
                 logger.info(f"New stable version available: {latest_version} (current: {__version__})")
 
-                # Delete any old version update notifications (superseded by this one)
                 deleted_count = SystemNotification.objects.filter(
                     notification_type='version_update'
                 ).exclude(
@@ -1208,20 +1092,17 @@ def check_for_version_update():
                         }
                     )
 
-                # Create or update the notification for the new version
                 notification, created = SystemNotification.create_version_notification(
                     version=latest_version,
                     release_url=release_url,
                 )
 
                 if created:
-                    # Only send WebSocket for newly created notifications
                     send_websocket_notification(notification)
                     logger.info(f"New version notification created and sent via WebSocket")
             else:
                 logger.debug(f"Dispatcharr is up to date (v{__version__})")
 
-                # Delete ALL version update notifications when up to date (no longer needed)
                 deleted_count = SystemNotification.objects.filter(
                     notification_type='version_update'
                 ).delete()[0]
@@ -1268,7 +1149,6 @@ def create_setting_recommendation(setting_key, recommended_value, reason, curren
         current_value=current_value
     )
 
-    # Only send via WebSocket for newly created notifications
     if created:
         send_websocket_notification(notification)
 

@@ -1,4 +1,3 @@
-# connect/handlers/base.py
 import abc
 
 class IntegrationHandler(abc.ABC):

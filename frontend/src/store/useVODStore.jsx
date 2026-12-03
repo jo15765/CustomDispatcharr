@@ -54,7 +54,7 @@ const getMovieDetailsWithProvider = (response, movieId) => {
     country: response.country || '',
     tmdb_id: response.tmdb_id || '',
     youtube_trailer: response.youtube_trailer || '',
-    // Additional provider fields
+
     backdrop_path: response.backdrop_path || [],
     release_date: response.release_date || response.releasedate || '',
     movie_image: response.movie_image || null,
@@ -83,7 +83,7 @@ const getSeriesDetails = (response, seriesId) => {
     tmdb_id: response.tmdb_id || '',
     imdb_id: response.imdb_id || '',
     episode_count: response.episode_count || 0,
-    // Additional provider fields
+
     backdrop_path: response.backdrop_path || [],
     release_date: response.release_date || '',
     series_image: response.series_image || null,
@@ -122,14 +122,14 @@ const getEpisodeDetails = (episode, seasonNumber, seriesInfo) => {
 };
 
 const useVODStore = create((set, get) => ({
-  content: {}, // Store for individual content details (when fetching movie/series details)
-  currentPageContent: [], // Store the current page's results
+  content: {},
+  currentPageContent: [],
   episodes: {},
   categories: {},
   loading: false,
   error: null,
   filters: {
-    type: 'all', // 'all', 'movies', 'series'
+    type: 'all',
     search: '',
     category: '',
   },
@@ -140,7 +140,7 @@ const useVODStore = create((set, get) => ({
   setFilters: (newFilters) =>
     set((state) => ({
       filters: { ...state.filters, ...newFilters },
-      currentPage: 1, // Reset to first page when filters change
+      currentPage: 1,
     })),
 
   setPage: (page) =>
@@ -151,7 +151,7 @@ const useVODStore = create((set, get) => ({
   setPageSize: (size) =>
     set(() => ({
       pageSize: size,
-      currentPage: 1, // Reset to first page when page size changes
+      currentPage: 1,
     })),
 
   fetchContent: async () => {
@@ -165,14 +165,14 @@ const useVODStore = create((set, get) => ({
       let totalCount = 0;
 
       if (state.filters.type === 'movies') {
-        // Fetch only movies
+
         const response = await api.getMovies(params);
         const results = response.results || response;
 
         allResults = results.map((item) => ({ ...item, contentType: 'movie' }));
         totalCount = response.count || results.length;
       } else if (state.filters.type === 'series') {
-        // Fetch only series
+
         const response = await api.getSeries(params);
         const results = response.results || response;
 
@@ -182,30 +182,27 @@ const useVODStore = create((set, get) => ({
         }));
         totalCount = response.count || results.length;
       } else {
-        // Use the new unified backend endpoint for 'all' view
+
         const response = await api.getAllContent(params);
         console.log('getAllContent response:', response);
 
         const results = response.results || response;
         console.log('results:', results);
 
-        // Check if results is actually an array before calling map
         if (!Array.isArray(results)) {
           console.error('Results is not an array:', results);
           throw new Error('Invalid response format - results is not an array');
         }
 
-        // The backend already provides content_type and proper sorting/pagination
         allResults = results.map((item) => ({
           ...item,
-          contentType: item.content_type, // Backend provides this field
+          contentType: item.content_type,
         }));
         totalCount = response.count || results.length;
       }
 
-      // Store the current page results directly (don't accumulate all pages)
       set({
-        currentPageContent: allResults, // This is the paginated data for current page
+        currentPageContent: allResults,
         totalCount,
         loading: false,
       });
@@ -220,7 +217,6 @@ const useVODStore = create((set, get) => ({
     try {
       const response = await api.getMovieDetails(movieId);
 
-      // Transform the response data to match our expected format
       const movieDetails = getMovieDetails(response, movieId);
       console.log('Fetched Movie Details:', movieDetails);
       set((state) => ({
@@ -247,12 +243,10 @@ const useVODStore = create((set, get) => ({
     try {
       const response = await api.getMovieProviderInfo(movieId, relationId);
 
-      // Transform the response data to match our expected format
       const movieDetails = getMovieDetailsWithProvider(response, movieId);
 
-      set({ loading: false }); // Only update loading state
+      set({ loading: false });
 
-      // Do NOT merge or overwrite the store entry
       return movieDetails;
     } catch (error) {
       console.error('Failed to fetch movie details from provider:', error);
@@ -287,7 +281,7 @@ const useVODStore = create((set, get) => ({
   fetchCategories: async () => {
     try {
       const response = await api.getVODCategories();
-      // Handle both array and paginated responses
+
       const results = response.results || response;
 
       set({
@@ -353,12 +347,10 @@ const useVODStore = create((set, get) => ({
     try {
       const response = await api.getSeriesInfo(seriesId, relationId);
 
-      // Transform the response data to match our expected format
       const seriesInfo = getSeriesDetails(response, seriesId);
 
       let episodesData = {};
 
-      // Handle episodes - check if they're in the response
       if (response.episodes) {
         Object.entries(response.episodes).forEach(
           ([seasonNumber, seasonEpisodes]) => {
@@ -372,7 +364,6 @@ const useVODStore = create((set, get) => ({
           }
         );
 
-        // Update episodes in the store
         set((state) => ({
           episodes: {
             ...state.episodes,
@@ -389,7 +380,6 @@ const useVODStore = create((set, get) => ({
         loading: false,
       }));
 
-      // Return series info with episodes array for easy access
       return {
         ...seriesInfo,
         episodesList: Object.values(episodesData),
@@ -401,10 +391,9 @@ const useVODStore = create((set, get) => ({
     }
   },
 
-  // Helper methods for getting filtered content
   getFilteredContent: () => {
     const state = get();
-    // Return the current page content directly - backend handles all filtering/pagination
+
     return state.currentPageContent;
   },
 

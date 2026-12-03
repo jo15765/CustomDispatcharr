@@ -518,14 +518,7 @@ describe('PluginsPage', () => {
   });
 
   describe('Trust Warning', () => {
-    // The confirmation dialog itself now lives in the shared
-    // <PluginEnableConfirmModal/>, backed by usePluginStore's
-    // requestEnableConfirmation/enableConfirm (see store/plugins.jsx and
-    // components/PluginEnableConfirmModal.jsx). These tests exercise
-    // Plugins.jsx's gating logic (does it ask for confirmation, does it
-    // respect the answer) by controlling requestEnableConfirmation's
-    // resolved value directly; the dialog's own rendering is covered
-    // separately.
+
     const mockPlugin = {
       key: 'new-plugin',
       name: 'New Plugin',

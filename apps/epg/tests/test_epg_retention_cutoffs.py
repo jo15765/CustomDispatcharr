@@ -169,8 +169,6 @@ class EpgRetentionCutoffsTests(TestCase):
         cutoffs = epg_retention_cutoffs([own_epg.id, override_epg.id], now=self.now)
 
         self.assertEqual(cutoffs[override_epg.id], self.now - timedelta(days=9))
-        # The channel's own epg_data is no longer its effective epg once the
-        # override redirects it, so it must not also inflate own_epg's window.
         self.assertEqual(
             cutoffs[own_epg.id], self.now - timedelta(days=EPG_HISTORY_MIN_DAYS_DEFAULT)
         )

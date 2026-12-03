@@ -13,21 +13,14 @@ from apps.timeshift.redis_keys import TimeshiftRedisKeys
 
 logger = logging.getLogger(__name__)
 
-# Credentials for the profile whose pool slot was reserved (not raw account fields).
 TimeshiftCredentials = namedtuple(
     "TimeshiftCredentials", ("server_url", "username", "password")
 )
 
 DEFAULT_DURATION_MINUTES = 120
-# Extra minutes added to client/EPG programme length when asking the provider.
-# IPTV archives commonly lag live by about 30 seconds to 2 minutes, so a bare
-# programme length tends to include the previous show's tail and clip the end.
 DURATION_BUFFER_MINUTES = 5
 MAX_DURATION_MINUTES = 480
 
-# Wall-clock shapes seen from XC catch-up clients. Compiled once.
-# Hour/minute and minute/second separators may each be "-" or ":" so clients
-# that emit HH-MM-SS, HH:MM:SS, or mixed HH-MM:SS all parse.
 _CATCHUP_WALL_CLOCK_RE = re.compile(
     r"^"
     r"(?P<date>\d{4}-\d{2}-\d{2})"
@@ -155,7 +148,6 @@ def convert_timestamp_to_provider_tz(timestamp_str, provider_tz_name):
             provider_tz_name,
         )
         return timestamp_str
-    # timezone.utc, not ZoneInfo("UTC"): avoids mis-set Docker /etc/timezone.
     local_dt = dt.replace(tzinfo=timezone.utc).astimezone(target)
     return local_dt.strftime("%Y-%m-%d:%H-%M")
 
@@ -176,7 +168,6 @@ def get_programme_duration(channel, timestamp_str):
         dt = parse_catchup_timestamp(timestamp_str)
         if dt is None:
             return DEFAULT_DURATION_MINUTES
-        # EPG times are timezone-aware; parsed value must be too.
         dt = dt.replace(tzinfo=timezone.utc)
         if not channel.epg_data:
             return DEFAULT_DURATION_MINUTES
@@ -330,8 +321,6 @@ def get_catchup_programmes_for_sessions(sessions):
             except (TypeError, ValueError):
                 position_secs = None
 
-        # Resolve the guide entry for the URL first so Redis playhead math has
-        # an EPG start; then re-resolve with position to advance past the end.
         info = get_programme_info(channel, programme_start) if channel else None
         if position_secs is None and info is not None and redis_client is not None:
             position_secs = _position_secs_from_stats(

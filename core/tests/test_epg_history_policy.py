@@ -12,7 +12,6 @@ from core.models import (
 )
 
 
-# locmem cache: isolates these settings writes from the shared Redis-backed group cache.
 @override_settings(
     CACHES={
         "default": {
@@ -23,8 +22,6 @@ from core.models import (
 )
 class EpgHistoryPolicyTests(TestCase):
     def setUp(self):
-        # A rolled-back write does not invalidate the group cache, so reset it
-        # around every test.
         cache.clear()
         self.addCleanup(cache.clear)
 

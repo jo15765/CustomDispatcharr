@@ -137,12 +137,10 @@ class ValidateUrlCacheTests(TestCase):
         self.assertTrue(_validate_url(url))
         self.assertEqual(mock_head.call_count, 1)
 
-        # Within TTL — cache hit
         mock_time.return_value = 1000.0 + _URL_CACHE_TTL - 1
         self.assertTrue(_validate_url(url))
         self.assertEqual(mock_head.call_count, 1)
 
-        # Past TTL — new request
         mock_time.return_value = 1000.0 + _URL_CACHE_TTL + 1
         self.assertTrue(_validate_url(url))
         self.assertEqual(mock_head.call_count, 2)
@@ -153,17 +151,13 @@ class ValidateUrlCacheTests(TestCase):
         """Expired entries are evicted when cache grows past 512 entries."""
         mock_head.return_value = MagicMock(status_code=200)
 
-        # Fill cache with 513 entries at time 0
         mock_time.return_value = 0.0
         for i in range(513):
             _url_validation_cache[f"https://fill-{i}.com/img.jpg"] = (True, 0.0)
 
-        # Advance past TTL and add one more — triggers eviction
         mock_time.return_value = _URL_CACHE_TTL + 1
         _validate_url("https://trigger-eviction.com/img.jpg")
 
-        # All 513 old entries expired and should be evicted
         remaining = [k for k in _url_validation_cache if k.startswith("https://fill-")]
         self.assertEqual(len(remaining), 0)
-        # The new entry should remain
         self.assertIn("https://trigger-eviction.com/img.jpg", _url_validation_cache)

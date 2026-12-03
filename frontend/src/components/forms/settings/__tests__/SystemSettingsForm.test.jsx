@@ -2,10 +2,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SystemSettingsForm from '../SystemSettingsForm';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../../constants.js', () => ({
   REGION_CHOICES: [
     { label: 'United States', value: 'US' },
@@ -13,7 +11,6 @@ vi.mock('../../../../constants.js', () => ({
   ],
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   getChangedGroupSettings: vi.fn(),
   parseGroupSettings: vi.fn(),
@@ -30,12 +27,10 @@ vi.mock('../ConnectionSecurityPanel.jsx', () => ({
   ),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   useForm: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ title }) => <div data-testid="alert">{title}</div>,
   Button: ({ children, onClick, disabled }) => (
@@ -90,9 +85,6 @@ vi.mock('@mantine/core', () => ({
   Divider: () => <hr />,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../../../store/settings.jsx';
 import {
   getChangedGroupSettings,
@@ -102,9 +94,6 @@ import {
 import { getSystemSettingsFormInitialValues } from '../../../../utils/forms/settings/SystemSettingsFormUtils.js';
 import { useForm } from '@mantine/form';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const makeSettings = (overrides = {}) => ({
   max_system_events: 100,
   ...overrides,
@@ -163,15 +152,10 @@ const setupMocks = ({
   return { formMock };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('SystemSettingsForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the Save button', () => {
@@ -257,10 +241,6 @@ describe('SystemSettingsForm', () => {
       expect(screen.getByTestId('log_redact')).toBeInTheDocument();
     });
 
-
-
-
-
     it('does not show success alert on initial render', () => {
       setupMocks();
       render(<SystemSettingsForm active={true} />);
@@ -322,8 +302,6 @@ describe('SystemSettingsForm', () => {
     });
   });
 
-  // ── Settings initialization ────────────────────────────────────────────────
-
   describe('settings initialization', () => {
     it('calls parseGroupSettings with settings on mount', () => {
       const settings = makeSettings();
@@ -383,8 +361,6 @@ describe('SystemSettingsForm', () => {
     });
   });
 
-  // ── NumberInput interaction ────────────────────────────────────────────────
-
   describe('NumberInput interaction', () => {
     it('calls form.setFieldValue when NumberInput changes', () => {
       const { formMock } = setupMocks();
@@ -398,8 +374,6 @@ describe('SystemSettingsForm', () => {
       );
     });
   });
-
-  // ── Save / submit ──────────────────────────────────────────────────────────
 
   describe('save button', () => {
     it('calls getChangedGroupSettings and saveGroupSettings on submit', async () => {
@@ -485,8 +459,6 @@ describe('SystemSettingsForm', () => {
       consoleSpy.mockRestore();
     });
   });
-
-  // ── active prop / saved state reset ───────────────────────────────────────
 
   describe('active prop behavior', () => {
     it('clears saved alert when active becomes false', async () => {

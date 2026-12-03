@@ -1,4 +1,4 @@
-// frontend/src/components/forms/SuperuserForm.js
+
 import React, { useState, useEffect } from 'react';
 import {
   TextInput,
@@ -66,7 +66,7 @@ function SetupHelpModal({ opened, onClose, clientIp }) {
           </Text>
           <Code block>python manage.py createsuperuser</Code>
         </div>
-        <Text size="xs" color="dimmed">
+        <Text size="xs" c="dimmed">
           Replace <code>{'<container_name>'}</code> with your Docker container
           name. After the account exists, this setup page will no longer be
           available.
@@ -96,7 +96,7 @@ function SuperuserForm() {
   const storedVersion = useSettingsStore((s) => s.version);
 
   useEffect(() => {
-    // Fetch version info using the settings store (will skip if already loaded)
+
     fetchVersion();
   }, [fetchVersion]);
 
@@ -152,7 +152,7 @@ function SuperuserForm() {
           <Title order={2} align="center">
             Dispatcharr
           </Title>
-          <Text size="sm" color="dimmed" align="center">
+          <Text size="sm" c="dimmed" align="center">
             {setupAllowed
               ? 'Welcome! Create your Super User Account to get started.'
               : 'Web setup from this network is not enabled yet.'}
@@ -219,7 +219,7 @@ function SuperuserForm() {
         {storedVersion.version && (
           <Text
             size="xs"
-            color="dimmed"
+            c="dimmed"
             style={{
               position: 'absolute',
               bottom: 6,

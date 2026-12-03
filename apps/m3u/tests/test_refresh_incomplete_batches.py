@@ -18,8 +18,6 @@ from apps.m3u.tasks import (
 
 
 class ProcessBatchWriteFailureTests(TransactionTestCase):
-    # process_m3u_batch_direct closes all connections on entry, which a
-    # TestCase transaction cannot survive.
 
     def _make_account_and_group(self):
         account = M3UAccount.objects.create(
@@ -50,7 +48,6 @@ class ProcessBatchWriteFailureTests(TransactionTestCase):
                     account.id, batch, {"Sports": group.id}, [""], [],
                 )
 
-        # Once on entry, once before re-raising.
         self.assertEqual(close_all.call_count, 2)
 
 
@@ -63,9 +60,6 @@ class RealBatchWriteFailureTests(TransactionTestCase):
     """Runs the real process_m3u_batch_direct against PostgreSQL write failures, injected or real."""
 
     def setUp(self):
-        # Refresh reads MEDIA_ROOT/cached_m3u/<account_id>.json when present
-        # and deletes it afterward. Point at an empty temp dir so a colliding
-        # account id cannot load (or remove) a real cache file from the host.
         self._m3u_cache_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._m3u_cache_dir.cleanup)
         m3u_dir_patcher = patch("apps.m3u.tasks.m3u_dir", self._m3u_cache_dir.name)
@@ -185,11 +179,8 @@ class RealBatchWriteFailureTests(TransactionTestCase):
         self.assertFalse(failed.is_stale)
         self.assertLess(failed.last_seen, old_seen + timezone.timedelta(seconds=1))
         self.assertFalse(absent.is_stale)
-        # The failed batch's create rolled back together with its update.
         self.assertFalse(Stream.objects.filter(name="NewInFail").exists())
-        # The other batch kept its writes.
         self.assertEqual(Stream.objects.filter(name__in=["Ok1", "Ok2"]).count(), 2)
-        # One pooled attempt and exactly one retry.
         self.assertEqual(self.write_attempts, 2)
         mock_sync.assert_not_called()
         mock_groups.assert_not_called()
@@ -327,8 +318,6 @@ class RealBatchWriteFailureTests(TransactionTestCase):
         )
 
     def test_deadlocked_batch_is_retried_and_its_streams_stay_current(self):
-        # Two concurrent batches touch one shared stream and change the other,
-        # taking the row locks in opposite order; PostgreSQL aborts one.
         account, group = self._setup(M3UAccount.Types.XC)
         old_seen = timezone.now() - timezone.timedelta(hours=1)
         shared_1 = self._provider_stream("Shared1", 1)
@@ -341,7 +330,6 @@ class RealBatchWriteFailureTests(TransactionTestCase):
         ]
         shared_1_changed = {**shared_1, "url": "http://example.com/changed1.m3u8"}
         shared_2_changed = {**shared_2, "url": "http://example.com/changed2.m3u8"}
-        # Batch A touches Shared1 and changes Shared2; batch B does the reverse.
         provider_streams = [
             shared_1, only_a, shared_2_changed,
             shared_2, only_b, shared_1_changed,
@@ -373,4 +361,4 @@ class RealBatchWriteFailureTests(TransactionTestCase):
         self.assertFalse(any(row.is_stale for row in rows))
         self.assertTrue(all(row.last_seen > old_seen for row in rows))
         self.assertEqual(account.status, M3UAccount.Status.SUCCESS)
-        self.assertEqual(process.call_count, 3)  # two batches plus one retry
+        self.assertEqual(process.call_count, 3)

@@ -34,7 +34,6 @@ class InitializeSuperuserTests(TestCase):
 
     def test_returns_false_when_no_admin_exists(self):
         """No admin or superuser should return false"""
-        # Create a non-admin user
         User.objects.create_user(username="regular", password="testpass123")
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
@@ -49,7 +48,6 @@ class InitializeSuperuserTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertFalse(data["superuser_exists"])
-        # Django test client is loopback, so local setup should be allowed
         self.assertTrue(data["setup_allowed"])
 
     def test_create_superuser_when_none_exists(self):
@@ -75,7 +73,6 @@ class InitializeSuperuserTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["superuser_exists"])
-        # Should NOT have created a new user
         self.assertFalse(User.objects.filter(username="newadmin").exists())
 
     def test_post_blocked_from_public_ip_by_default(self):

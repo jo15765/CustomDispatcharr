@@ -106,8 +106,6 @@ class LifecycleFixture:
         )
         self._env.start()
         PluginManager._instance = None
-        # discover_plugins() closes DB connections in a finally block; under
-        # TestCase's atomic wrapper that breaks every later query in the test.
         self._close_conns = patch("apps.plugins.loader.close_old_connections")
         self._close_mock = self._close_conns.start()
         self._no_perms = patch.object(
@@ -514,7 +512,6 @@ class PluginScheduleLifecycleTests(LifecycleFixture, TestCase):
         self.assertTrue(ModelEntry(PeriodicTask.objects.get(pk=row.pk), app=celery_app).is_due().is_due)
 
         self._set_enabled("vod2mlib", False)
-        # The schedule may stay disabled past its next run time.
         PeriodicTask.objects.filter(pk=row.pk).update(date_changed=now - timedelta(hours=26))
         self._set_enabled("vod2mlib", True)
 
@@ -593,7 +590,6 @@ class PluginScheduleLifecycleTests(LifecycleFixture, TestCase):
         state = entry.is_due()
         self.assertFalse(state.is_due)
         self.assertAlmostEqual(state.next, 2 * 3600, delta=10)
-        # The first run is due at start_time, not a full interval after enable.
         self.assertLessEqual(
             entry.schedule.remaining_estimate(entry.last_run_at), timedelta(hours=2)
         )
@@ -931,7 +927,6 @@ class PluginScheduleConcurrencyTests(LifecycleFixture, TransactionTestCase):
 class PluginStopDatabaseErrorTests(LifecycleFixture, TransactionTestCase):
     def setUp(self):
         super().setUp()
-        # Real connection cleanup must run around the plugin callbacks.
         self._close_conns.stop()
 
     def _assert_stop_database_error_does_not_block_disable_or_delete(self, key, class_body):

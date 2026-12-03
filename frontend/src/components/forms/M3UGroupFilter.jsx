@@ -1,4 +1,4 @@
-// Modal.js
+
 import React, { useEffect, useState } from 'react';
 import {
   Button,
@@ -38,7 +38,6 @@ const M3UGroupFilter = ({ playlist = null, isOpen, onClose }) => {
   useEffect(() => {
     if (!playlist) return;
 
-    // Initialize account-level settings
     setAutoEnableNewGroupsLive(playlist.auto_enable_new_groups_live ?? true);
     setAutoEnableNewGroupsVod(playlist.auto_enable_new_groups_vod ?? true);
     setAutoEnableNewGroupsSeries(
@@ -51,7 +50,6 @@ const M3UGroupFilter = ({ playlist = null, isOpen, onClose }) => {
     setGroupStates(buildGroupStates(channelGroups, playlist.channel_groups));
   }, [playlist, channelGroups]);
 
-  // Fetch VOD categories when modal opens for XC accounts with VOD enabled
   useEffect(() => {
     if (
       isOpen &&
@@ -64,11 +62,7 @@ const M3UGroupFilter = ({ playlist = null, isOpen, onClose }) => {
   }, [isOpen, playlist, fetchCategories]);
 
   const submit = async () => {
-    // Advisory only: overlapping ranges are sometimes intentional (for
-    // example, two providers carrying the same category that should
-    // merge into one shared number range). The form already shows a
-    // warning triangle on each affected group with the specific overlap
-    // names on hover, so the toast just confirms the save proceeded.
+
     const overlaps = detectGroupReservationOverlaps(groupStates);
     if (overlaps.length > 0) {
       showNotification({

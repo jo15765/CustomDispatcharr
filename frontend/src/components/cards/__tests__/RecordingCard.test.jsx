@@ -2,12 +2,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import RecordingCard from '../RecordingCard';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../store/useVideoStore.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   useDateTimeFormat: vi.fn(),
   useTimeHelpers: vi.fn(),
@@ -31,12 +29,10 @@ vi.mock('../../../utils/cards/RecordingCardUtils.js', () => ({
   stopRecordingById: vi.fn(),
 }));
 
-// ── Mantine notifications ──────────────────────────────────────────────────────
 vi.mock('@mantine/notifications', () => ({
   notifications: { show: vi.fn() },
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   ActionIcon: ({ children, onClick, onMouseDown, color, disabled }) => (
     <button
@@ -112,7 +108,6 @@ vi.mock('@mantine/core', async () => ({
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
   AlertTriangle: () => <svg data-testid="icon-alert-triangle" />,
@@ -121,7 +116,6 @@ vi.mock('lucide-react', () => ({
   SquareX: () => <svg data-testid="icon-square-x" />,
 }));
 
-// ── RecordingSynopsis ──────────────────────────────────────────────────────────
 vi.mock('../../RecordingSynopsis', () => ({
   default: ({ description, onOpen }) => (
     <div data-testid="recording-synopsis" onClick={onOpen}>
@@ -130,12 +124,8 @@ vi.mock('../../RecordingSynopsis', () => ({
   ),
 }));
 
-// ── default logo ───────────────────────────────────────────────────────────────
 vi.mock('../../../images/logo.png', () => ({ default: 'default-logo.png' }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels.jsx';
 import useSettingsStore from '../../../store/settings.jsx';
 import useVideoStore from '../../../store/useVideoStore.jsx';
@@ -150,7 +140,6 @@ import { notifications } from '@mantine/notifications';
 import * as RecordingCardUtils from '../../../utils/cards/RecordingCardUtils.js';
 import dayjs from 'dayjs';
 
-/** Build a minimal dayjs-like mock with isBefore / isAfter */
 const makeMoment = (isoString) => {
   const d = dayjs(isoString);
   return {
@@ -165,7 +154,6 @@ const PAST = '2020-01-01T10:00:00Z';
 const FUTURE = '2099-01-01T10:00:00Z';
 const NOW = '2024-06-01T12:00:00Z';
 
-/** Factory for a completed (past) recording */
 const makeRecording = (overrides = {}) => ({
   id: 'rec-1',
   start_time: PAST,
@@ -190,7 +178,6 @@ const makeChannel = () => ({
   channel_number: 501,
 });
 
-/** Wire up all store/utility mocks with sensible defaults */
 const setupMocks = ({
   now = NOW,
   recording = makeRecording(),
@@ -264,8 +251,6 @@ describe('RecordingCard', () => {
     vi.mocked(RecordingCardUtils.runComSkip).mockResolvedValue(undefined);
     vi.mocked(RecordingCardUtils.removeRecording).mockReturnValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the recording title', () => {
@@ -361,8 +346,6 @@ describe('RecordingCard', () => {
     });
   });
 
-  // ── Status badges ──────────────────────────────────────────────────────────
-
   describe('status badge', () => {
     it('shows "Completed" badge for a completed recording', () => {
       setupMocks();
@@ -432,8 +415,6 @@ describe('RecordingCard', () => {
     });
   });
 
-  // ── Series group ───────────────────────────────────────────────────────────
-
   describe('series group', () => {
     const makeSeriesRecording = () => makeRecording({ _group_count: 3 });
 
@@ -460,8 +441,6 @@ describe('RecordingCard', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Recurring rule ─────────────────────────────────────────────────────────
 
   describe('recurring rule', () => {
     const makeRecurring = () =>
@@ -508,14 +487,12 @@ describe('RecordingCard', () => {
           onOpenRecurring={onOpenRecurring}
         />
       );
-      // The delete ActionIcon is the last action-icon rendered
+
       const actionIcons = screen.getAllByTestId('action-icon');
       fireEvent.click(actionIcons[actionIcons.length - 1]);
       expect(onOpenRecurring).toHaveBeenCalledWith(recording, true);
     });
   });
-
-  // ── Card click ─────────────────────────────────────────────────────────────
 
   describe('card click', () => {
     it('calls onOpenDetails when card is clicked for a normal recording', () => {
@@ -546,8 +523,6 @@ describe('RecordingCard', () => {
       expect(onOpenDetails).toHaveBeenCalledWith(makeRecording());
     });
   });
-
-  // ── Watch actions ──────────────────────────────────────────────────────────
 
   describe('watch actions', () => {
     it('shows "Watch Live" button during in-progress recording', () => {
@@ -644,8 +619,6 @@ describe('RecordingCard', () => {
     });
   });
 
-  // ── Remove commercials ─────────────────────────────────────────────────────
-
   describe('"Remove commercials" button', () => {
     it('shows "Remove commercials" for a completed recording without comskip', () => {
       setupMocks();
@@ -716,8 +689,6 @@ describe('RecordingCard', () => {
       });
     });
   });
-
-  // ── Extend recording ───────────────────────────────────────────────────────
 
   describe('extend recording', () => {
     const makeInProgress = () =>
@@ -799,8 +770,6 @@ describe('RecordingCard', () => {
     });
   });
 
-  // ── Stop recording ─────────────────────────────────────────────────────────
-
   describe('stop recording', () => {
     const makeInProgress = () =>
       makeRecording({
@@ -818,7 +787,6 @@ describe('RecordingCard', () => {
       setupMocks({ recording });
       render(<RecordingCard recording={recording} channel={makeChannel()} />);
 
-      // Stop ActionIcon has the Square icon
       const stopButton = screen.getByTestId('icon-square').closest('button');
       fireEvent.click(stopButton);
 
@@ -871,8 +839,6 @@ describe('RecordingCard', () => {
       });
     });
   });
-
-  // ── Delete recording ───────────────────────────────────────────────────────
 
   describe('delete recording', () => {
     it('shows delete modal for a completed non-series recording', () => {
@@ -965,8 +931,6 @@ describe('RecordingCard', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Series cancel modal ────────────────────────────────────────────────────
 
   describe('series cancel modal', () => {
     const makeSeriesRecording = () =>

@@ -1,17 +1,14 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Utils mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../utils/tables/ChannelsTableUtils.js', () => ({
   updateProfileChannels: vi.fn(),
 }));
 
-// ── Notification mock ──────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, onClick, disabled, loading }) => (
     <button onClick={onClick} disabled={disabled || loading}>
@@ -47,12 +44,10 @@ vi.mock('@mantine/core', () => ({
   Text: ({ children }) => <span>{children}</span>,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import AddToProfileModal from '../AddToProfileModal';
 import { updateProfileChannels } from '../../../utils/tables/ChannelsTableUtils.js';
 import { showNotification } from '../../../utils/notificationUtils';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeProfiles = () => ({
   0: { id: '0', name: 'All', channels: new Set() },
   1: { id: 1, name: 'All Channels', channels: new Set([1, 2, 3]) },
@@ -68,15 +63,11 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('AddToProfileModal', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(updateProfileChannels).mockResolvedValue(undefined);
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -89,8 +80,6 @@ describe('AddToProfileModal', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Target profile options ────────────────────────────────────────────────
 
   describe('target profile options', () => {
     it('excludes the "0" pseudo "All Channels" profile from the options', () => {
@@ -115,8 +104,6 @@ describe('AddToProfileModal', () => {
     });
   });
 
-  // ── Submit button state ───────────────────────────────────────────────────
-
   describe('submit button state', () => {
     it('disables the Add button until a target profile is selected', () => {
       render(<AddToProfileModal {...defaultProps()} />);
@@ -131,8 +118,6 @@ describe('AddToProfileModal', () => {
       expect(screen.getByText('Add')).not.toBeDisabled();
     });
   });
-
-  // ── Submission ─────────────────────────────────────────────────────────────
 
   describe('submission', () => {
     it('calls updateProfileChannels with the selected channel ids, target profile, and enabled=true', async () => {
@@ -196,8 +181,6 @@ describe('AddToProfileModal', () => {
       });
     });
   });
-
-  // ── Cancel / close ─────────────────────────────────────────────────────────
 
   describe('cancel / close', () => {
     it('calls onClose when Cancel is clicked', () => {

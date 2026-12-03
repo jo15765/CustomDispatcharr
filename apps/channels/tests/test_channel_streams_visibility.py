@@ -47,8 +47,6 @@ class ChannelReadEndpointVisibilityTests(TestCase):
         ):
             channel.streams.add(self.stream)
 
-        # Only "Other profile" is switched off in the assigned profile, so the
-        # adult and high level channels are excluded by their own rules.
         self.profile = ChannelProfile.objects.create(name="Assigned")
         ChannelProfileMembership.objects.filter(
             channel_profile=self.profile, channel=self.other_profile
@@ -71,7 +69,6 @@ class ChannelReadEndpointVisibilityTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["id"], self.stream.id)
-        # Provider URLs are admin-only; Standard users still get stream metadata.
         self.assertNotIn("url", response.data[0])
 
     def test_admin_sees_provider_url_on_channel_streams(self):

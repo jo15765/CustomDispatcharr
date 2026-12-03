@@ -63,7 +63,6 @@ def _resolve_live_stream_url(stream, m3u_account, m3u_profile):
 
 def get_stream_object(id: str):
     stream_key, m3u_profile_id = parse_preview_worker_id(id)
-    # Profile-scoped preview keys are never channel UUIDs.
     if m3u_profile_id is None:
         try:
             logger.info(f"Fetching channel ID {id}")
@@ -153,8 +152,6 @@ def pick_stream_m3u_profile_id(stream, allowed_m3u_profiles=None):
         candidates = [default_profile] + [p for p in m3u_profiles if not p.is_default]
 
     for profile in candidates:
-        # Joining a preview that already holds this profile does not take
-        # another slot, even when the profile is otherwise at capacity.
         scoped_key = f"stream_profile:{stream.id}:p{profile.id}"
         if redis_client.get(scoped_key) and stream._scoped_preview_assignment_is_reusable(
             redis_client, profile.id
@@ -200,7 +197,6 @@ def generate_stream_url(
         channel_or_stream = get_stream_object(channel_id)
         _stream_key, preferred_m3u_profile_id = parse_preview_worker_id(channel_id)
 
-        # Handle direct stream preview (custom streams)
         if isinstance(channel_or_stream, Stream):
             stream = channel_or_stream
             logger.info(f"Previewing stream directly: {stream.id} ({stream.name})")
@@ -220,7 +216,6 @@ def generate_stream_url(
                 m3u_profile = M3UAccountProfile.objects.select_related(
                     "m3u_account__user_agent"
                 ).get(id=profile_id)
-                # Prefer the profile's account so select_related populates the UA.
                 m3u_account = m3u_profile.m3u_account or stream.m3u_account
 
                 stream_user_agent = m3u_account.get_user_agent_string()
@@ -241,8 +236,6 @@ def generate_stream_url(
                     return None, None, False, None, False, error_reason, None
 
                 if override_stream_profile_id is not None:
-                    # skip_redirect: treat as Proxy so StreamManager can promote
-                    # HLS/RTSP/UDP to ffmpeg the same way a Proxy channel does.
                     transcode = False
                     stream_profile_id = override_stream_profile_id
                     logger.debug(
@@ -269,7 +262,6 @@ def generate_stream_url(
                 return None, None, False, None, False, str(e), None
 
 
-        # Handle channel preview (existing logic)
         channel = channel_or_stream
 
         stream_id, profile_id, error_reason, slot_reserved = channel.get_stream(
@@ -281,7 +273,6 @@ def generate_stream_url(
             logger.error(f"No stream available for channel {channel_id}: {error_reason}")
             return None, None, False, None, False, error_reason, None
 
-        # get_stream() allocated a connection slot - ensure it's released on any error
         try:
             stream = Stream.objects.get(id=stream_id)
             m3u_profile = next(
@@ -316,9 +307,6 @@ def generate_stream_url(
                         )
                 return None, None, False, None, False, error_reason, None
 
-            # Check if transcoding is needed. An override resolves the profile as
-            # Proxy (transcode=False), regardless of the channel's saved profile --
-            # StreamManager's own promote-to-ffmpeg logic takes it from there.
             if override_stream_profile_id is not None:
                 transcode = False
                 stream_profile_id = override_stream_profile_id
@@ -344,8 +332,6 @@ def generate_stream_url(
     finally:
         close_old_connections()
 
-# Bounds catastrophic backtracking on user-authored profile patterns.
-# Matches the rename / regex-preview timeout used elsewhere.
 URL_TRANSFORM_REGEX_TIMEOUT = 0.1
 
 
@@ -374,15 +360,11 @@ def transform_url(
         logger.debug(f"  base URL: {input_url}")
         logger.debug(f"  search: {search_pattern}")
 
-        # Convert JS-style backreferences in replace pattern: $<name> -> \g<name>, $1 -> \1
-        # Fixed conversion patterns only; timeout is reserved for the user search.
         safe_replace_pattern = regex.sub(r'\$<([^>]+)>', r'\\g<\1>', replace_pattern)
         safe_replace_pattern = regex.sub(r'\$(\d+)', r'\\\1', safe_replace_pattern)
         logger.debug(f"  replace: {replace_pattern}")
         logger.debug(f"  safe replace: {safe_replace_pattern}")
 
-        # Apply the transformation (regex module accepts JS-style (?<name>...) natively).
-        # timeout bounds ReDoS from nested quantifiers in search_pattern.
         stream_url, match_count = regex.subn(
             search_pattern,
             safe_replace_pattern,
@@ -426,17 +408,14 @@ def get_stream_info_for_switch(
         channel = get_object_or_404(Channel, uuid=channel_id)
         redis_client = RedisClient.get_client()
 
-        # Use the target stream if specified, otherwise use current stream
         if target_stream_id:
             stream_id = target_stream_id
 
-            # Get the stream object
             stream = get_object_or_404(
                 Stream.objects.select_related("m3u_account"),
                 pk=stream_id,
             )
 
-            # Find compatible profile for this stream with connection availability check
             m3u_account = stream.m3u_account
             if not m3u_account:
                 return {'error': 'Stream has no M3U account'}
@@ -582,7 +561,6 @@ def get_alternate_streams(
     try:
         from core.utils import RedisClient
 
-        # Get channel object
         channel = get_stream_object(channel_id)
         if isinstance(channel, Stream):
             logger.error(f"Stream is not a channel")
@@ -591,7 +569,6 @@ def get_alternate_streams(
         redis_client = RedisClient.get_client()
         logger.debug(f"Looking for alternate streams for channel {channel_id}, current stream ID: {current_stream_id}")
 
-        # Get all assigned streams for this channel using the correct ordering
         streams = channel.streams.select_related('m3u_account').order_by('channelstream__order')
         ordered_stream_ids = list(streams.values_list('id', flat=True))
         logger.debug(f"Channel {channel_id} has {len(ordered_stream_ids)} total assigned streams")
@@ -602,11 +579,9 @@ def get_alternate_streams(
 
         alternate_streams = []
 
-        # Process each stream in the user-defined order
         for stream in streams:
             logger.debug(f"Checking stream ID {stream.id} ({stream.name}) for channel {channel_id}")
 
-            # Skip the current failing stream
             if current_stream_id and stream.id == current_stream_id:
                 logger.debug(f"Skipping current stream ID {current_stream_id}")
                 if current_stream_info is not None:
@@ -616,7 +591,6 @@ def get_alternate_streams(
                     )
                 continue
 
-            # Find compatible profiles for this stream with connection checking
             try:
                 m3u_account = stream.m3u_account
                 if not m3u_account:
@@ -717,22 +691,18 @@ def validate_stream_url(url, user_agent=None, timeout=(5, 5)):
         requested profile URL to hand to the client (not a post-CDN hop
         from the probe). Validation still follows redirects internally.
     """
-    # Check if URL uses non-HTTP protocols (UDP/RTP/RTSP)
-    # These cannot be validated via HTTP methods, so we skip validation
     if url.startswith(('udp://', 'rtp://', 'rtsp://')):
         logger.info(f"Skipping HTTP validation for non-HTTP protocol: {url}")
         return True, url, 200, "Non-HTTP protocol (UDP/RTP/RTSP) - validation skipped"
 
     try:
-        # Create session with proper headers
         session = requests.Session()
         headers = {
             'User-Agent': user_agent,
-            'Connection': 'close'  # Don't keep connection alive
+            'Connection': 'close'
         }
         session.headers.update(headers)
 
-        # Make HEAD request first as it's faster and doesn't download content
         head_request_success = True
         try:
             head_response = session.head(
@@ -744,14 +714,9 @@ def validate_stream_url(url, user_agent=None, timeout=(5, 5)):
             head_request_success = False
             logger.warning(f"Request error (HEAD), assuming HEAD not supported: {str(e)}")
 
-        # If HEAD not supported, server will return 405 or other error
         if head_request_success and (200 <= head_response.status_code < 300):
-            # Follow redirects only for the probe. Hand the original profile
-            # URL back to the client; CDN hop URLs can expire or be
-            # client-specific and are not safe to redirect external players to.
             return True, url, head_response.status_code, "Valid (HEAD request)"
 
-        # Try a GET request with stream=True to avoid downloading all content
         get_response = session.get(
             url,
             stream=True,
@@ -759,12 +724,10 @@ def validate_stream_url(url, user_agent=None, timeout=(5, 5)):
             allow_redirects=True
         )
 
-        # IMPORTANT: Check status code first before checking content
         if not (200 <= get_response.status_code < 300):
             logger.warning(f"Stream validation failed with HTTP status {get_response.status_code}")
             return False, url, get_response.status_code, f"Invalid HTTP status: {get_response.status_code}"
 
-        # Only check content if status code is valid
         try:
             chunk = next(get_response.iter_content(chunk_size=188*10))
             is_valid = len(chunk) > 0
@@ -773,10 +736,8 @@ def validate_stream_url(url, user_agent=None, timeout=(5, 5)):
             is_valid = False
             message = "Empty response from server"
 
-        # Check content type for additional validation
         content_type = get_response.headers.get('Content-Type', '').lower()
 
-        # Expanded list of valid content types for streaming media
         valid_content_types = [
             'video/',
             'audio/',
@@ -802,8 +763,6 @@ def validate_stream_url(url, user_agent=None, timeout=(5, 5)):
 
         content_type_valid = any(type_str in content_type for type_str in valid_content_types)
 
-        # Always consider the stream valid if we got data, regardless of content type
-        # But add content type info to the message for debugging
         if content_type:
             content_type_msg = f" (Content-Type: {content_type}"
             if content_type_valid:
@@ -812,10 +771,8 @@ def validate_stream_url(url, user_agent=None, timeout=(5, 5)):
                 content_type_msg += ", unrecognized but may still work)"
             message += content_type_msg
 
-        # Clean up connection
         get_response.close()
 
-        # Same as HEAD: probe may have followed redirects; client gets `url`.
         return is_valid, url, get_response.status_code, message
 
     except requests.exceptions.Timeout:
@@ -843,24 +800,19 @@ def get_connections_left(m3u_profile_id: int) -> int:
     try:
         from core.utils import RedisClient
 
-        # Get the M3U profile
         m3u_profile = M3UAccountProfile.objects.get(id=m3u_profile_id)
 
-        # If max_streams is 0, it means unlimited
         if m3u_profile.max_streams == 0:
-            return 999999  # Return a large number to indicate unlimited
+            return 999999
 
-        # Get Redis client
         redis_client = RedisClient.get_client()
         if not redis_client:
             logger.warning("Redis not available, assuming connections available")
-            return max(0, m3u_profile.max_streams - 1)  # Conservative estimate
+            return max(0, m3u_profile.max_streams - 1)
 
-        # Check current connections for this specific profile
         profile_connections_key = f"profile_connections:{m3u_profile_id}"
         current_connections = int(redis_client.get(profile_connections_key) or 0)
 
-        # Calculate available connections
         connections_left = max(0, m3u_profile.max_streams - current_connections)
 
         logger.debug(f"M3U profile {m3u_profile_id}: {current_connections}/{m3u_profile.max_streams} used, {connections_left} available")

@@ -7,7 +7,6 @@ janitors and live stats scans never see it.
 import re
 import secrets
 
-# Logical id: stats channel key segment ``timeshift:channel:{id}:...``
 _STATS_CHANNEL_RE = re.compile(r"^(\d+)_(.+)$")
 
 

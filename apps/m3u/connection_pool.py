@@ -28,13 +28,11 @@ SERVER_GROUP_CONNECTIONS_KEY = "server_group_connections:{group_id}:{fingerprint
 
 RELEASE_MAX_ATTEMPTS = 10
 
-# Typed Xtream paths: /live|movie|series/<user>/<pass>/...
 _XC_URL_CREDENTIALS_RE = re.compile(
     r"/(?:live|movie|series)/([^/]+)/([^/]+)/",
     re.IGNORECASE,
 )
 
-# First path segment values that are XC API/path roots, not usernames.
 _XC_SHORT_FORM_RESERVED_FIRST_SEGMENTS = frozenset(
     {
         "live",
@@ -163,7 +161,6 @@ def get_profile_credential_fingerprint(profile) -> Optional[str]:
                 fingerprint = compute_credential_fingerprint(username, password)
                 if fingerprint:
                     return fingerprint
-            # Patterns configured but transform failed.
             if profile.search_pattern and profile.replace_pattern:
                 return None
         except Exception as exc:
@@ -233,14 +230,11 @@ def profile_has_capacity_for_selection(profile, redis_client) -> bool:
 
 
 def group_has_capacity_for_profile(profile, redis_client) -> bool:
-    # Profiles with max_streams=0 skip credential enforcement entirely. An unlimited
-    # profile in a pooled group can still stream while other accounts share the login.
     group = get_enforced_server_group_for_profile(profile)
     if not group or profile.max_streams == 0:
         return True
     cred_key = _credential_counter_key(profile, group)
     if not cred_key:
-        # Profile is in an enforced group but its login can't be fingerprinted
         return False
     return int(redis_client.get(cred_key) or 0) < profile.max_streams
 
@@ -346,8 +340,6 @@ def _release_credential_slot_by_profile_id(
                     pipe.watch(cred_key)
                     cred_count = int(pipe.get(cred_key) or 0)
 
-                # Watch the reads and commit both decrements together so concurrent
-                # teardowns cannot consume the same final reservation.
                 pipe.multi()
                 if cred_key and profile_count > 0 and cred_count > 0:
                     pipe.decr(cred_key)

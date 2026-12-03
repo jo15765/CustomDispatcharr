@@ -1,4 +1,4 @@
-// Modal.js
+
 import React, { useEffect } from 'react';
 import {
   Box,
@@ -60,7 +60,7 @@ const M3UFilter = ({ filter = null, m3u, isOpen, onClose }) => {
     delete values.case_sensitive;
 
     if (!filter) {
-      // By default, new rule will go at the end
+
       values.order = m3u.filters.length;
       await addM3UFilter(m3u, values);
     } else {

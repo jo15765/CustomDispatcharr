@@ -583,7 +583,6 @@ def _assert_audible_windows(testcase, out_path, audio_index=0):
     testcase.assertTrue(windows, "expected at least one volume window")
     for value in windows:
         testcase.assertIsNotNone(value, f"silent/missing window in {windows}")
-        # lavfi sine is loud; a truly silent window is around -91 dB.
         testcase.assertLess(value, -1.0)
         testcase.assertGreater(value, -60.0)
     return windows
@@ -638,7 +637,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual((ok, via_mp4), (True, False))
         self.assertFalse(copied.repaired)
         self.assertTrue(repaired.repaired)
-        # MP4 and failure never count as a section rebuild.
         self.assertFalse(fallback.repaired)
         self.assertFalse(failed.repaired)
         self.assertEqual(repaired, (True, False))
@@ -706,7 +704,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual(_audio_bitrate_arg(mp2(128000)), "128000")
         self.assertEqual(_audio_bitrate_arg(mp2(0)), "192000")
         self.assertEqual(_audio_bitrate_arg(mp2(500000)), "384000")
-        # MPEG-2 (below 32 kHz) tops out at 160 kbps and has no 192 kbps.
         self.assertEqual(_audio_bitrate_arg(mp2(0, rate=24000)), "160000")
         self.assertEqual(_audio_bitrate_arg(mp2(70000, rate=22050)), "64000")
 
@@ -734,7 +731,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual(_audio_encoder_for("opus"), "libopus")
         self.assertIsNone(_audio_encoder_for("speex"))
         self.assertIsNone(_audio_encoder_for("dts"))
-        # LATM AAC is re-encoded as plain AAC.
         self.assertEqual(_audio_encoder_for("aac_latm"), "aac")
 
     def test_layout_help_uses_the_widest_declared_layout(self):
@@ -764,7 +760,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual(_encoder_channel_limit("ac3"), 6)
         self.assertEqual(_encoder_channel_limit("mp2"), 2)
         self.assertEqual(_encoder_channel_limit("mp3"), 2)
-        # AAC does not declare a layout list, so there is no cap to apply.
         self.assertIsNone(_encoder_channel_limit("aac"))
 
     @unittest.skipUnless(_have_ffmpeg(), "ffmpeg/ffprobe not available")
@@ -776,7 +771,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual(_codec_for_layout("mp2", 6), "aac")
         self.assertEqual(_codec_for_layout("aac", 8), "aac")
         self.assertEqual(_codec_for_layout("aac_latm", 2), "aac")
-        # AAC declares no maximum, so a still wider track tries AAC too.
         self.assertEqual(_codec_for_layout("eac3", 16), "aac")
 
     def test_failed_encoder_listing_is_not_cached(self):
@@ -791,10 +785,8 @@ class DvrRegionHelperTests(SimpleTestCase):
             side_effect=[failing, working],
         ) as run:
             self.assertIsNone(_audio_encoder_for("aac"))
-            # The first listing failed. The next call must ask again.
             self.assertEqual(_audio_encoder_for("aac"), "aac")
             self.assertEqual(run.call_count, 2)
-            # A successful listing is cached, so there is no third call.
             self.assertEqual(_audio_encoder_for("aac"), "aac")
             self.assertEqual(run.call_count, 2)
 
@@ -827,7 +819,6 @@ class DvrRegionHelperTests(SimpleTestCase):
             )
 
     def test_plan_needs_repair_when_a_label_disagrees_with_the_frames(self):
-        # AAC frames under an AC-3 label decode as silence.
         lying = _hand_section([Shape("aac", 2, 48000)], codecs=["ac3"])
         self.assertTrue(_plan_needs_repair([lying]))
 
@@ -843,7 +834,6 @@ class DvrRegionHelperTests(SimpleTestCase):
     def test_a_track_the_first_section_does_not_list_needs_repair(self):
         eng = Shape("aac", 2, 48000)
         spa = Shape("ac3", 2, 48000)
-        # A copy would carry only the first section's single track.
         self.assertTrue(_plan_needs_repair([
             _hand_section([eng]), _hand_section([eng, spa]),
         ]))
@@ -855,7 +845,6 @@ class DvrRegionHelperTests(SimpleTestCase):
     def test_a_source_change_inside_one_segment_is_noticed(self):
         ac3 = Shape("ac3", 6, 48000)
         aac = Shape("aac", 2, 48000)
-        # Head is honest AC-3; the tail is AAC under the same AC-3 label.
         section = _hand_section([aac], codecs=["ac3"], head=[ac3], mixed=True)
         self.assertTrue(_plan_needs_repair([section]))
 
@@ -879,7 +868,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         targets = {0: self._targets(codec="aac", source_codec="aac", sniff=aac)}
         sections = [_hand_section([aac]), _hand_section([None]), _hand_section([silent])]
         self.assertEqual(_copyable_slots(sections, targets, [0], False), [set(), set(), set()])
-        # With every section matching, the track keeps its frames.
         sections = [_hand_section([aac]), _hand_section([silent])]
         self.assertEqual(_copyable_slots(sections, targets, [0], False), [{0}, {0}])
 
@@ -934,8 +922,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual(cmd[cmd.index("-ac:a:0") + 1], "2")
         self.assertEqual(cmd[cmd.index("-ar:a:0") + 1], "48000")
         self.assertEqual(cmd[cmd.index("-b:a:0") + 1], "128000")
-        # Timestamps are followed (gaps filled), and the audio is cut at the
-        # section's length.
         self.assertEqual(
             cmd[cmd.index("-filter:a:0") + 1],
             "aresample=async=1:first_pts=0,atrim=end=8.000",
@@ -954,7 +940,6 @@ class DvrRegionHelperTests(SimpleTestCase):
             0: {"codec": "aac", "channels": 2, "sample_rate": 48000, "bitrate": 128000},
             1: {"codec": "ac3", "channels": 6, "sample_rate": 44100, "bitrate": 384000},
         }
-        # This section only carries slot 0, so slot 1 is generated.
         cmd = _build_section_remux_cmd("/tmp/o.mkv", [0], [0, 1], targets, {0}, 12.5)
         lavfi = cmd.index("lavfi")
         self.assertEqual(cmd[lavfi - 1], "-f")
@@ -963,7 +948,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertEqual(cmd[lavfi + 4], "anullsrc=r=44100:cl=stereo")
         maps = [cmd[i + 1] for i, v in enumerate(cmd) if v == "-map"]
         self.assertEqual(maps, ["0:v?", "0:a:0", "1:a:0"])
-        # The silence is encoded to the slot's own layout, with no timestamp filter.
         self.assertEqual(cmd[cmd.index("-c:a:1") + 1], "ac3")
         self.assertEqual(cmd[cmd.index("-ac:a:1") + 1], "6")
         self.assertNotIn("-filter:a:1", cmd)
@@ -973,7 +957,6 @@ class DvrRegionHelperTests(SimpleTestCase):
             1: {"codec": "aac", "channels": 2, "sample_rate": 48000, "bitrate": 128000},
             3: {"codec": "aac", "channels": 2, "sample_rate": 48000, "bitrate": 128000},
         }
-        # The section carries slots 1 and 3, so they are its audio tracks 0 and 1.
         cmd = _build_section_remux_cmd("/tmp/o.mkv", [1, 3], [1, 3], targets, set(), 4.0)
         maps = [cmd[i + 1] for i, v in enumerate(cmd) if v == "-map"]
         self.assertEqual(maps, ["0:v?", "0:a:0", "0:a:1"])
@@ -984,8 +967,6 @@ class DvrRegionHelperTests(SimpleTestCase):
             1: {"codec": "ac3", "channels": 2, "sample_rate": 48000, "bitrate": 192000},
             2: {"codec": "aac", "channels": 2, "sample_rate": 48000, "bitrate": 128000},
         }
-        # Slot 0 is read from stdin, slot 1 is on a bad clock and comes from a
-        # second pipe, and slot 2 is generated.
         cmd = _build_section_remux_cmd(
             "/tmp/o.mkv", [0], [0, 1, 2], targets, set(), 4.0, side=[1], side_fd=9,
         )
@@ -994,7 +975,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertTrue(inputs[2].startswith("anullsrc"))
         maps = [cmd[i + 1] for i, v in enumerate(cmd) if v == "-map"]
         self.assertEqual(maps, ["0:v?", "0:a:0", "1:a:0", "2:a:0"])
-        # The skewed slot's timeline comes from its samples. The others do not.
         self.assertEqual(
             cmd[cmd.index("-filter:a:1") + 1], "asetpts=N/SR/TB,atrim=end=4.000",
         )
@@ -1084,7 +1064,6 @@ class DvrRegionHelperTests(SimpleTestCase):
         self.assertIsNone(result)
 
     def test_fed_runner_does_not_pass_off_a_truncated_run_as_success(self):
-        # The process exits cleanly without reading its input.
         result = _run_ffmpeg_fed_with_budget(
             ["sh", "-c", "exit 0"], (chunk for chunk in [b"x" * 65536] * 400),
             "test-fed", "step", time.monotonic() + 30,
@@ -1134,7 +1113,6 @@ class DvrCaptureChangeIntegrationTests(SimpleTestCase):
             audio = [
                 s for s in _probe_format(out)["streams"] if s["codec_type"] == "audio"
             ]
-            # The file keeps the first source's track, codec, and layout.
             self.assertEqual([(s["codec_name"], int(s["channels"])) for s in audio], [("ac3", 6)])
             for start in (1.0, 9.0, 17.0):
                 self.assertTrue(_is_audible(out, start), start)
@@ -1157,11 +1135,8 @@ class DvrCaptureChangeIntegrationTests(SimpleTestCase):
                 s for s in _probe_format(out)["streams"] if s["codec_type"] == "audio"
             ]
             self.assertEqual([s["codec_name"] for s in audio], ["ac3", "aac"])
-            # The first track plays throughout, even where the source had only one.
             for start in (1.0, 9.0, 17.0):
                 self.assertTrue(_is_audible(out, start, 0), start)
-            # The second plays while the source has it. Its section is silent,
-            # and its audio is back when the source returns.
             self.assertTrue(_is_audible(out, 1.0, 1))
             self.assertFalse(_is_audible(out, 10.0, 1))
             self.assertTrue(_is_audible(out, 18.0, 1))
@@ -1224,7 +1199,6 @@ class DvrCaptureChangeIntegrationTests(SimpleTestCase):
             pts = _packet_pts(out, "a:0")
             self.assertTrue(all(b > a for a, b in zip(pts, pts[1:])))
             self.assertGreater(pts[-1], 14.0)
-            # The crawling clock must not stretch or squeeze the video's own.
             video = _packet_pts(out, "v:0")
             self.assertEqual(len(video), 400)
             self.assertAlmostEqual(video[-1] - video[0], 16.0, delta=0.3)
@@ -1260,8 +1234,6 @@ class DvrCaptureChangeIntegrationTests(SimpleTestCase):
             pl = _build_frozen_playlist(root, [(8, both), (8, both)])
             _header, regions = _split_hls_regions(str(pl))
             segments = [uri for _extinf, uri in regions[0]]
-            # After the source returns, the video and one track are on the live
-            # clock while the other track kept a clock 40 s behind.
             for uri in segments[2:]:
                 _shift_pes_clock(root / uri, (0x100, 0x101), 40.0)
             sections = _plan_sections(str(root), regions, "test-offset")
@@ -1271,7 +1243,6 @@ class DvrCaptureChangeIntegrationTests(SimpleTestCase):
             ok, _ = remux_hls_to_mkv(str(pl), str(out), "test-offset", 4242)
             self.assertTrue(ok)
             video = _packet_pts(out, "v:0")
-            # The video keeps its own 16 seconds; none of it is squeezed.
             self.assertAlmostEqual(video[-1] - video[0], 16.0, delta=0.3)
             self.assertEqual(len(video), 400)
             for index in (0, 1):
@@ -1292,7 +1263,6 @@ class DvrCaptureChangeIntegrationTests(SimpleTestCase):
             hls = pl.parent
             _header, regions = _split_hls_regions(str(pl))
             sections = _plan_sections(str(hls), regions, "test-swap")
-            # The fixture really reproduces the failure: one label, changing frames.
             self.assertEqual(len({s.pmt.entries for s in sections}), 1)
             self.assertIn("aac", [s.shapes[0].codec for s in sections])
             self.assertTrue(any(s.mixed for s in sections))
@@ -1363,7 +1333,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
             max_gap = max(
                 audio_pts[i + 1] - audio_pts[i] for i in range(len(audio_pts) - 1)
             )
-            # One AAC frame at 48 kHz is ~21 ms; async fill should keep gaps small.
             self.assertLess(max_gap, 0.1)
             self.assertEqual(_leftover_temps(root), [])
 
@@ -1431,7 +1400,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
                 (8, "ac3", 2, 48000),
                 (8, "aac", 2, 48000),
             ])
-            # Corrupt a segment in region 0 (matching AAC) so copy-audio retries.
             _corrupt_adts(root / "seg_00001.ts")
             out = root / "out.mkv"
             ok, _ = remux_hls_to_mkv(str(pl), str(out), "test-codec-corrupt", 4242)
@@ -1459,7 +1427,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "dual"
             root.mkdir()
-            # Build a short dual-audio segment playlist (single region).
             part = root / "part.m3u8"
             result = _ff([
                 "-f", "lavfi", "-i", "testsrc2=rate=25:size=64x64",
@@ -1503,7 +1470,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
                 s["codec_name"] for s in info["streams"] if s["codec_type"] == "audio"
             )
             self.assertEqual(codecs, ["aac", "ac3"])
-            # Both tracks should have measurable energy.
             for index in (0, 1):
                 result = _ff(
                     [
@@ -1543,8 +1509,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
                     str(pl), str(out), "test-bitrate", 4242,
                 )
             self.assertTrue(ok)
-            # Matroska often omits bit_rate in ffprobe; assert the encode target
-            # used the first section's probed bitrate (not the 192k/320k fallback).
             reencode_cmds = [
                 cmd for cmd in seen_cmds
                 if "-c:a:0" in cmd and "-b:a:0" in cmd
@@ -1557,7 +1521,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
     def test_unchanged_audio_is_copied_without_an_ffprobe(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "norestart"
-            # Single region still has a leading DISCONTINUITY in capture playlists.
             pl = _build_playlist(root, [(8, "aac", 2, 48000)])
             out = root / "out.mkv"
             with patch(
@@ -1603,10 +1566,7 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
             info = _probe_format(out)
             audio = [s for s in info["streams"] if s["codec_type"] == "audio"]
             self.assertEqual([s["codec_name"] for s in audio], ["aac", "ac3"])
-            # A copy across restarts can lose a frame at each, as it always has.
             self.assertGreaterEqual(_video_packets(out), 590)
-            # The first track plays throughout. The second is silent only while
-            # the source lacks it, and its audio returns afterwards.
             for start in (1.0, 9.0, 17.0):
                 self.assertTrue(_is_audible(out, start, 0), start)
             self.assertTrue(_is_audible(out, 1.0, 1))
@@ -1706,7 +1666,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
                 )
             self.assertTrue(ok)
             self.assertTrue(via_mp4)
-            # Repair has no sections to work from, so it never reaches ffmpeg.
             self.assertFalse(any(s.startswith("section ") for s in steps))
             self.assertTrue(any("MP4" in s for s in steps))
             self.assertFalse(intermediate.exists())
@@ -1831,8 +1790,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
                 )
             self.assertTrue(ok)
             self.assertFalse(via_mp4)
-            # Section 0 matches itself but is LATM, so it must be re-encoded
-            # too. Otherwise copied LATM and re-encoded AAC would not join.
             section_cmds = [cmd for cmd in seen if "-c:v" in cmd]
             self.assertEqual(len(section_cmds), 2)
             for cmd in section_cmds:
@@ -1847,7 +1804,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
         """Extra audio tracks must not be dropped when regions are concatenated."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "multi"
-            # Track 0 changes layout at the restart, which forces repair.
             pl = _build_dual_audio_playlist(root, [(8, 2), (8, 6)])
             out = root / "out.mkv"
             ok, via_mp4 = remux_hls_to_mkv(
@@ -1984,8 +1940,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
     def test_mp4_fallback_has_no_blanket_bsf(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "mp4bsf"
-            # AC-3-only single region: copy to MKV usually works, so force
-            # copy failure then observe the MP4 command.
             pl = _build_playlist(root, [(4, "ac3", 2, 48000)])
             out = root / "out.mkv"
             seen = []
@@ -1994,7 +1948,6 @@ class DvrRemuxRecoveryIntegrationTests(SimpleTestCase):
                 seen.append(list(cmd))
                 result = MagicMock()
                 result.stderr = "generic remux failure\n"
-                # Fail the first (MKV copy) attempt; succeed MP4 then MKV.
                 if len(seen) == 1:
                     result.returncode = 1
                     return result

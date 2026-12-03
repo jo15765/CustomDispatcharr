@@ -11,7 +11,6 @@ import sys
 import time
 import logging
 
-# Executing this file directly puts scripts/ on sys.path, not the repo root.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
@@ -23,8 +22,6 @@ from core.redis_connection import RedisUrlError, client_from_env
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# Key prefixes used by Celery's broker (Kombu) and result backend.
-# These must be preserved in modular mode where Celery runs independently.
 _CELERY_KEY_PREFIXES = ('celery', '_kombu', 'unacked')
 
 
@@ -76,10 +73,6 @@ def wait_for_redis(max_retries=30, retry_interval=2):
         logger.error("Redis turned out unavailable")
         return False
 
-    # Clear stale state on startup. In AIO mode, every service restarts
-    # together so a full flush is safe. In modular mode, Celery has its
-    # own lifecycle: preserve its broker/result keys and only wipe
-    # application state (stream locks, proxy metadata, etc.).
     if os.environ.get('DISPATCHARR_ENV') == 'modular':
         _flush_non_celery_keys(redis_client)
         logger.info("Flushed Non-Celery Redis keys")

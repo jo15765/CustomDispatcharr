@@ -18,9 +18,8 @@ User = get_user_model()
 
 class ChannelBulkEditAPITests(TestCase):
     def setUp(self):
-        # Create a test admin user (user_level >= 10) and authenticate
         self.user = User.objects.create_user(username="testuser", password="testpass123")
-        self.user.user_level = 10  # Set admin level
+        self.user.user_level = 10
         self.user.save()
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
@@ -30,11 +29,9 @@ class ChannelBulkEditAPITests(TestCase):
             defaults={"locked": True},
         )
 
-        # Create test channel group
         self.group1 = ChannelGroup.objects.create(name="Test Group 1")
         self.group2 = ChannelGroup.objects.create(name="Test Group 2")
 
-        # Create test channels
         self.channel1 = Channel.objects.create(
             channel_number=1.0,
             name="Channel 1",
@@ -66,7 +63,6 @@ class ChannelBulkEditAPITests(TestCase):
         self.assertEqual(response.data["message"], "Successfully updated 2 channels")
         self.assertEqual(len(response.data["channels"]), 2)
 
-        # Verify database changes
         self.channel1.refresh_from_db()
         self.channel2.refresh_from_db()
         self.assertEqual(self.channel1.name, "Updated Channel 1")
@@ -78,22 +74,16 @@ class ChannelBulkEditAPITests(TestCase):
         Test the bug fix: when first channel has empty validated_data.
         This was causing: ValueError: Field names must be given to bulk_update()
         """
-        # Create a channel with data that will be "unchanged" (empty validated_data)
-        # We'll send the same data it already has
         data = [
-            # First channel: no actual changes (this would create empty validated_data)
             {"id": self.channel1.id},
-            # Second channel: has changes
             {"id": self.channel2.id, "name": "Updated Channel 2"},
         ]
 
         response = self.client.patch(self.bulk_edit_url, data, format="json")
 
-        # Should not crash with ValueError
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["message"], "Successfully updated 2 channels")
 
-        # Verify the channel with changes was updated
         self.channel2.refresh_from_db()
         self.assertEqual(self.channel2.name, "Updated Channel 2")
 
@@ -106,7 +96,6 @@ class ChannelBulkEditAPITests(TestCase):
 
         response = self.client.patch(self.bulk_edit_url, data, format="json")
 
-        # Should succeed without calling bulk_update
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["message"], "Successfully updated 2 channels")
 
@@ -123,7 +112,6 @@ class ChannelBulkEditAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["message"], "Successfully updated 3 channels")
 
-        # Verify all updates
         self.channel1.refresh_from_db()
         self.channel2.refresh_from_db()
         self.channel3.refresh_from_db()
@@ -144,7 +132,6 @@ class ChannelBulkEditAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-        # Verify group changes
         self.channel1.refresh_from_db()
         self.channel3.refresh_from_db()
         self.assertEqual(self.channel1.channel_group, self.group2)
@@ -204,14 +191,12 @@ class ChannelBulkEditAPITests(TestCase):
 
         response = self.client.patch(self.bulk_edit_url, data, format="json")
 
-        # Should return 400 with errors
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("errors", response.data)
         self.assertEqual(len(response.data["errors"]), 1)
         self.assertEqual(response.data["errors"][0]["channel_id"], nonexistent_id)
         self.assertEqual(response.data["errors"][0]["error"], "Channel not found")
 
-        # The valid channel should still be updated
         self.assertEqual(response.data["updated_count"], 1)
 
     def test_bulk_edit_validation_error(self):
@@ -222,7 +207,6 @@ class ChannelBulkEditAPITests(TestCase):
 
         response = self.client.patch(self.bulk_edit_url, data, format="json")
 
-        # Should return 400 with validation errors
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("errors", response.data)
         self.assertEqual(len(response.data["errors"]), 1)
@@ -234,7 +218,6 @@ class ChannelBulkEditAPITests(TestCase):
 
         response = self.client.patch(self.bulk_edit_url, data, format="json")
 
-        # Empty list is accepted and returns success with 0 updates
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["message"], "Successfully updated 0 channels")
 
@@ -260,17 +243,12 @@ class ChannelBulkEditAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-        # Verify only name changed, other fields preserved
         self.channel1.refresh_from_db()
         self.assertEqual(self.channel1.name, "Only Name Changed")
         self.assertEqual(self.channel1.channel_number, original_channel_number)
         self.assertEqual(self.channel1.tvg_id, original_tvg_id)
 
     def test_bulk_swap_clear_and_assign_same_number(self):
-        # User clears channel A's override (which currently pins #10) and
-        # in the same bulk request sets channel B's override.channel_number
-        # to #10. Both halves of the swap must succeed; the resulting
-        # state has A unpinned and B pinned at #10.
         auto_a = Channel.objects.create(
             channel_number=1.0,
             name="Auto A",
@@ -371,8 +349,6 @@ class ChannelListEffectiveOrderingTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
         self.group = ChannelGroup.objects.create(name="Order Group")
-        # Raw order would be B (2), C (10), A (500). Effective order is
-        # A (1), B (2), C (3).
         self.channel_a = Channel.objects.create(
             channel_number=500.0,
             name="Zebra Provider",
@@ -502,8 +478,6 @@ class ChannelListEffectiveOrderingTests(TestCase):
         )
 
     def test_list_orders_by_effective_group_name(self):
-        # Raw group names would put A last (ZZZ), but its override pin lands
-        # in AAA, so effective group order must put A first.
         early = ChannelGroup.objects.create(name="AAA Override Group")
         mid = ChannelGroup.objects.create(name="MMM Provider Group")
         late = ChannelGroup.objects.create(name="ZZZ Provider Group")
@@ -540,9 +514,6 @@ class ChannelEffectiveWriteAPITests(TestCase):
         self.group = ChannelGroup.objects.create(name="Write Group")
 
     def test_reorder_moves_using_effective_numbers(self):
-        # Visible order by effective #: A(1), B(2), C(3). Raw would be
-        # B(2), C(10), A(500). Drag A after C should place A at 3 and
-        # shift C to 2; A is auto-synced so the new pin lands on override.
         channel_a = Channel.objects.create(
             channel_number=500.0,
             name="A",
@@ -574,8 +545,6 @@ class ChannelEffectiveWriteAPITests(TestCase):
         channel_a.refresh_from_db()
         channel_b.refresh_from_db()
         channel_c.refresh_from_db()
-        # Provider raw numbers for auto-synced rows stay put; visible
-        # order becomes B(1), C(2), A(3).
         self.assertEqual(channel_a.channel_number, 500.0)
         self.assertEqual(
             ChannelOverride.objects.get(channel=channel_a).channel_number, 3.0
@@ -595,8 +564,6 @@ class ChannelEffectiveWriteAPITests(TestCase):
         )
 
     def test_reorder_leaves_pinned_raw_number_outside_the_visible_gap(self):
-        # Visible order is A(1), B(2), C(3). Spectator's raw 2 sits in the
-        # numeric window, but its pin is 100, so the drag must not move it.
         channel_a = Channel.objects.create(
             channel_number=500.0,
             name="A",
@@ -788,7 +755,6 @@ class ChannelEffectiveWriteAPITests(TestCase):
             stream_chno=50.0,
         )
 
-        # Provider #50 is reserved by override; from-stream should skip it.
         response = self.client.post(
             "/api/channels/channels/from-stream/",
             {"stream_id": stream.id, "channel_number": 50},
@@ -809,7 +775,6 @@ class ChannelEffectiveWriteAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        # Highest effective is at least 50; new channel should be > 50.
         self.assertGreater(response.data["channel_number"], 50.0)
 
     def test_search_matches_override_name(self):
@@ -1100,7 +1065,6 @@ class SeriesRuleAPITests(TestCase):
         self.rules_url = "/api/channels/series-rules/"
         self.bulk_remove_url = "/api/channels/series-rules/bulk-remove/"
 
-    # --- POST (create/upsert) ---
 
     def test_create_rule_with_tvg_id(self):
         resp = self.client.post(self.rules_url, {
@@ -1182,7 +1146,6 @@ class SeriesRuleAPITests(TestCase):
         resp = self.client.get(self.rules_url)
         self.assertEqual(len(resp.data["rules"]), 2)
 
-    # --- DELETE (query params) ---
 
     def test_delete_rule_by_tvg_id_and_title(self):
         self.client.post(self.rules_url, {
@@ -1349,7 +1312,6 @@ class SeriesRuleAPITests(TestCase):
         self.client.delete(self.rules_url + "?tvg_id=ch.1&title=Show+A")
         self.assertEqual(Recording.objects.count(), 0)
 
-    # --- POST bulk-remove ---
 
     def test_bulk_remove_with_tvg_id(self):
         from apps.channels.models import Recording
@@ -1481,8 +1443,6 @@ class ChannelAssignedProfileScopeTests(TestCase):
             channel_number=2.0, name="Out Of Profile", channel_group=self.group,
         )
 
-        # Profile creation auto-adds enabled memberships for every existing
-        # channel; disable the one we want excluded.
         self.profile = ChannelProfile.objects.create(name="Assigned Profile")
         ChannelProfileMembership.objects.filter(
             channel_profile=self.profile, channel=self.out_of_profile,
@@ -1606,8 +1566,6 @@ class ChannelGroupVisibilityTests(TestCase):
             is_adult=False,
         )
 
-        # Profile only enables sports; groups API must still expose other
-        # activatable groups (not profile-limited).
         self.profile = ChannelProfile.objects.create(name="Sports Only")
         ChannelProfileMembership.objects.filter(
             channel_profile=self.profile,
@@ -1637,7 +1595,6 @@ class ChannelGroupVisibilityTests(TestCase):
         self.assertEqual(sports["m3u_account_count"], 0)
 
     def test_standard_user_groups_not_limited_by_assigned_profiles(self):
-        # Raise level so Premium is activatable; still only Sports is in profile.
         self.user.user_level = 5
         self.user.save()
         response = self.client.get("/api/channels/groups/")

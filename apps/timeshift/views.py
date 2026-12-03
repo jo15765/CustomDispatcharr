@@ -79,11 +79,10 @@ from .stats import (
 logger = logging.getLogger(__name__)
 
 CLIENT_TTL_SECONDS = 60
-_STATS_DISCONNECT_GRACE_SECONDS = 5  # VOD-style grace before dropping stats on disconnect.
-_STATS_RECONNECT_SETTLE_SECONDS = 1.5  # Brief pause before arming grace (XC reconnects fast).
-_STATS_GRACE_MIN_YIELDED_BYTES = 65536  # Ignore parallel startup probes that die immediately.
+_STATS_DISCONNECT_GRACE_SECONDS = 5
+_STATS_RECONNECT_SETTLE_SECONDS = 1.5
+_STATS_GRACE_MIN_YIELDED_BYTES = 65536
 _STATS_GRACE_MIN_ELAPSED_SECONDS = 2.0
-# Atomically drop the grace key only when its value still matches *token*.
 _CLAIM_STATS_GRACE_LUA = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
@@ -91,7 +90,7 @@ else
     return 0
 end
 """
-_MATCH_SCORE_THRESHOLD = 8  # client_ip (5) + client_user_agent (3)
+_MATCH_SCORE_THRESHOLD = 8
 _STOP_REASON_REUSE = "reuse"
 _STOP_REASON_HOP = "hop"
 _STOP_REASON_ADMIN = "admin"
@@ -173,7 +172,6 @@ def _timeshift_proxy_impl(
 
     channel = get_channel_for_user(user, id=channel_pk)
     if channel is None:
-        # Same as XC live: missing and inaccessible both look like not found.
         close_old_connections()
         raise Http404("Channel not found")
 
@@ -299,10 +297,8 @@ def catchup_proxy(request, channel_id):
     session_id = request.GET.get("session_id")
     timestamp = request.GET.get("start")
     user = auth_user
-    # Direct-auth clients may pass ?duration=; API sessions store their own.
     client_duration_hint = request.GET.get("duration")
 
-    # Valid API session already authorized this user+channel at mint time.
     session_channel = None
     if session_id:
         resolved = resolve_catchup_playback(session_id, channel_id)
@@ -331,10 +327,8 @@ def catchup_proxy(request, channel_id):
     if session_channel is not None:
         channel = session_channel
     else:
-        # JWT / direct-auth path: visibility still applies every request.
         channel = get_channel_for_user(user, uuid=channel_id)
         if channel is None:
-            # Same as XC live: missing and inaccessible both look like not found.
             close_old_connections()
             raise Http404("Channel not found")
 
@@ -374,8 +368,6 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
 
     debug = logger.isEnabledFor(logging.DEBUG)
 
-    # Client hint preferred; else EPG (UTC); else DEFAULT_DURATION_MINUTES.
-    # Provider TZ conversion for the start timestamp is per-attempt below.
     duration_minutes = resolve_catchup_duration(
         channel, timestamp, client_hint=client_duration_hint,
     )
@@ -388,7 +380,6 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
 
     redis_client = RedisClient.get_client()
 
-    # One provider slot per session_id, not per programme.
     media_id = programme_media_id(channel.id, safe_ts)
 
     session_id = request.GET.get("session_id")
@@ -410,11 +401,6 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
                 )
             session_id = matched
         else:
-            # No pool match: Redirect hands the client a provider URL (mirroring
-            # their PATH/QUERY shape) instead of minting a Dispatcharr session.
-            # Honors the channel's effective stream profile (channel override,
-            # then channel profile, then system default), matching live.
-            # Established session_id requests keep proxying below.
             if channel.get_stream_profile().is_redirect():
                 provider_url = _select_catchup_redirect_url(
                     catchup_streams,
@@ -450,13 +436,9 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
         )
         return _finalize_timeshift_response(_redirect_with_new_session(request))
 
-    # Stable client identity for stats, stop keys, and the provider pool.
     effective_session_id = session_id
     client_id = session_id
 
-    # Fingerprint-match when this session_id has no pool yet (e.g. after 301).
-    # Do not adopt an idle exact-media pool: that is a duplicate reconnect to a
-    # programme slot the viewer just left, not a programme hop.
     if not session_entry:
         matched = _find_matching_pool_session(
             redis_client,
@@ -492,7 +474,6 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
                 range_header or "(none)", client_ip,
             )
 
-    # Displace this user's prior catch-up on other positions of this channel.
     _terminate_previous_timeshift_sessions(
         redis_client, user, channel.id, media_id, effective_session_id,
     )
@@ -527,7 +508,6 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
             media_id=media_id,
         )
     )
-    # Pool may look idle while the replacement upstream is still active.
     if (
         scrub_displacement
         and not pool_busy
@@ -724,15 +704,12 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
             close_old_connections()
             raise
         if response.status_code < 400:
-            # Streaming: the generator's close path frees the slot via release_cb.
             return _finalize_timeshift_response(response)
 
         if getattr(response, "timeshift_passthrough", False) is True:
-            # 416 etc.: release slot, keep idle pool, no failover.
             release_cb()
             return _finalize_timeshift_response(response)
 
-        # Real failure: drop this session entirely and fail over.
         _discard_pool_session(redis_client, effective_session_id, reserved_profile.id)
         last_response = response
         if getattr(response, "timeshift_decisive", False):
@@ -757,16 +734,12 @@ def _serve_catchup(request, user, channel, timestamp, client_duration_hint=None)
     )
 
 
-# Per-client pool (session_id from 301 redirect or inline adopt when ?session_id=
-# is dropped on reconnect). Fingerprint-match when ?session_id= is absent.
-_POOL_ENTRY_TTL = 10 * 60  # Refreshed on playback GET and active-stream heartbeats.
-_STREAM_READ_INACTIVITY_SECONDS = CLIENT_TTL_SECONDS  # Shorter than pool TTL; data should flow.
-_POOL_IDLE_TTL = CLIENT_TTL_SECONDS  # Must match CLIENT_TTL_SECONDS (stats + fingerprint agree).
+_POOL_ENTRY_TTL = 10 * 60
+_STREAM_READ_INACTIVITY_SECONDS = CLIENT_TTL_SECONDS
+_POOL_IDLE_TTL = CLIENT_TTL_SECONDS
 _POOL_WAIT_SECONDS = 1.0
-# Brief wait after scrub preempt before failover.
 _POOL_SCRUB_WAIT_SECONDS = 2.0
 _POOL_POLL_INTERVAL = 0.05
-# Near-EOF duration probes (~10000 MPEG-TS packets / 1.88MB). Shared with stats.
 _EOF_PROBE_TAIL_BYTES = EOF_PROBE_TAIL_BYTES
 _EOF_PROBE_UNKNOWN_LENGTH_MIN = 100_000_000
 
@@ -835,8 +808,6 @@ def _should_schedule_stats_disconnect_grace(
         return False
     if _is_timeshift_startup_probe(total_yielded, elapsed_secs):
         return False
-    # XC duplicate requests often return 503 and reset the first connection
-    # within ~1s while the idle pool entry waits for the retry.
     if (
         elapsed_secs < _STATS_GRACE_MIN_ELAPSED_SECONDS
         and redis_client is not None
@@ -867,8 +838,6 @@ def _stats_client_reconnected(
         if last_active:
             if isinstance(last_active, bytes):
                 last_active = last_active.decode()
-            # Strict ``>``: the disconnect path heartbeats stats immediately
-            # before arming grace, so equality means no reconnect yet.
             if float(last_active) > float(disconnected_at):
                 return True
     except (TypeError, ValueError):
@@ -997,7 +966,6 @@ def _run_stats_disconnect_grace(
         if api_session_ended:
             _discard_pool_session(redis_client, client_id, None)
         else:
-            # Keep idle pool fingerprint for XC players that drop ?session_id=.
             key = _pool_key(client_id)
             try:
                 if redis_client.exists(key):
@@ -1175,8 +1143,6 @@ def _extract_representation_length(upstream_response):
         upstream_response.headers.get("Content-Range", ""),
     )
     if parsed is not None:
-        # ``bytes START-END/*`` only describes this chunk. Do not treat the
-        # chunk Content-Length as the archive size.
         return parsed.get("total")
     content_length = upstream_response.headers.get("Content-Length")
     if content_length:
@@ -1207,7 +1173,6 @@ def _build_downstream_length_headers(
         representation_length = parsed_upstream.get("total")
 
     if status_code == 206:
-        # Trust upstream partial headers; peek bytes are forwarded verbatim.
         if upstream_content_range:
             headers["Content-Range"] = upstream_content_range
         elif range_header and representation_length is not None:
@@ -1229,8 +1194,6 @@ def _build_downstream_length_headers(
             headers["Content-Length"] = str(up_end - up_start + 1)
         return headers
 
-    # Plain GET streaming 200: match provider/CDN Content-Length (clients use
-    # it for archive duration; omitting it breaks FF reconnect playback).
     if streaming and status_code == 200 and not range_header:
         if representation_length is not None:
             headers["Content-Length"] = str(representation_length)
@@ -1238,7 +1201,6 @@ def _build_downstream_length_headers(
             headers["Content-Length"] = str(upstream_content_length)
         return headers
 
-    # Omit Content-Length on other streaming full-file responses (seeks may preempt).
     if not streaming:
         if representation_length is not None:
             headers["Content-Length"] = str(representation_length)
@@ -1273,7 +1235,6 @@ def _should_displace_busy_pool(
 ):
     """True when a busy pooled slot should be recycled for this request."""
     if pool_media_id is not None and str(pool_media_id) != str(media_id):
-        # Programme hops use _should_preempt_for_programme_change, not displacement.
         return False
     return _should_displace_busy_playback(
         range_header, content_length, busy_serving_range,
@@ -1300,7 +1261,6 @@ def _should_preempt_for_programme_change(
         )
     except (TypeError, ValueError):
         last_activity = 0
-    # Parallel startup probes with no live stream yet: ignore brief media churn.
     return (time.time() - last_activity) >= _STATS_GRACE_MIN_ELAPSED_SECONDS
 
 
@@ -1366,7 +1326,6 @@ def _should_displace_busy_playback(
     if _is_near_eof_probe(range_header, content_length):
         return False
     if start == 0:
-        # Only displace a known full-file probe; unknown busy context is not a scrub.
         return busy_serving_range == "none"
     return True
 
@@ -1525,9 +1484,6 @@ def _score_pool_fingerprint(entry, client_ip, client_user_agent):
     return score
 
 
-# How long a client may keep the session-mint 301. Same bound as VOD: long
-# enough for a programme, short enough that a stale session_id does not stick
-# forever in a browser redirect cache.
 CATCHUP_SESSION_REDIRECT_CACHE_SECONDS = 6 * 3600
 
 
@@ -1609,9 +1565,6 @@ def _prepare_catchup_stream_attempt(
         p for p in m3u_profiles if not p.is_default
     ]
 
-    # Providers index archives in their own timezone (from server_info on auth).
-    # Use the default profile's server_info even if a non-default profile wins
-    # the capacity walk (same as the historical proxy path).
     provider_tz_name = None
     _server_info = (timezone_profile.custom_properties or {}).get("server_info") or {}
     if isinstance(_server_info, dict):
@@ -1861,8 +1814,6 @@ def _update_pool_position(
         with _pool_lock(redis_client, session_id):
             entry = redis_client.hgetall(key)
             if not entry:
-                # Entry vanished (Redis restart/eviction): writing here would
-                # resurrect a partial, TTL-less hash that wedges the session.
                 return
             redis_client.hset(key, mapping={
                 "media_id": str(media_id),
@@ -2200,7 +2151,6 @@ def _iter_upstream_with_stop(
         try:
             chunk = raw.read(chunk_size)
         except requests.exceptions.ReadTimeout:
-            # Per-chunk read timeout: loop back to check stop (live-proxy pattern).
             continue
         except Exception:
             break
@@ -2222,10 +2172,8 @@ def _release_pool_session(
     except Exception:
         pass
     if superseded and not release_profile:
-        # Displaced stream after a scrub failover: abandon already released.
         return
     if superseded and release_profile:
-        # Replacement stream is ending; stale marker must not block release.
         try:
             redis_client.delete(_superseded_pool_key(session_id))
         except Exception:
@@ -2346,7 +2294,7 @@ def _allocate_stream_generation(redis_client, virtual_channel_id, client_id):
     key = _stream_generation_key(virtual_channel_id, client_id)
     try:
         generation = int(redis_client.incr(key))
-        redis_client.expire(key, _POOL_ENTRY_TTL)  # Refreshed on each seek/new stream.
+        redis_client.expire(key, _POOL_ENTRY_TTL)
         try:
             redis_client.delete(
                 TimeshiftRedisKeys.client_stop(virtual_channel_id, client_id),
@@ -2480,8 +2428,6 @@ def _terminate_previous_timeshift_sessions(
             conn_media_id = str(conn.get("media_id") or "")
             old_client_id = conn.get("client_id")
             if conn.get("client_id") == current_session_id:
-                # Programme hops for the same session are handled by pool
-                # displacement; stats stay on the stable per-session channel id.
                 continue
             if not conn_media_id.startswith(channel_prefix):
                 continue
@@ -2626,7 +2572,6 @@ def _stream_reused_session(
         _discard_pool_session(redis_client, session_id, profile.id)
         return None
 
-    # Serve the requested position, not the pool entry's original anchor.
     provider_tz_name = descriptor.get("provider_tz_name") or None
     if provider_tz_name:
         provider_tz_name = str(provider_tz_name)
@@ -2646,9 +2591,6 @@ def _stream_reused_session(
         raw_final_url = raw_final_url.decode()
 
     if media_changed or _archive_anchor_differs(descriptor, timestamp):
-        # New start: mint a fresh portal/CDN URL. Retargeting an old CDN token
-        # onto a new start path often still serves the prior programme (the
-        # token is bound to the archive that minted it).
         keep_archive = False
         final_url = None
         if debug:
@@ -2734,7 +2676,7 @@ class _SlotReleasingStream:
         try:
             self._generator.close()
         finally:
-            self._on_close()  # Backup if generator finally never ran.
+            self._on_close()
 
 
 def _register_stats_client(
@@ -2843,8 +2785,6 @@ def _register_stats_client(
         pipe.hset(client_key, mapping=client_payload)
         if playback_base_secs is None:
             pipe.hdel(client_key, "playback_base_secs")
-        # Fresh proxy reanchor clears client-reported pause; EOF probes keep
-        # the prior anchor and therefore leave ``paused`` alone.
         if str(position_anchor_at) == str(now):
             pipe.hdel(client_key, "paused")
         pipe.expire(client_key, CLIENT_TTL_SECONDS)
@@ -2914,7 +2854,6 @@ def _open_upstream(url, user_agent, range_header, *, allow_redirects=True):
     ``final_url`` values use ``allow_redirects=False`` so reconnects do not
     mint a new provider timeshift lock/token.
     """
-    # identity: raw peek bytes are not gzip-transparent.
     headers = {"Accept-Encoding": "identity"}
     if user_agent:
         headers["User-Agent"] = user_agent
@@ -2932,7 +2871,7 @@ def _open_upstream(url, user_agent, range_header, *, allow_redirects=True):
     )
 
 
-_FORMAT_CACHE_TTL = 3600  # 1 hour
+_FORMAT_CACHE_TTL = 3600
 
 
 def _get_cached_format_index(account_id):
@@ -3001,7 +2940,7 @@ def _stream_from_provider(
     """
     chunk_size = max(ConfigHelper.chunk_size(), 262144)
     if release_cb is None:
-        release_cb = lambda **_kwargs: None  # noqa: E731
+        release_cb = lambda **_kwargs: None
     if stats_channel_id is None:
         stats_channel_id = virtual_channel_id
 
@@ -3017,14 +2956,12 @@ def _stream_from_provider(
         ordered_urls = list(candidate_urls)
         original_indices = list(range(len(candidate_urls)))
 
-    # (url, allow_redirects, cached_final, format_index_or_None)
     attempts = []
     if final_url:
         attempts.append((final_url, False, True, None))
     for url, orig_idx in zip(ordered_urls, original_indices):
         attempts.append((url, True, False, orig_idx))
 
-    # Peek for MPEG-TS sync; some providers return HTTP 200 with PHP/HTML errors.
     upstream = None
     last_status = None
     last_url = attempts[0][0] if attempts else ""
@@ -3062,17 +2999,12 @@ def _stream_from_provider(
                 _redact_url(url),
             )
         if response.status_code == 416:
-            # Range Not Satisfiable: a seek/tail probe past EOF. Hand it back to
-            # the client verbatim. Byte offsets are file-specific, so trying
-            # other URL shapes or failing over to another provider is pointless
-            # and only multiplies upstream connections.
             content_range = response.headers.get("Content-Range")
             response.close()
             return _finalize_timeshift_response(_passthrough_response(416, content_range))
         if response.status_code in (200, 206):
             peek = response.raw.read(1024)
             content_type = response.headers.get("Content-Type", "")
-            # 206 may start mid-packet; accept before sync probe trims peek bytes.
             is_partial = response.status_code == 206 and bool(range_header)
             if is_partial and peek and "html" not in content_type and "json" not in content_type:
                 response._peek_data = peek
@@ -3099,18 +3031,16 @@ def _stream_from_provider(
             response.close()
             if cached_final:
                 _clear_pool_final_url(redis_client, pool_session_id)
-            last_status = 404  # Treat as soft rejection for cascade
+            last_status = 404
             continue
         response.close()
         if cached_final:
-            # Expired/rotated CDN token; clear and retry portal shapes.
             logger.info(
                 "Timeshift cached CDN returned %d, clearing final_url for session %s",
                 response.status_code, pool_session_id,
             )
             _clear_pool_final_url(redis_client, pool_session_id)
             continue
-        # Auth/ban-class statuses stop trying more shapes on this account; 5xx does not.
         code = response.status_code
         if code in (401, 403, 406) or 300 <= code < 400:
             decisive_failure = True
@@ -3122,7 +3052,6 @@ def _stream_from_provider(
     if upstream is None:
         logger.error("Timeshift upstream rejected: status=%s url=%s",
                      last_status, _redact_url(last_url))
-        # Map 404/403 to meaningful client responses; other failures stay 400.
         if last_status == 404:
             failure = HttpResponseNotFound("Catch-up not available yet")
         elif last_status == 403:
@@ -3138,11 +3067,9 @@ def _stream_from_provider(
 
     _store_pool_content_length(redis_client, pool_session_id, upstream)
     _store_pool_serving_range(redis_client, pool_session_id, range_header)
-    # Capture post-redirect CDN URL for reconnects (VOD final_url pattern).
     resolved_url = getattr(upstream, "url", None) or last_url
     if resolved_url:
         _store_pool_final_url(redis_client, pool_session_id, resolved_url)
-    # Portal opens mint a new archive file. Cached CDN reuse keeps the anchor.
     _ensure_pool_archive_anchor(
         redis_client,
         pool_session_id,
@@ -3263,7 +3190,6 @@ def _stream_from_provider(
                     if not is_reuse:
                         redis_client.delete(stop_key)
                     break
-                # Refresh stats every 5 seconds.
                 if now - last_heartbeat >= 5:
                     if debug and total_yielded > 0:
                         elapsed = now - loop_start
@@ -3318,7 +3244,6 @@ def _stream_from_provider(
                     redis_client, virtual_channel_id, client_id,
                 )
             ):
-                # Newer stream generation took over (seek handoff).
                 stopped_for_reuse = True
             if not stopped_for_reuse:
                 if not _is_timeshift_startup_probe(total_yielded, elapsed):
@@ -3337,7 +3262,6 @@ def _stream_from_provider(
                     )
                 _finish_session(close_upstream=True, mark_pool_idle=True)
             else:
-                # Seek handoff: replacement stream keeps pool busy and profile slot.
                 _finish_session(
                     close_upstream=True,
                     mark_pool_idle=False,
@@ -3353,7 +3277,7 @@ def _stream_from_provider(
         content_type=content_type,
         status=status,
     )
-    response["X-Accel-Buffering"] = "no"  # avoid nginx throttling the stream
+    response["X-Accel-Buffering"] = "no"
     for header_name, header_value in client_length_headers.items():
         response[header_name] = header_value
     return _finalize_timeshift_response(response)

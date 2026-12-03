@@ -60,8 +60,6 @@ class CatchupRollupConcurrencyTests(TransactionTestCase):
             self.toggle_stream_ids.append(toggled.id)
 
     def tearDown(self):
-        # Worker threads open their own connections; drop them so the table
-        # flush that follows is not blocked by leftover sessions.
         connections.close_all()
         super().tearDown()
 
@@ -78,7 +76,6 @@ class CatchupRollupConcurrencyTests(TransactionTestCase):
                 connections.close_all()
 
         def channel_worker(parity):
-            # Disjoint stream halves so workers contend only on channel rows.
             owned = self.toggle_stream_ids[parity::2]
             rng = random.Random(parity)
             try:
@@ -124,7 +121,6 @@ class CatchupRollupConcurrencyTests(TransactionTestCase):
             m3u_account=self.accounts[1],
             is_catchup=False,
         )
-        # Force a write so the rollup holds a row lock.
         Channel.objects.filter(pk=channel_id).update(is_catchup=False, catchup_days=0)
 
         locked = threading.Event()
@@ -149,7 +145,6 @@ class CatchupRollupConcurrencyTests(TransactionTestCase):
                 with connection.cursor() as cur:
                     cur.execute("SET lock_timeout = '2s'")
                 started = time.monotonic()
-                # bulk_create skips the signal, so no second rollup runs here.
                 ChannelStream.objects.bulk_create(
                     [ChannelStream(channel_id=channel_id, stream=extra, order=5)]
                 )

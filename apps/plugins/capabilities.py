@@ -10,8 +10,6 @@ from typing import Any, Dict, List, Optional
 
 from .version_utils import compare_versions
 
-# Categories are ordered by severity in the confirmation UI. Keeping this
-# metadata here avoids a divergent frontend classification.
 CAPABILITY_GROUPS: Dict[str, Dict[str, Any]] = {
     "system": {"label": "System", "order": 0},
     "network": {"label": "Network", "order": 1},
@@ -20,11 +18,6 @@ CAPABILITY_GROUPS: Dict[str, Dict[str, Any]] = {
     "other": {"label": "Other", "order": 99},
 }
 
-# Each capability a plugin can declare in its manifest's "capabilities" list.
-# `requires_restart` marks capabilities that bind to infrastructure only
-# started at container boot. Granting one of these to a plugin doesn't take
-# effect until the celery/AIO container is restarted, unlike most other
-# capabilities which are expected to be pure runtime permission checks.
 KNOWN_CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "background_tasks": {
         "group": "system",
@@ -108,8 +101,6 @@ KNOWN_CAPABILITIES: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# Manifest schema compatibility and behavior. Absent manifest_version is 0.
-# A null bound means the schema has no bound in that direction yet.
 MANIFEST_SCHEMA_POLICIES: Dict[int, Dict[str, Any]] = {
     0: {
         "min_app_version": None,

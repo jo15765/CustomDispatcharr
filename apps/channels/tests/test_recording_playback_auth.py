@@ -118,7 +118,6 @@ class RecordingPlaybackAuthTests(TestCase):
             },
         )
         token = self._jwt_for(self.user)
-        # APIClient peers as 127.0.0.1, which is trusted by default.
         response = self.client.get(
             f"/api/channels/recordings/{in_progress.id}/file/",
             {"token": token},

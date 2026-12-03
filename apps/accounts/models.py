@@ -1,4 +1,3 @@
-# apps/accounts/models.py
 from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import AbstractUser, Permission, UserManager
@@ -59,8 +58,6 @@ class UserAppData(models.Model):
     )
     key = models.CharField(max_length=64)
     value = models.JSONField(default=dict)
-    # Compact UTF-8 JSON size at write time; list/total caps use this instead of
-    # re-serializing every value.
     byte_size = models.PositiveIntegerField()
     updated_at = models.DateTimeField(auto_now=True)
 

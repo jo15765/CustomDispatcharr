@@ -2,7 +2,6 @@ import { Children, cloneElement, isValidElement } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Constants ──────────────────────────────────────────────────────────────────
 vi.mock('../../../constants', () => ({
   USER_LEVELS: { ADMIN: 1, STREAMER: 2, USER: 3 },
   USER_LEVEL_LABELS: { 1: 'Admin', 2: 'Streamer', 3: 'User' },
@@ -13,14 +12,12 @@ vi.mock('../../../constants', () => ({
   ],
 }));
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/outputProfiles', () => ({ default: vi.fn() }));
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 vi.mock('../../../store/auth', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils', () => ({ copyToClipboard: vi.fn() }));
 
 vi.mock('../../../utils/forms/UserUtils.js', () => ({
@@ -48,7 +45,6 @@ vi.mock('qrcode.react', () => ({
   QRCodeSVG: ({ value }) => <div data-testid="api-key-qr" data-value={value} />,
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 const mockForm = {
   getInputProps: vi.fn(() => ({})),
   key: vi.fn((k) => k),
@@ -67,7 +63,6 @@ vi.mock('@mantine/form', () => ({
   useForm: vi.fn(() => mockForm),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Copy: () => <svg data-testid="icon-copy" />,
   Key: () => <svg data-testid="icon-key" />,
@@ -77,7 +72,6 @@ vi.mock('lucide-react', () => ({
   X: () => <svg data-testid="icon-x" />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, 'aria-label': ariaLabel }) => (
     <button
@@ -162,8 +156,7 @@ vi.mock('@mantine/core', () => ({
     </div>
   ),
   Tabs: ({ children, value, onChange }) => (
-    // Forward onChange so App Data tests can select the tab; keep all panels
-    // mounted so existing field assertions still see inactive tabs' content.
+
     <div data-testid="tabs" data-value={value}>
       {Children.map(children, (child) =>
         isValidElement(child)
@@ -215,7 +208,6 @@ vi.mock('@mantine/core', () => ({
   }),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels';
 import useOutputProfilesStore from '../../../store/outputProfiles';
 import usePlaylistsStore from '../../../store/playlists';
@@ -225,7 +217,6 @@ import * as UserUtils from '../../../utils/forms/UserUtils.js';
 import { copyToClipboard } from '../../../utils';
 import User from '../User';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeAdminUser = (overrides = {}) => ({
   id: 1,
   username: 'admin',
@@ -269,7 +260,6 @@ const setupMocks = ({
     })
   );
 
-  // Reset form state
   mockForm.getValues.mockReturnValue({ user_level: '3' });
   mockForm.onSubmit.mockImplementation((fn) => (e) => {
     e?.preventDefault?.();
@@ -278,8 +268,6 @@ const setupMocks = ({
 
   return { mockSetUser };
 };
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('User', () => {
   beforeEach(() => {
@@ -295,8 +283,6 @@ describe('User', () => {
     vi.mocked(UserUtils.getFormValidators).mockReturnValue({});
     vi.mocked(UserUtils.userToFormValues).mockReturnValue({});
   });
-
-  // ── Visibility ───────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders nothing when isOpen is false', () => {
@@ -317,7 +303,7 @@ describe('User', () => {
         <User isOpen={true} onClose={vi.fn()} user={makeRegularUser()} />
       );
       expect(screen.getByTestId('tab-app-data')).toBeInTheDocument();
-      // Lazily mounted: not fetched until the tab is selected.
+
       expect(screen.queryByTestId('user-app-data')).not.toBeInTheDocument();
     });
 
@@ -339,8 +325,7 @@ describe('User', () => {
     });
 
     it('keeps the selected tab when the same user is refreshed', () => {
-      // Revoking an API key swaps in a new copy of the current user. That must
-      // not bounce the modal back to the Account tab.
+
       const self = makeRegularUser({ id: 5, user_level: 3 });
       setupMocks({ authUser: self });
       const { rerender } = render(
@@ -402,8 +387,6 @@ describe('User', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Tabs ─────────────────────────────────────────────────────────────────────
 
   describe('tabs', () => {
     it('always renders Account, EPG, and API tabs', () => {
@@ -540,7 +523,7 @@ describe('User', () => {
         'allowed_m3u_profile_ids',
         []
       );
-      // Clearing must not escalate to unrestricted: the button stays visible.
+
       expect(
         screen.getByRole('button', { name: 'Allow all profiles' })
       ).toBeInTheDocument();
@@ -592,8 +575,6 @@ describe('User', () => {
       expect(screen.queryByTestId('tab-permissions')).not.toBeInTheDocument();
     });
   });
-
-  // ── Admin-only fields ────────────────────────────────────────────────────────
 
   describe('admin-only fields', () => {
     it('shows Output Format Override for admin', () => {
@@ -658,8 +639,6 @@ describe('User', () => {
       expect(screen.queryByText('Allowed IPs')).not.toBeInTheDocument();
     });
   });
-
-  // ── API key generation ────────────────────────────────────────────────────────
 
   describe('API key generation', () => {
     it('shows "Generate API Key" when no key exists', () => {
@@ -731,7 +710,7 @@ describe('User', () => {
     });
 
     it('does not call generateApiKey when canGenerateKey is false', async () => {
-      // non-admin editing someone else
+
       setupMocks({ authUser: makeRegularUser({ id: 5 }) });
       render(
         <User
@@ -740,7 +719,7 @@ describe('User', () => {
           user={makeRegularUser({ id: 2 })}
         />
       );
-      // No button visible since canGenerateKey is false
+
       expect(screen.queryByText('Generate API Key')).not.toBeInTheDocument();
       expect(UserUtils.generateApiKey).not.toHaveBeenCalled();
     });
@@ -760,7 +739,7 @@ describe('User', () => {
       fireEvent.click(screen.getByText('Generate API Key'));
 
       await waitFor(() => {
-        // button text should NOT change since no key was received
+
         expect(screen.getByText('Generate API Key')).toBeInTheDocument();
       });
     });
@@ -785,8 +764,6 @@ describe('User', () => {
       });
     });
   });
-
-  // ── API key revocation ───────────────────────────────────────────────────────
 
   describe('API key revocation', () => {
     it('shows "Revoke API Key" when a key exists', () => {
@@ -886,8 +863,6 @@ describe('User', () => {
     });
   });
 
-  // ── Copy to clipboard ────────────────────────────────────────────────────────
-
   describe('copy API key to clipboard', () => {
     it('calls copyToClipboard with the current key', () => {
       setupMocks({ authUser: makeAdminUser() });
@@ -908,10 +883,6 @@ describe('User', () => {
     });
   });
 
-  // ── API key QR code ──────────────────────────────────────────────────────────
-
-  // Payload contents and rendering are covered in ApiKeyQrPopover.test.jsx;
-  // this only checks how the control is wired into the form.
   describe('API key QR code', () => {
     it('places the QR button left of copy and opens a code for the key', () => {
       setupMocks({ authUser: makeAdminUser() });
@@ -984,8 +955,6 @@ describe('User', () => {
     });
   });
 
-  // ── Form submission ──────────────────────────────────────────────────────────
-
   describe('form submission', () => {
     it('calls createUser when no user prop is given', async () => {
       setupMocks({ authUser: makeAdminUser() });
@@ -1016,7 +985,7 @@ describe('User', () => {
         expect(UserUtils.updateUser).toHaveBeenCalledWith(
           2,
           expect.any(Object),
-          true, // isAdmin
+          true,
           admin
         );
       });
@@ -1074,8 +1043,6 @@ describe('User', () => {
     });
   });
 
-  // ── useEffect ────────────────────────────────────────────────────────────────
-
   describe('useEffect on user prop', () => {
     it('calls userToFormValues and sets form values when user has an id', () => {
       const user = makeRegularUser({ id: 2 });
@@ -1096,8 +1063,6 @@ describe('User', () => {
       expect(mockForm.reset).toHaveBeenCalled();
     });
   });
-
-  // ── XC password generation ───────────────────────────────────────────────────
 
   describe('XC password generation', () => {
     it('calls setValues with a generated xc_password when rotate icon is clicked', () => {
@@ -1136,8 +1101,6 @@ describe('User', () => {
       expect(rotateButton).toBeDisabled();
     });
   });
-
-  // ── Channel profiles logic ───────────────────────────────────────────────────
 
   describe('channel profiles logic', () => {
     const profiles = { 1: { id: 1, name: 'HD' }, 2: { id: 2, name: 'SD' } };

@@ -16,7 +16,6 @@ import * as dateTimeUtils from '../../utils/dateTimeUtils.js';
 import userEvent from '@testing-library/user-event';
 import { USER_LEVELS } from '../../constants';
 
-// Mock dependencies
 vi.mock('../../store/channels', () => ({
   default: vi.fn(),
 }));
@@ -174,15 +173,11 @@ vi.mock('@mantine/core', async () => {
   };
 });
 vi.mock('react-window', () => ({
-  VariableSizeList: ({ children, itemData, itemCount }) => (
+  List: ({ rowComponent: Row, rowProps, rowCount }) => (
     <div data-testid="variable-size-list">
-      {Array.from({ length: Math.min(itemCount, 5) }, (_, i) => (
+      {Array.from({ length: Math.min(rowCount, 5) }, (_, i) => (
         <div key={i}>
-          {children({
-            index: i,
-            style: {},
-            data: itemData,
-          })}
+          <Row index={i} style={{}} data={rowProps} {...rowProps} />
         </div>
       ))}
     </div>
@@ -212,9 +207,9 @@ vi.mock('../../components/GuideRow', () => ({
         <button
           data-testid="guide-row-select"
           onClick={() => {
-            // renderProgram embeds the click handler — call it directly
+
             const fakeEvent = { stopPropagation: () => {}, preventDefault: () => {} };
-            // renderProgram returns a Box with onClick — extract and call it
+
             const rendered = data?.renderProgram?.(program, undefined, channel);
             rendered?.props?.onClick?.(fakeEvent);
           }}
@@ -340,7 +335,7 @@ describe('Guide', () => {
       },
       recordings: [],
       channelGroups: {
-        // hasChannels is required: Guide.jsx filters groups by this property
+
         'group-1': {
           id: 'group-1',
           name: 'News',
@@ -456,8 +451,6 @@ describe('Guide', () => {
 
     recordingCardUtils.getShowVideoUrl.mockReturnValue('http://video.test');
 
-    // Guide.jsx now fetches channels from the API rather than reading them
-    // from the channel store.  Mock both calls so guideChannels gets populated.
     const mockChannelsArray = Object.values(mockChannelsState.channels);
     API.getAllChannelIds.mockResolvedValue(
       Object.keys(mockChannelsState.channels)
@@ -508,7 +501,6 @@ describe('Guide', () => {
 
       render(<Guide />);
 
-      // Channels are now fetched asynchronously from the API
       await waitFor(() => {
         expect(screen.getAllByTestId('guide-row')).toHaveLength(2);
       });
@@ -519,11 +511,10 @@ describe('Guide', () => {
 
       render(<Guide />);
 
-      // await waitFor(() => {
       expect(
         screen.getByText('No channels match your filters')
       ).toBeInTheDocument();
-      // });
+
     });
 
     it('displays channel count', async () => {
@@ -531,7 +522,6 @@ describe('Guide', () => {
 
       render(<Guide />);
 
-      // Channels are now fetched asynchronously from the API
       await waitFor(() => {
         expect(screen.getByText(/2 channels/)).toBeInTheDocument();
       });
@@ -561,8 +551,6 @@ describe('Guide', () => {
       await user.type(searchInput, 'Test');
       expect(searchInput).toHaveValue('Test');
 
-      // Use getAllByText to safely handle the brief window where both the
-      // filter-bar and the empty-state buttons are in the DOM simultaneously.
       await user.click(screen.getAllByText('Clear Filters')[0]);
       expect(searchInput).toHaveValue('');
     });
@@ -636,14 +624,10 @@ describe('Guide', () => {
       const user = userEvent.setup({ delay: null });
       render(<Guide />);
 
-      // Set some filters
       const searchInput =
         await screen.findByPlaceholderText('Search channels...');
       await user.type(searchInput, 'Test');
 
-      // Clear them
-      // Use findAllByText + [0] to target the filter-bar button specifically
-      // in case the empty-state also shows a Clear Filters button.
       const clearButtons = await screen.findAllByText('Clear Filters');
       await user.click(clearButtons[0]);
 
@@ -708,7 +692,6 @@ describe('Guide', () => {
         expect(screen.getAllByTestId('guide-row').length).toBeGreaterThan(0)
       );
 
-      // Use userEvent instead of fireEvent so microtasks (Suspense lazy resolution) are flushed
       const user = userEvent.setup({ delay: null });
 
       await user.click(screen.getByTestId('guide-row-select'));
@@ -743,7 +726,6 @@ describe('Guide', () => {
       const jumpButton = await screen.findByTitle('Jump to current time');
       await user.click(jumpButton);
 
-      // Verify button was clicked (scroll behavior is tested in integration tests)
       expect(jumpButton).toBeInTheDocument();
     });
   });
@@ -754,7 +736,6 @@ describe('Guide', () => {
 
       expect(screen.getByText(/Monday, 01\/15\/2024/)).toBeInTheDocument();
 
-      // Advance time by 1 second
       vi.advanceTimersByTime(1000);
 
       expect(dateTimeUtils.getNow).toHaveBeenCalled();
@@ -765,8 +746,6 @@ describe('Guide', () => {
     it('shows empty state when the API returns no channels', async () => {
       vi.useRealTimers();
 
-      // Guide.jsx no longer emits a notification for an empty channel list;
-      // instead it renders an empty-state message directly in the UI.
       API.getChannelsSummary.mockResolvedValue([]);
 
       render(<Guide />);
@@ -783,7 +762,6 @@ describe('Guide', () => {
     it('calls showVideo when watch button is clicked on live program', async () => {
       vi.useRealTimers();
 
-      // Mock a live program
       const liveProgram = {
         id: 'prog-live',
         tvg_id: 'tvg-1',
@@ -806,9 +784,6 @@ describe('Guide', () => {
       await waitFor(() => {
         expect(screen.getByText('TV Guide')).toBeInTheDocument();
       });
-
-      // Implementation depends on how programs are rendered - this is a placeholder
-      // You would need to find and click the actual watch button in the rendered program
 
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2024-01-15T12:00:00Z'));
@@ -878,7 +853,7 @@ describe('Guide', () => {
       });
 
       const channelCalls = API.getChannelsSummary.mock.calls.length;
-      // Allow React StrictMode double-invoke; time-extend must not add channel fetches.
+
       expect(channelCalls).toBeLessThanOrEqual(2);
       expect(API.getChannelsSummary).toHaveBeenCalledTimes(channelCalls);
     });

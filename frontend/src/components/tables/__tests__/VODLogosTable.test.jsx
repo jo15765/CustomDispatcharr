@@ -2,22 +2,18 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/vodLogos', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../ConfirmationDialog', () => ({
   default: ({ opened, onClose, onConfirm, title, loading, confirmLabel, cancelLabel }) =>
     opened ? (
@@ -42,7 +38,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -155,20 +150,17 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ExternalLink: () => <svg data-testid="icon-external-link" />,
   SquareMinus: () => <svg data-testid="icon-square-minus" />,
   Trash: () => <svg data-testid="icon-trash" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useVODLogosStore from '../../../store/vodLogos';
 import { useTable } from '../CustomTable';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import VODLogosTable from '../VODLogosTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeLogo = (overrides = {}) => ({
   id: 1,
   name: 'Test Logo',
@@ -228,17 +220,11 @@ const getCol = (key) =>
     (c) => c.accessorKey === key || c.id === key
   );
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('VODLogosTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedTableOptions = null;
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the name filter input', () => {
@@ -303,8 +289,6 @@ describe('VODLogosTable', () => {
     });
   });
 
-  // ── Initial data fetch ─────────────────────────────────────────────────────
-
   describe('initial data fetch', () => {
     it('calls fetchVODLogos with default params on mount', () => {
       const { fetchVODLogos } = setupMocks();
@@ -335,8 +319,6 @@ describe('VODLogosTable', () => {
     });
   });
 
-  // ── Name filter ────────────────────────────────────────────────────────────
-
   describe('name filter', () => {
     it('calls fetchVODLogos with updated name when filter changes', () => {
       const { fetchVODLogos } = setupMocks();
@@ -363,8 +345,6 @@ describe('VODLogosTable', () => {
       );
     });
   });
-
-  // ── Usage filter ───────────────────────────────────────────────────────────
 
   describe('usage filter', () => {
     it('passes usage: undefined when filter is "all"', () => {
@@ -397,8 +377,6 @@ describe('VODLogosTable', () => {
       );
     });
   });
-
-  // ── "Cleanup Unused" button ────────────────────────────────────────────────
 
   describe('"Cleanup Unused" button', () => {
     it('is disabled when unusedLogosCount is 0', () => {
@@ -519,13 +497,11 @@ describe('VODLogosTable', () => {
     });
   });
 
-  // ── "Delete selected" button ───────────────────────────────────────────────
-
   describe('"Delete selected" button', () => {
     it('is disabled when no rows are selected', () => {
       setupMocks();
       render(<VODLogosTable />);
-      // Find the Delete button (not the cleanup button)
+
       const buttons = screen.getAllByTestId('button');
       const deleteBtn = buttons.find((b) => b.textContent.includes('Delete') && !b.textContent.includes('Cleanup'));
       expect(deleteBtn).toBeDisabled();
@@ -536,7 +512,6 @@ describe('VODLogosTable', () => {
       setupMocks({ logos: [logo] });
       render(<VODLogosTable />);
 
-      // Render row checkbox and click to select
       const selectCol = getCol('select');
       const { getByTestId: getRowCheckbox } = render(
         selectCol.cell({ row: { original: logo } })
@@ -553,7 +528,6 @@ describe('VODLogosTable', () => {
       setupMocks({ logos });
       render(<VODLogosTable />);
 
-      // Select all via header checkbox
       const selectCol = getCol('select');
       const { getByTestId: getHeaderCheckbox } = render(
         selectCol.header()
@@ -617,8 +591,6 @@ describe('VODLogosTable', () => {
     });
   });
 
-  // ── Delete via row actions ─────────────────────────────────────────────────
-
   describe('delete via row actions', () => {
     it('opens delete dialog when row delete button is clicked', () => {
       const logo = makeLogo({ id: 5 });
@@ -668,8 +640,6 @@ describe('VODLogosTable', () => {
       expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
     });
   });
-
-  // ── Single delete confirmation ─────────────────────────────────────────────
 
   describe('single delete confirmation', () => {
     const setupSingleDeleteFlow = () => {
@@ -759,8 +729,6 @@ describe('VODLogosTable', () => {
     });
   });
 
-  // ── Pagination ─────────────────────────────────────────────────────────────
-
   describe('pagination', () => {
     it('calls fetchVODLogos with page 2 when next page is clicked', () => {
       const { fetchVODLogos } = setupMocks({ totalCount: 100 });
@@ -775,13 +743,11 @@ describe('VODLogosTable', () => {
       const { fetchVODLogos } = setupMocks({ totalCount: 200 });
       render(<VODLogosTable />);
 
-      // Go to page 2 first
       fireEvent.click(screen.getByTestId('pagination-next'));
       expect(fetchVODLogos).toHaveBeenCalledWith(
         expect.objectContaining({ page: 2 })
       );
 
-      // Change page size — should reset to page 1
       fireEvent.change(screen.getByTestId('page-size-select'), {
         target: { value: '50' },
       });
@@ -799,7 +765,7 @@ describe('VODLogosTable', () => {
     it('passes correct pageCount to useTable', () => {
       setupMocks({ totalCount: 75 });
       render(<VODLogosTable />);
-      // ceil(75 / 25) = 3
+
       expect(capturedTableOptions.pageCount).toBe(3);
     });
 
@@ -812,8 +778,6 @@ describe('VODLogosTable', () => {
       expect(screen.getByText('1 to 50 of 75')).toBeInTheDocument();
     });
   });
-
-  // ── Column cell renderers ──────────────────────────────────────────────────
 
   describe('usage column', () => {
     it('shows "Unused" badge when movie_count and series_count are both 0', () => {
@@ -983,8 +947,6 @@ describe('VODLogosTable', () => {
       expect(getByTestId('checkbox')).not.toBeChecked();
     });
   });
-
-  // ── useTable options ───────────────────────────────────────────────────────
 
   describe('useTable options', () => {
     it('passes enablePagination: false', () => {

@@ -366,7 +366,6 @@ class VODMovieIsAdultSyncTests(TestCase):
             stream_id="2001",
             custom_properties={"basic_data": {"stream_id": 2001}},
         )
-        # Provider row has no "is_adult" key at all (not 0, just absent).
         self._process(tmdb_id="900011")
         movie.refresh_from_db()
         self.assertTrue(movie.is_adult)

@@ -41,7 +41,6 @@ class StreamVodRedirectTests(SimpleTestCase):
 
         from apps.proxy.vod_proxy.views import stream_vod
 
-        # No session_id and no idle match: redirect mode must skip the session-mint 301.
         response = stream_vod(
             self._request(),
             content_type="movie",
@@ -179,7 +178,6 @@ class StreamVodRedirectTests(SimpleTestCase):
 
         self.assertIsInstance(response, StreamingHttpResponse)
         mock_manager.stream_content_with_session.assert_called_once()
-        # Redirect branch must not run when a session already exists.
         self.assertFalse(
             any(
                 isinstance(c, HttpResponseRedirect)
@@ -500,8 +498,6 @@ class HeadVodRedirectTests(SimpleTestCase):
         mock_idle.assert_called_once()
         self.assertEqual(response["X-Dispatcharr-Session"], "idle_session_abc")
         self.assertIn("idle_session_abc", response["X-Session-URL"])
-        # _select_vod_stream is called once, using the adopted session_id
-        # (not for the redirect-decision path, since a match was found).
         mock_select.assert_called_once()
         self.assertEqual(mock_select.call_args.args[-1], "idle_session_abc")
 
@@ -634,9 +630,6 @@ class SelectVodStreamTests(SimpleTestCase):
         mock_profile,
         _build_url,
     ):
-        # Redirect-mode allowlist must reach _get_m3u_profile as
-        # restrict_to_profile_ids so its own capacity fallback can't
-        # silently pick a profile outside the allowlist.
         relation = MagicMock()
         relation.m3u_account.name = "Provider"
         relation.m3u_account.priority = 10

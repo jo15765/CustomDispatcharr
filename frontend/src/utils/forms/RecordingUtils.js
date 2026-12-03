@@ -38,7 +38,6 @@ export const createRoundedDate = (minutesAhead = 0) => {
   return toDate(minutesAhead ? add(rounded, minutesAhead, 'minute') : rounded);
 };
 
-// robust onChange for TimeInput (string or event)
 export const timeChange = (setter) => (valOrEvent) => {
   if (typeof valOrEvent === 'string') setter(valOrEvent);
   else if (valOrEvent?.currentTarget) setter(valOrEvent.currentTarget.value);
@@ -57,13 +56,6 @@ export const createRecurringRule = (data) => {
   return API.createRecurringRule(data);
 };
 
-/**
- * Sorts a channels array or object by channel_number (then name) and maps
- * each entry to a { value, label } select option.
- *
- * @param {Array|Object} channels
- * @param {(item: object) => string} [labelFn]  defaults to `name || "Channel id"`
- */
 export const sortedChannelOptions = (channels, labelFn) => {
   const list = Array.isArray(channels)
     ? channels
@@ -84,7 +76,6 @@ export const sortedChannelOptions = (channels, labelFn) => {
     }));
 };
 
-/** Label that includes the channel number prefix used in Recording/SeriesRule UIs. */
 export const numberedChannelLabel = (item) =>
   item.channel_number
     ? `${item.channel_number} - ${item.name || `Channel ${item.id}`}`

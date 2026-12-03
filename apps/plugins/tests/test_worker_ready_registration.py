@@ -26,7 +26,6 @@ class RegisterPluginTasksTests(SimpleTestCase):
         mock_get.side_effect = RuntimeError("boom")
         sender = MagicMock()
 
-        # Must not raise.
         register_plugin_tasks(sender=sender)
 
         sender.update_strategies.assert_called_once()
@@ -38,7 +37,6 @@ class RegisterPluginTasksTests(SimpleTestCase):
         sender = MagicMock()
         sender.update_strategies.side_effect = RuntimeError("boom")
 
-        # Must not raise.
         register_plugin_tasks(sender=sender)
 
     @patch("apps.plugins.loader.PluginManager.get")
@@ -46,7 +44,6 @@ class RegisterPluginTasksTests(SimpleTestCase):
         pm = MagicMock()
         mock_get.return_value = pm
 
-        # Must not raise even though sender is None.
         register_plugin_tasks(sender=None)
 
         pm.discover_plugins.assert_called_once_with(sync_db=False, use_cache=True)
@@ -55,7 +52,6 @@ class RegisterPluginTasksTests(SimpleTestCase):
     def test_sender_without_update_strategies_is_skipped_safely(self, mock_get):
         pm = MagicMock()
         mock_get.return_value = pm
-        sender = object()  # no update_strategies attribute
+        sender = object()
 
-        # Must not raise.
         register_plugin_tasks(sender=sender)

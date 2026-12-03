@@ -12,7 +12,6 @@ import {
   isGroupVisible,
 } from '../LiveGroupFilterUtils.js';
 
-// ── API mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     getEPGs: vi.fn(),
@@ -23,7 +22,6 @@ vi.mock('../../../api.js', () => ({
 
 import API from '../../../api.js';
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 const makeEpgSource = (overrides = {}) => ({
   id: 1,
   name: 'Source One',
@@ -65,7 +63,6 @@ describe('LiveGroupFilterUtils', () => {
     vi.clearAllMocks();
   });
 
-  // ── getEPGs ────────────────────────────────────────────────────────────────
   describe('getEPGs', () => {
     it('delegates to API.getEPGs', () => {
       const result = [makeEpgSource()];
@@ -75,7 +72,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── getChannelsInRange ─────────────────────────────────────────────────────
   describe('getChannelsInRange', () => {
     it('calls API.getChannelsInRange with start, end, and signal', () => {
       const controller = makeController();
@@ -98,7 +94,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── getStreamsRegexPreview ─────────────────────────────────────────────────
   describe('getStreamsRegexPreview', () => {
     it('calls API with correct params when all values provided', () => {
       const group = { name: 'Group A' };
@@ -172,7 +167,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── isExpectedOccupantForGroup ─────────────────────────────────────────────
   describe('isExpectedOccupantForGroup', () => {
     it('returns false for null occupant', () => {
       expect(isExpectedOccupantForGroup(null, 1, makePlaylist())).toBe(false);
@@ -228,7 +222,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── effectiveSyncGroupId ───────────────────────────────────────────────────
   describe('effectiveSyncGroupId', () => {
     it('returns the source channel_group when there is no override', () => {
       expect(effectiveSyncGroupId(makeGroup({ channel_group: 7 }))).toBe(7);
@@ -258,18 +251,13 @@ describe('LiveGroupFilterUtils', () => {
       expect(effectiveSyncGroupId(group)).toBe(7);
     });
 
-    // Regression guard for the group-override range-conflict false positive:
-    // the auto-sync's own channels land in the override target group, so
-    // comparing against the source group (pre-fix) flags them as a conflict,
-    // while comparing against the effective target recognizes them as this
-    // config's own output.
     it("makes group-override occupants count as this group's own", () => {
       const group = makeGroup({
         channel_group: 7,
         custom_properties: { group_override: 9 },
       });
       const occupant = makeOccupant({ channel_group_id: 9 });
-      // Pre-fix comparison (source group) treats own channels as a conflict.
+
       expect(
         isExpectedOccupantForGroup(
           occupant,
@@ -277,7 +265,7 @@ describe('LiveGroupFilterUtils', () => {
           makePlaylist()
         )
       ).toBe(false);
-      // Comparing against the effective target recognizes them as expected.
+
       expect(
         isExpectedOccupantForGroup(
           occupant,
@@ -287,17 +275,13 @@ describe('LiveGroupFilterUtils', () => {
       ).toBe(true);
     });
 
-    // Guards against over-suppression: resolving the effective target group
-    // must still surface genuine collisions in an override config's range.
-    // Only the config's own output (auto-created, this account, in the
-    // target group, unpinned) is excluded.
     it('still flags genuine collisions in a group-override config', () => {
       const group = makeGroup({
         channel_group: 7,
         custom_properties: { group_override: 9 },
       });
       const target = effectiveSyncGroupId(group);
-      // Manual channel sitting in the range.
+
       expect(
         isExpectedOccupantForGroup(
           makeOccupant({ channel_group_id: 9, auto_created: false }),
@@ -305,7 +289,7 @@ describe('LiveGroupFilterUtils', () => {
           makePlaylist()
         )
       ).toBe(false);
-      // Auto-created by a different account.
+
       expect(
         isExpectedOccupantForGroup(
           makeOccupant({
@@ -316,7 +300,7 @@ describe('LiveGroupFilterUtils', () => {
           makePlaylist()
         )
       ).toBe(false);
-      // A channel in a different group than the override target.
+
       expect(
         isExpectedOccupantForGroup(
           makeOccupant({ channel_group_id: 123 }),
@@ -324,7 +308,7 @@ describe('LiveGroupFilterUtils', () => {
           makePlaylist()
         )
       ).toBe(false);
-      // A user-pinned channel number.
+
       expect(
         isExpectedOccupantForGroup(
           makeOccupant({
@@ -338,7 +322,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── rangeFor ──────────────────────────────────────────────────────────────
   describe('rangeFor', () => {
     it('returns null when group is disabled', () => {
       expect(rangeFor(makeGroup({ enabled: false }))).toBeNull();
@@ -405,7 +388,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── abortTimers ───────────────────────────────────────────────────────────
   describe('abortTimers', () => {
     it('clears all timeouts and aborts all controllers', () => {
       const t1 = setTimeout(() => {}, 10000);
@@ -442,7 +424,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── getRegexOptions ───────────────────────────────────────────────────────
   describe('getRegexOptions', () => {
     it('returns an object with the four regex fields', () => {
       expect(getRegexOptions('find', 'replace', 'filter', 'exclude')).toEqual({
@@ -463,7 +444,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── computeAutoSyncStart ──────────────────────────────────────────────────
   describe('computeAutoSyncStart', () => {
     it('returns 1 when no other groups are active', () => {
       expect(computeAutoSyncStart([], 1)).toBe(1);
@@ -569,7 +549,6 @@ describe('LiveGroupFilterUtils', () => {
     });
   });
 
-  // ── isGroupVisible ────────────────────────────────────────────────────────
   describe('isGroupVisible', () => {
     it('returns true when text and status both match', () => {
       const group = makeGroup({ name: 'Sports', enabled: true });

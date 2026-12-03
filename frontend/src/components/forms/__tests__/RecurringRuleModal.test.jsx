@@ -1,10 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   format: vi.fn((moment, fmt) => `formatted-${fmt}`),
   getNow: vi.fn(() => '2024-06-01T12:00:00Z'),
@@ -42,7 +40,6 @@ vi.mock('../../../utils/forms/RecordingUtils.js', () => ({
   sortedChannelOptions: vi.fn(() => [{ value: 'ch-1', label: 'HBO' }]),
 }));
 
-// ── @mantine/form ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', async () => {
   const React = await import('react');
   return {
@@ -75,7 +72,6 @@ vi.mock('@mantine/form', async () => {
   };
 });
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Badge: ({ children, color }) => (
     <span data-testid="badge" data-color={color}>
@@ -149,7 +145,7 @@ vi.mock('@mantine/core', () => ({
         checked={checked ?? false}
         disabled={disabled}
         onChange={(e) => {
-          // Mirror the event shape the component expects: event.currentTarget.checked
+
           onChange({ currentTarget: { checked: e.target.checked } });
         }}
       />
@@ -173,7 +169,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── @mantine/dates ─────────────────────────────────────────────────────────────
 vi.mock('@mantine/dates', () => ({
   DatePickerInput: ({ label, value, onChange, valueFormat }) => (
     <div>
@@ -200,7 +195,6 @@ vi.mock('@mantine/dates', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels.jsx';
 import {
   format,
@@ -216,7 +210,6 @@ import { useForm } from '@mantine/form';
 import RecurringRuleModal from '../RecurringRuleModal';
 import dayjs from 'dayjs';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const FUTURE = '2099-01-01T10:00:00Z';
 const NOW = '2024-06-01T12:00:00Z';
 
@@ -338,14 +331,11 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ── Tests ──────────────────────────────────────────────────────────────────────
 describe('RecurringRuleModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupMocks();
   });
-
-  // ── Visibility ───────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -380,8 +370,6 @@ describe('RecurringRuleModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Missing rule fallback ────────────────────────────────────────────────────
 
   describe('missing rule fallback', () => {
     beforeEach(() => {
@@ -479,8 +467,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Form fields ──────────────────────────────────────────────────────────────
-
   describe('form fields', () => {
     it('renders the Channel select', () => {
       render(<RecurringRuleModal {...defaultProps()} />);
@@ -559,8 +545,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Channel loading ──────────────────────────────────────────────────────────
-
   describe('channel loading', () => {
     it('calls getChannelsSummary when opened', async () => {
       render(<RecurringRuleModal {...defaultProps()} />);
@@ -594,8 +578,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Form initialization from rule ─────────────────────────────────────────────
-
   describe('form initialization', () => {
     it('calls getFormDefaults with rule when opened', () => {
       render(<RecurringRuleModal {...defaultProps()} />);
@@ -621,13 +603,10 @@ describe('RecurringRuleModal', () => {
 
       render(<RecurringRuleModal {...defaultProps()} />);
 
-      // form instance is created during render — read after
       const formMock = vi.mocked(useForm).mock.results[0].value;
       expect(formMock.setValues).toHaveBeenCalledWith(expectedDefaults);
     });
   });
-
-  // ── Save changes ─────────────────────────────────────────────────────────────
 
   describe('save changes', () => {
     it('calls updateRecurringRule on form submit', async () => {
@@ -701,8 +680,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Delete rule ──────────────────────────────────────────────────────────────
-
   describe('delete rule', () => {
     it('renders the Delete rule button', () => {
       render(<RecurringRuleModal {...defaultProps()} />);
@@ -761,8 +738,6 @@ describe('RecurringRuleModal', () => {
       });
     });
   });
-
-  // ── Toggle enabled ───────────────────────────────────────────────────────────
 
   describe('toggle enabled', () => {
     it('calls updateRecurringRuleEnabled with true when switch is toggled on', async () => {
@@ -838,8 +813,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Upcoming occurrences ─────────────────────────────────────────────────────
-
   describe('upcoming occurrences', () => {
     it('renders the occurrence count badge', () => {
       setupMocks({ occurrences: [makeOccurrence(), makeOccurrence('occ-2')] });
@@ -883,8 +856,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Edit occurrence ──────────────────────────────────────────────────────────
-
   describe('edit occurrence', () => {
     it('calls onClose and onEditOccurrence when Edit is clicked', () => {
       const occ = makeOccurrence();
@@ -912,8 +883,6 @@ describe('RecurringRuleModal', () => {
       expect(() => fireEvent.click(screen.getByText('Edit'))).not.toThrow();
     });
   });
-
-  // ── Cancel occurrence ────────────────────────────────────────────────────────
 
   describe('cancel occurrence', () => {
     it('calls deleteRecordingById when Cancel is clicked', async () => {
@@ -971,8 +940,6 @@ describe('RecurringRuleModal', () => {
     });
   });
 
-  // ── Time/date field handlers ─────────────────────────────────────────────────
-
   describe('field change handlers', () => {
     it('calls toTimeString when start time changes', () => {
       render(<RecurringRuleModal {...defaultProps()} />);
@@ -994,14 +961,14 @@ describe('RecurringRuleModal', () => {
       render(<RecurringRuleModal {...defaultProps()} />);
       const picker = screen.getByTestId('datepicker-End date');
       fireEvent.change(picker, { target: { value: '2024-12-31' } });
-      // No throw — handler wired correctly
+
     });
 
     it('updates start_date field when start date picker changes', () => {
       render(<RecurringRuleModal {...defaultProps()} />);
       const picker = screen.getByTestId('datepicker-Start date');
       fireEvent.change(picker, { target: { value: '2024-07-01' } });
-      // No throw — handler wired correctly
+
     });
   });
 });

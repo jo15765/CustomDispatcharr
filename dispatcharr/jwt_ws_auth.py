@@ -27,7 +27,6 @@ def get_user(validated_token):
 class JWTAuthMiddleware(BaseMiddleware):
     async def __call__(self, scope, receive, send):
         try:
-            # Extract the token from the query string
             query_string = parse_qs(scope["query_string"].decode())
             token = query_string.get("token", [None])[0]
 

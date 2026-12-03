@@ -91,7 +91,6 @@ class ClaimAndReleaseTests(SimpleTestCase):
             mapping={ChannelMetadataField.M3U_PROFILE: "12"},
         )
         self.assertTrue(any("m3u_profile restored" in line for line in logs.output))
-        # STREAM_ID must stay so a later teardown can still find the session.
         stream_id_clears = [
             call
             for call in client.hdel.call_args_list

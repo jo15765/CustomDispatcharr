@@ -19,7 +19,6 @@ import {
   buildEpgAssociations,
 } from '../ChannelBatchUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     updateChannels: vi.fn(),
@@ -38,8 +37,6 @@ describe('ChannelBatchUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── getChannelGroupChange ──────────────────────────────────────────────────────
 
   describe('getChannelGroupChange', () => {
     const channelGroups = {
@@ -70,8 +67,6 @@ describe('ChannelBatchUtils', () => {
     });
   });
 
-  // ── getLogoChange ─────────────────────────────────────────────────────────────
-
   describe('getLogoChange', () => {
     const channelLogos = {
       5: { name: 'HBO Logo' },
@@ -100,8 +95,6 @@ describe('ChannelBatchUtils', () => {
       expect(getLogoChange('99', channelLogos)).toBe('• Logo: Selected Logo');
     });
   });
-
-  // ── getStreamProfileChange ────────────────────────────────────────────────────
 
   describe('getStreamProfileChange', () => {
     const streamProfiles = [
@@ -144,8 +137,6 @@ describe('ChannelBatchUtils', () => {
     });
   });
 
-  // ── getUserLevelChange ────────────────────────────────────────────────────────
-
   describe('getUserLevelChange', () => {
     const userLevelLabels = {
       1: 'Admin',
@@ -175,8 +166,6 @@ describe('ChannelBatchUtils', () => {
     });
   });
 
-  // ── getMatureContentChange ────────────────────────────────────────────────────
-
   describe('getMatureContentChange', () => {
     it('returns null when isAdult is falsy', () => {
       expect(getMatureContentChange(null)).toBeNull();
@@ -196,8 +185,6 @@ describe('ChannelBatchUtils', () => {
       expect(getMatureContentChange('false')).toBe('• Mature Content: No');
     });
   });
-
-  // ── getRegexNameChange ────────────────────────────────────────────────────────
 
   describe('getRegexNameChange', () => {
     it('returns null when regexFind is falsy', () => {
@@ -226,8 +213,6 @@ describe('ChannelBatchUtils', () => {
     });
   });
 
-  // ── getEpgChange ──────────────────────────────────────────────────────────────
-
   describe('getEpgChange', () => {
     const epgs = {
       10: { name: 'XMLTV Source' },
@@ -254,8 +239,6 @@ describe('ChannelBatchUtils', () => {
       expect(getEpgChange('99', epgs)).toBe('• Dummy EPG: Selected EPG');
     });
   });
-
-  // ── API wrappers ──────────────────────────────────────────────────────────────
 
   describe('updateChannels', () => {
     it('calls API.updateChannels with channelIds and values', () => {
@@ -340,8 +323,6 @@ describe('ChannelBatchUtils', () => {
     });
   });
 
-  // ── computeRegexPreview ───────────────────────────────────────────────────────
-
   describe('computeRegexPreview', () => {
     const nameById = {
       1: 'HBO East',
@@ -420,8 +401,6 @@ describe('ChannelBatchUtils', () => {
       expect(result).toEqual([{ before: 'aabbaa', after: 'xxbbxx' }]);
     });
   });
-
-  // ── buildSubmitValues ─────────────────────────────────────────────────────────
 
   describe('buildSubmitValues', () => {
     const baseFormValues = {
@@ -588,8 +567,6 @@ describe('ChannelBatchUtils', () => {
       expect(formValues).toEqual(baseFormValues);
     });
   });
-
-  // ── buildEpgAssociations ──────────────────────────────────────────────────────
 
   describe('buildEpgAssociations', () => {
     const channelIds = [1, 2, 3];

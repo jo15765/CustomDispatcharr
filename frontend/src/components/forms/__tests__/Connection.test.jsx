@@ -4,7 +4,6 @@ import ConnectionForm from '../Connection';
 import { useForm } from '@mantine/form';
 import * as ConnectionUtils from '../../../utils/forms/ConnectionUtils.js';
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../constants', () => ({
   SUBSCRIPTION_EVENTS: {
     channel_added: 'Channel Added',
@@ -13,7 +12,6 @@ vi.mock('../../../constants', () => ({
   },
 }));
 
-// ── ConnectionUtils mock ───────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/ConnectionUtils.js', () => ({
   EVENT_OPTIONS: [
     { value: 'channel_added', label: 'Channel Added' },
@@ -28,13 +26,11 @@ vi.mock('../../../utils/forms/ConnectionUtils.js', () => ({
   parseApiError: vi.fn(),
 }));
 
-// ── Mantine form mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   isNotEmpty: vi.fn(() => (value) => (value ? null : 'Required')),
   useForm: vi.fn(),
 }));
 
-// ── Mantine core mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Accordion: ({ children }) => <div data-testid="accordion">{children}</div>,
   AccordionControl: ({ children }) => <div>{children}</div>,
@@ -143,8 +139,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
 const makeConnection = (overrides = {}) => ({
   id: 1,
   name: 'My Webhook',
@@ -172,11 +166,6 @@ const makeScriptConnection = (overrides = {}) =>
     ...overrides,
   });
 
-/**
- * Builds a minimal useForm mock.
- * `onSubmit(handler)` returns an event-handler that calls handler with
- * form values when the <form> submits.
- */
 const makeFormMock = (initialValues = {}) => {
   const values = {
     name: '',
@@ -213,10 +202,6 @@ const renderForm = (props = {}) => {
   return render(<ConnectionForm {...defaults} {...props} />);
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ConnectionForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -239,8 +224,6 @@ describe('ConnectionForm', () => {
     });
   });
 
-  // ── Visibility ─────────────────────────────────────────────────────────────
-
   describe('visibility', () => {
     it('renders nothing when isOpen is false', () => {
       vi.mocked(useForm).mockReturnValue(makeFormMock());
@@ -260,8 +243,6 @@ describe('ConnectionForm', () => {
       expect(screen.getByTestId('modal-title')).toHaveTextContent('Connection');
     });
   });
-
-  // ── New connection ─────────────────────────────────────────────────────────
 
   describe('new connection', () => {
     it('resets form when connection is null', () => {
@@ -350,8 +331,6 @@ describe('ConnectionForm', () => {
       });
     });
   });
-
-  // ── Edit existing connection ───────────────────────────────────────────────
 
   describe('editing an existing connection', () => {
     it('calls form.setValues with connection data on mount', () => {
@@ -455,7 +434,6 @@ describe('ConnectionForm', () => {
 
       renderForm({ connection });
 
-      // channel_added and recording_started are enabled in makeConnection()
       expect(screen.getByTestId('checkbox-Channel Added')).toBeChecked();
       expect(screen.getByTestId('checkbox-Recording Started')).toBeChecked();
       expect(screen.getByTestId('checkbox-Channel Removed')).not.toBeChecked();
@@ -468,7 +446,6 @@ describe('ConnectionForm', () => {
 
       renderForm({ connection });
 
-      // The header key 'X-Token' should be rendered in an input
       expect(screen.getByDisplayValue('X-Token')).toBeInTheDocument();
       expect(screen.getByDisplayValue('abc123')).toBeInTheDocument();
     });
@@ -480,12 +457,9 @@ describe('ConnectionForm', () => {
 
       renderForm({ connection });
 
-      // The recording_started payload template textarea should contain the template
       expect(screen.getByDisplayValue('{"id": "{{id}}"}')).toBeInTheDocument();
     });
   });
-
-  // ── Script connection ──────────────────────────────────────────────────────
 
   describe('script connection', () => {
     it('builds config with path for script type', async () => {
@@ -525,8 +499,6 @@ describe('ConnectionForm', () => {
       );
     });
   });
-
-  // ── Webhook config ─────────────────────────────────────────────────────────
 
   describe('webhook config', () => {
     it('builds config with url for webhook type', async () => {
@@ -600,8 +572,6 @@ describe('ConnectionForm', () => {
     });
   });
 
-  // ── Subscriptions ──────────────────────────────────────────────────────────
-
   describe('subscriptions', () => {
     it('passes subscription list with enabled flags to setConnectSubscriptions', async () => {
       const form = makeFormMock({
@@ -622,7 +592,6 @@ describe('ConnectionForm', () => {
 
       renderForm({ connection: null });
 
-      // Toggle channel_added on
       fireEvent.click(screen.getByTestId('checkbox-Channel Added'));
       fireEvent.submit(screen.getByTestId('modal').querySelector('form'));
 
@@ -664,7 +633,6 @@ describe('ConnectionForm', () => {
 
       renderForm({ connection });
 
-      // channel_added starts checked — click to uncheck
       fireEvent.click(screen.getByTestId('checkbox-Channel Added'));
       fireEvent.submit(screen.getByTestId('modal').querySelector('form'));
 
@@ -732,8 +700,6 @@ describe('ConnectionForm', () => {
       });
     });
   });
-
-  // ── Error handling ─────────────────────────────────────────────────────────
 
   describe('error handling', () => {
     it('shows error alert when createConnectIntegration throws', async () => {
@@ -826,21 +792,17 @@ describe('ConnectionForm', () => {
 
       renderForm({ connection: null });
 
-      // First submit — fails
       fireEvent.submit(screen.getByTestId('modal').querySelector('form'));
       await waitFor(() =>
         expect(screen.queryByText('First error')).toBeInTheDocument()
       );
 
-      // Second submit — succeeds
       fireEvent.submit(screen.getByTestId('modal').querySelector('form'));
       await waitFor(() =>
         expect(screen.queryByText('First error')).not.toBeInTheDocument()
       );
     });
   });
-
-  // ── Modal close ────────────────────────────────────────────────────────────
 
   describe('modal close', () => {
     it('calls onClose when the modal X button is clicked', () => {
@@ -883,14 +845,11 @@ describe('ConnectionForm', () => {
     });
   });
 
-  // ── Header management ──────────────────────────────────────────────────────
-
   describe('header row management', () => {
     it('renders an empty header row for new connection', () => {
       vi.mocked(useForm).mockReturnValue(makeFormMock());
       renderForm({ connection: null });
 
-      // One empty key input should be present
       const keyInputs = screen.getAllByPlaceholderText(/Header name/i);
       expect(keyInputs).toHaveLength(1);
       expect(keyInputs[0]).toHaveValue('');

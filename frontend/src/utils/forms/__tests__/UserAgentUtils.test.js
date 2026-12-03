@@ -20,7 +20,6 @@ import {
 } from '../UserAgentUtils.js';
 
 describe('UserAgentUtils', () => {
-  // ─── getResolver ──────────────────────────────────────────────────────────────
 
   describe('getResolver', () => {
     it('calls yupResolver and returns its result', () => {
@@ -35,8 +34,6 @@ describe('UserAgentUtils', () => {
       expect(r1).toEqual(r2);
     });
   });
-
-  // ─── updateUserAgent ──────────────────────────────────────────────────────────
 
   describe('updateUserAgent', () => {
     beforeEach(() => {
@@ -66,8 +63,6 @@ describe('UserAgentUtils', () => {
       expect(API.updateUserAgent).toHaveBeenCalledWith({ id: 5 });
     });
   });
-
-  // ─── addUserAgent ─────────────────────────────────────────────────────────────
 
   describe('addUserAgent', () => {
     beforeEach(() => {

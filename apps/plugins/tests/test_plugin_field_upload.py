@@ -106,7 +106,6 @@ class PluginFieldUploadAPIViewTests(TestCase):
         self.assertFalse(os.path.isdir(self._dest_dir("logo")))
 
     def test_oversized_file_is_rejected(self):
-        # field "tiny" declares max_size=10, well under any allowed content.
         upload = SimpleUploadedFile("small.txt", b"x" * 11, content_type="text/plain")
         response = self._post(self.admin, "tiny", upload)
         self.assertEqual(response.status_code, 400)

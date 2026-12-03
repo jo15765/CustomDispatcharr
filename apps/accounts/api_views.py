@@ -118,7 +118,6 @@ class TokenObtainPairView(TokenObtainPairView):
 
     def post(self, request, *args, **kwargs):
         if not network_access_allowed(request, "UI"):
-            # Log blocked login attempt due to network restrictions
             from core.utils import log_system_event
             username = request.data.get("username", 'unknown')
             client_ip = get_client_ip(request) or "unknown"
@@ -133,10 +132,8 @@ class TokenObtainPairView(TokenObtainPairView):
             )
             return Response({"error": "Forbidden"}, status=status.HTTP_403_FORBIDDEN)
 
-        # Get the response from the parent class first
         username = request.data.get("username")
 
-        # Log login attempt
         from core.utils import log_system_event
         client_ip = get_client_ip(request) or "unknown"
         user_agent = request.META.get('HTTP_USER_AGENT', 'unknown')
@@ -145,7 +142,6 @@ class TokenObtainPairView(TokenObtainPairView):
             logger.debug(f"Attempting JWT login for user={username}")
             response = super().post(request, *args, **kwargs)
 
-            # If login was successful, update last_login and log success
             if response.status_code == 200:
                 if username:
                     from django.utils import timezone
@@ -154,7 +150,6 @@ class TokenObtainPairView(TokenObtainPairView):
                         user.last_login = timezone.now()
                         user.save(update_fields=['last_login'])
 
-                        # Log successful login
                         log_system_event(
                             event_type='login_success',
                             user=username,
@@ -163,9 +158,8 @@ class TokenObtainPairView(TokenObtainPairView):
                         )
                         logger.info(f"Login success: user={username} ip={client_ip}")
                     except User.DoesNotExist:
-                        pass  # User doesn't exist, but login somehow succeeded
+                        pass
             else:
-                # Log failed login attempt
                 log_system_event(
                     event_type='login_failed',
                     user=username or 'unknown',
@@ -178,7 +172,6 @@ class TokenObtainPairView(TokenObtainPairView):
             return response
 
         except Exception as e:
-            # If parent class raises an exception (e.g., validation error), log failed attempt
             log_system_event(
                 event_type='login_failed',
                 user=username or 'unknown',
@@ -187,14 +180,12 @@ class TokenObtainPairView(TokenObtainPairView):
                 reason=f'Authentication error: {str(e)[:100]}',
             )
             logger.error(f"Login error for user={username}: {e}")
-            raise  # Re-raise the exception to maintain normal error flow
+            raise
 
 
 class TokenRefreshView(TokenRefreshView):
     def post(self, request, *args, **kwargs):
-        # Custom logic here
         if not network_access_allowed(request, "UI"):
-            # Log blocked token refresh attempt due to network restrictions
             from core.utils import log_system_event
             client_ip = get_client_ip(request) or "unknown"
             user_agent = request.META.get('HTTP_USER_AGENT', 'unknown')
@@ -211,9 +202,8 @@ class TokenRefreshView(TokenRefreshView):
         return super().post(request, *args, **kwargs)
 
 
-@csrf_exempt  # Bootstrap only; POST is IP-gated and closes once an admin exists.
+@csrf_exempt
 def initialize_superuser(request):
-    # If an admin-level user already exists, the system is configured
     if User.objects.filter(user_level__gte=10).exists():
         return JsonResponse(_setup_status_payload(request, superuser_exists=True))
 
@@ -235,7 +225,6 @@ def initialize_superuser(request):
                 return JsonResponse(
                     {"error": "Username and password are required."}, status=400
                 )
-            # Create the superuser
             User.objects.create_superuser(
                 username=username, password=password, email=email, user_level=10
             )
@@ -243,11 +232,9 @@ def initialize_superuser(request):
         except Exception as e:
             return JsonResponse({"error": str(e)}, status=500)
 
-    # GET: no admin yet. Include client IP so the UI can help remote / VPS setups.
     return JsonResponse(_setup_status_payload(request, superuser_exists=False))
 
 
-# 🔹 1) Authentication APIs
 class AuthViewSet(viewsets.ViewSet):
     """Handles user login and logout"""
 
@@ -310,10 +297,6 @@ class AuthViewSet(viewsets.ViewSet):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        # Shares the `login` budget with password and admin sign-in. Checked
-        # here rather than as a view throttle so the web UI's availability
-        # probe, which returns above without minting anything, does not spend
-        # login attempts the user needs for the password form.
         throttled = enforce_login_rate_limit(request, username=identity)
         if throttled is not None:
             logger.info(f"Proxy login throttled: identity={identity} ip={client_ip}")
@@ -372,7 +355,6 @@ class AuthViewSet(viewsets.ViewSet):
     )
     def logout(self, request):
         """Logs out the authenticated user"""
-        # Log logout event before actually logging out
         from core.utils import log_system_event
         username = request.user.username if request.user and request.user.is_authenticated else 'unknown'
         client_ip = get_client_ip(request) or "unknown"
@@ -390,7 +372,6 @@ class AuthViewSet(viewsets.ViewSet):
         return Response({"message": "Logout successful"})
 
 
-# 🔹 2) User Management APIs
 class UserViewSet(viewsets.ModelViewSet):
     """Handles CRUD operations for Users"""
 
@@ -444,9 +425,6 @@ class UserViewSet(viewsets.ModelViewSet):
             serializer = UserSerializer(user, data=data, partial=True)
             serializer.is_valid(raise_exception=True)
 
-            # Strip admin-managed keys from custom_properties so users cannot
-            # set their own XC credentials, network rules, catchup/VOD access,
-            # or turn off an admin Hide Mature Content filter via this endpoint.
             ADMIN_ONLY_PROPS = {
                 "xc_password",
                 "allowed_networks",
@@ -468,7 +446,6 @@ class UserViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-# 🔹 3) Group Management APIs (Django auth.Group; unused by the React UI)
 class GroupViewSet(viewsets.ModelViewSet):
     """CRUD for Django auth groups and their permissions.
 
@@ -505,7 +482,6 @@ class GroupViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
-# API Key management
 class APIKeyViewSet(viewsets.ViewSet):
     permission_classes = [Authenticated]
 
@@ -567,8 +543,6 @@ class UserAppDataMixin:
     """
 
     permission_classes = [Authenticated]
-    # JSON only. A form or multipart body would arrive as a QueryDict and be
-    # stored as lists of strings, which is never what an app meant to save.
     parser_classes = [JSONParser]
 
     def _resolve_target_user(self, request, user_id=None):
@@ -604,8 +578,6 @@ class UserAppDataMixin:
     def _reject_oversized_body(self, request):
         raw = request.META.get("CONTENT_LENGTH")
         if raw in (None, ""):
-            # Safe to let through: DRF treats a missing length as an empty body
-            # and never reads the stream, so nothing large can be parsed.
             return None
         try:
             content_length = int(raw)
@@ -773,7 +745,6 @@ class UserAppDataKeyView(UserAppDataMixin, APIView):
             try:
                 value = request.data
             except RecursionError:
-                # The JSON parser itself gave up on absurdly nested input.
                 raise AppDataError(
                     "App data value is nested too deeply",
                     code=CODE_VALUE_TOO_DEEP,
@@ -817,7 +788,6 @@ class UserAppDataKeyView(UserAppDataMixin, APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-# 🔹 4) Permissions List API
 @extend_schema(
     description="Retrieve a list of all permissions",
     responses={200: PermissionSerializer(many=True)},

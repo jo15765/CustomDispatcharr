@@ -41,10 +41,6 @@ export const applyRegex = (input, pattern, replacer) => {
   }
 };
 
-/**
- * Splits `input` into an array of { text, matched } segments using `pattern`.
- * Returns null if the pattern is empty or the input is empty.
- */
 export const splitByPattern = (input, pattern) => {
   if (!pattern || !input) return null;
   try {
@@ -111,14 +107,6 @@ export const prepareExpDate = (expDateValue, isXC) => {
   return expDateValue || null;
 };
 
-/**
- * Resolve the expiration picker value for a profile editor.
- * For the default profile, prefer the parent account form's unsaved pendingExpDate
- * when provided (including null = cleared). Otherwise use the profile's saved exp_date.
- * @param {{ is_default?: boolean, exp_date?: string|null }|null|undefined} profile
- * @param {Date|string|null|undefined} pendingExpDate undefined means "not provided"
- * @returns {Date|null}
- */
 export const resolveProfileExpDate = (profile, pendingExpDate) => {
   if (profile?.is_default && pendingExpDate !== undefined) {
     if (pendingExpDate instanceof Date) {

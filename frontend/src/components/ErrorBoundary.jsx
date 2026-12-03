@@ -46,7 +46,7 @@ class ErrorBoundary extends React.Component {
       ]);
       this.setState({ decodedStack, decodedComponentStack });
     } catch {
-      // fall back to the raw stack
+
     }
   };
 
@@ -176,13 +176,6 @@ class ErrorBoundary extends React.Component {
         </section>
       );
 
-      // Inline boundaries wrap a page section, not the whole app. Floating
-      // (position: fixed) centers the panel over the viewport like a modal
-      // without taking the section's layout space or adding a second <main>
-      // landmark or <h1> the way the full-page fallback below does. The
-      // wrapper ignores pointer events so the rest of the page stays
-      // clickable; only the panel itself (pointerEvents: 'auto' above)
-      // re-enables them.
       if (inline) {
         return (
           <div

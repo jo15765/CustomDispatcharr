@@ -34,7 +34,6 @@ describe('AutoSyncAdvancedUtils', () => {
     vi.clearAllMocks();
   });
 
-  // ── getEpgSourceValue ─────────────────────────────────────────────────────
   describe('getEpgSourceValue', () => {
     it('returns custom_epg_id as string when set', () => {
       expect(getEpgSourceValue({ custom_epg_id: 5 })).toBe('5');
@@ -77,7 +76,6 @@ describe('AutoSyncAdvancedUtils', () => {
     });
   });
 
-  // ── getEpgSourceData ──────────────────────────────────────────────────────
   describe('getEpgSourceData', () => {
     it('always includes "No EPG" as the first option', () => {
       const result = getEpgSourceData([]);
@@ -147,7 +145,6 @@ describe('AutoSyncAdvancedUtils', () => {
     });
   });
 
-  // ── repackGroupChannels ───────────────────────────────────────────────────
   describe('repackGroupChannels', () => {
     it('calls API.repackGroupChannels with playlist id and channel_group', () => {
       const playlist = { id: 10 };
@@ -170,7 +167,6 @@ describe('AutoSyncAdvancedUtils', () => {
     });
   });
 
-  // ── formatPreviewSummary ──────────────────────────────────────────────────
   describe('formatPreviewSummary', () => {
     it('returns null when result is null', () => {
       expect(formatPreviewSummary('streams', null)).toBeNull();

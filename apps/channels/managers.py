@@ -150,8 +150,6 @@ def channel_from_number_row(row):
             channel_id=row["id"],
             channel_number=row["override__channel_number"],
         )
-    # Caching None makes `channel.override` raise DoesNotExist without a
-    # query, exactly as select_related("override") does for a missing row.
     Channel._meta.get_field("override").set_cached_value(channel, override)
     return channel
 
@@ -191,10 +189,6 @@ def shift_effective_channel_numbers(
             qs = qs.filter(**{f"{field}__lte": lte})
         return qs
 
-    # A number pin is the effective value, so the raw column shifts only
-    # when nothing is pinning it. Manual channels are included without the
-    # anti-join: the API rejects number overrides on them, and their raw
-    # column is the effective number.
     has_number_pin = ChannelOverride.objects.filter(
         channel_id=OuterRef("pk"),
         channel_number__isnull=False,
@@ -231,9 +225,6 @@ def apply_effective_channel_numbers(assignments):
     """
     from apps.channels.models import Channel, ChannelOverride
 
-    # Last write wins per channel. Protects assign/reorder if the same id
-    # appears twice; without this, two override creates for one channel
-    # would trip the OneToOne constraint on bulk_create.
     collapsed = {}
     order = []
     for channel, number in assignments:
@@ -281,8 +272,6 @@ def apply_effective_channel_numbers(assignments):
     if override_updates:
         ChannelOverride.objects.bulk_update(override_updates, ["channel_number"])
     if overrides_to_prune:
-        # One DELETE for rows that no longer pin anything. Checking the
-        # database (not the in-memory stub) keeps a name/logo/EPG override.
         ChannelOverride.objects.filter(
             pk__in=[override.pk for override in overrides_to_prune],
             name__isnull=True,
@@ -413,9 +402,6 @@ def resolve_epg_data_for_series_rule(tvg_id, epg_source_id=None, mapped_epg_ids=
     if not tvg_id:
         return [], "no_epg_match"
 
-    # A tvg_id resolves to a handful of rows at most (one per source), so the
-    # mapped-set membership check happens in Python rather than as a SQL IN
-    # over every mapped EPG id in the install.
     candidates = list(EPGData.objects.filter(tvg_id=tvg_id))
     if not candidates:
         return [], "no_epg_match"

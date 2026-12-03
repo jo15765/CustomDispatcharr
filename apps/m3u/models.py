@@ -161,24 +161,14 @@ class M3UAccount(models.Model):
         ):
             self.custom_properties = custom_properties_as_dict(self.custom_properties)
 
-        # Prevent auto_now behavior by handling updated_at manually
         if "update_fields" in kwargs and "updated_at" not in kwargs["update_fields"]:
-            # Don't modify updated_at for regular updates
             kwargs.setdefault("update_fields", [])
             if "updated_at" in kwargs["update_fields"]:
                 kwargs["update_fields"].remove("updated_at")
         super().save(*args, **kwargs)
 
-    # def get_channel_groups(self):
-    #     return ChannelGroup.objects.filter(m3u_account__m3u_account=self)
 
-    # def is_channel_group_enabled(self, channel_group):
-    #     """Check if the specified ChannelGroup is enabled for this M3UAccount."""
-    #     return self.channel_group.filter(channel_group=channel_group, enabled=True).exists()
 
-    # def get_enabled_streams(self):
-    #     """Return all streams linked to this account with enabled ChannelGroups."""
-    #     return self.streams.filter(channel_group__in=ChannelGroup.objects.filter(m3u_account__enabled=True))
 
 
 class M3UFilter(models.Model):
@@ -317,7 +307,6 @@ class M3UAccountProfile(models.Model):
             parsed = self._parse_exp_date_from_custom_properties()
             if parsed is not None:
                 self.exp_date = parsed
-        # else: keep whatever exp_date is already set (manual entry for non-XC)
         super().save(*args, **kwargs)
 
     @staticmethod

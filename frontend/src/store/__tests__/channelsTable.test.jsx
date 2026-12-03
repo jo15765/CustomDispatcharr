@@ -25,7 +25,6 @@ describe('useChannelsTableStore', () => {
 
     vi.clearAllMocks();
 
-    // Reset store state between tests
     useChannelsTableStore.setState({
       channels: [],
       pageCount: 0,
@@ -81,7 +80,7 @@ describe('useChannelsTableStore', () => {
 
       expect(result.current.channels).toEqual(mockResults);
       expect(result.current.totalCount).toBe(150);
-      expect(result.current.pageCount).toBe(3); // Math.ceil(150 / 50)
+      expect(result.current.pageCount).toBe(3);
     });
 
     it('should calculate pageCount correctly with different page sizes', () => {
@@ -97,7 +96,7 @@ describe('useChannelsTableStore', () => {
         result.current.queryChannels(mockData, mockParams);
       });
 
-      expect(result.current.pageCount).toBe(3); // Math.ceil(75 / 25)
+      expect(result.current.pageCount).toBe(3);
     });
 
     it('should handle zero results', () => {

@@ -2,7 +2,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SeriesCard from '../SeriesCard';
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   Badge: ({ children, color, variant }) => (
     <span data-testid="badge" data-color={color} data-variant={variant}>
@@ -42,7 +41,6 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
   Calendar: () => <svg data-testid="icon-calendar" />,
@@ -64,8 +62,6 @@ describe('SeriesCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the series card', () => {
@@ -116,7 +112,7 @@ describe('SeriesCard', () => {
     });
 
     it('renders play icon', () => {
-      //this only renders when logo.url is missing, but we want to test that the icon itself renders correctly
+
       render(
         <SeriesCard
           series={makeSeries({ logo: { url: null } })}
@@ -131,8 +127,6 @@ describe('SeriesCard', () => {
       expect(screen.getByTestId('icon-star')).toBeInTheDocument();
     });
   });
-
-  // ── Missing/optional fields ────────────────────────────────────────────────
 
   describe('optional fields', () => {
     it('does not crash when year is missing', () => {
@@ -190,8 +184,6 @@ describe('SeriesCard', () => {
       expect(screen.getByTestId('series-card')).toBeInTheDocument();
     });
   });
-
-  // ── Click behavior ─────────────────────────────────────────────────────────
 
   describe('click behavior', () => {
     it('calls onClick when card is clicked', () => {

@@ -71,7 +71,6 @@ class RetryOnDeadlockTests(SimpleTestCase):
 
 class RollupRetryDispatchTests(TestCase):
     def test_no_retry_inside_an_open_transaction(self):
-        # TestCase wraps each test in atomic(), like channel-save API views.
         with patch("apps.channels.utils.retry_on_deadlock") as retry:
             rollup_catchup_for_channels([1])
         retry.assert_not_called()

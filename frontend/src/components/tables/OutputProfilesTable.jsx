@@ -152,7 +152,7 @@ const OutputProfiles = () => {
     try {
       await deleteOutputProfile(id);
     } catch {
-      // API layer surfaces the error to the user.
+
     } finally {
       setDeleting(false);
       setConfirmDeleteOpen(false);

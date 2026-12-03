@@ -76,8 +76,6 @@ def build_redis_client(
             sockargs.pop("socket_keepalive", None)
         pool = BlockingConnectionPool.from_url(url, **pool_kwargs, **sockargs)
     else:
-        # redis.Redis(ssl=True) selects SSLConnection; ConnectionPool does not.
-        # Pop ssl so it is not forwarded into AbstractConnection.__init__.
         pool_ssl = dict(ssl_params)
         use_ssl = bool(pool_ssl.pop("ssl", False))
         pool = BlockingConnectionPool(

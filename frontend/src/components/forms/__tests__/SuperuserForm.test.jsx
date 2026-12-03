@@ -1,21 +1,17 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Asset mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../assets/logo.png', () => ({ default: 'logo.png' }));
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api', () => ({
   default: {
     createSuperUser: vi.fn(),
   },
 }));
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/auth', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Anchor: ({ children, onClick, component = 'a', type, ...rest }) => {
     const Component = component;
@@ -82,13 +78,11 @@ vi.mock('@mantine/core', () => ({
   },
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import SuperuserForm from '../SuperuserForm';
 import API from '../../../api';
 import useAuthStore from '../../../store/auth';
 import useSettingsStore from '../../../store/settings';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const setupMocks = ({
   version = {},
   fetchVersion = vi.fn(),
@@ -116,8 +110,6 @@ describe('SuperuserForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the Dispatcharr title', async () => {
@@ -209,8 +201,6 @@ describe('SuperuserForm', () => {
     });
   });
 
-  // ── useEffect ─────────────────────────────────────────────────────────────
-
   describe('useEffect', () => {
     it('calls fetchVersion on mount', async () => {
       const { fetchVersion } = setupMocks();
@@ -222,12 +212,10 @@ describe('SuperuserForm', () => {
       const { fetchVersion } = setupMocks();
       const { rerender } = render(<SuperuserForm />);
       rerender(<SuperuserForm />);
-      // fetchVersion is stable, so useEffect should only fire once
+
       expect(fetchVersion).toHaveBeenCalledTimes(1);
     });
   });
-
-  // ── Form field interactions ────────────────────────────────────────────────
 
   describe('form field interactions', () => {
     it('updates username field when typed', async () => {
@@ -267,8 +255,6 @@ describe('SuperuserForm', () => {
       expect(screen.getByTestId('input-email')).toHaveValue('');
     });
   });
-
-  // ── Form submission ────────────────────────────────────────────────────────
 
   describe('form submission', () => {
     it('calls API.createSuperUser with form values on submit', async () => {

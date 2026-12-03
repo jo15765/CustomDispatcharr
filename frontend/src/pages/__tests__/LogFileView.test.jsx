@@ -21,7 +21,6 @@ vi.mock('@mantine/notifications', () => ({
   notifications: { show: vi.fn() },
 }));
 
-// jsdom lays nothing out: fixed geometry, and the window a real list keeps.
 const list = vi.hoisted(() => ({
   scrollToRow: vi.fn(),
   recompute: vi.fn(),
@@ -32,7 +31,10 @@ const list = vi.hoisted(() => ({
 
 vi.mock('react-virtualized/styles.css', () => ({}));
 
-// jsdom lays nothing out: text gets a width so a long line overflows its span.
+vi.mock('react-virtualized-auto-sizer', () => ({
+  AutoSizer: ({ renderProp }) => renderProp({ width: 1000, height: 600 }),
+}));
+
 const mockOverflow = ({ offsetHeight = 0 } = {}) => {
   const saved = {};
   const define = (key, get) => {
@@ -58,14 +60,19 @@ const mockOverflow = ({ offsetHeight = 0 } = {}) => {
 vi.mock('react-virtualized', async () => {
   const React = await vi.importActual('react');
   return {
-    AutoSizer: ({ children }) => children({ width: 1000, height: 600 }),
     List: React.forwardRef((props, ref) => {
+      const [pin, setPin] = React.useState(null);
       list.props = props;
+      list.setWindow = setPin;
       React.useImperativeHandle(ref, () => ({
         recomputeRowHeights: list.recompute,
         measureAllRows: list.measureAll,
+        scrollToRow: (args) => {
+          list.scrollToRow(args);
+          setPin(args);
+        },
       }));
-      const anchor = props.scrollToIndex;
+      const anchor = pin && pin.index > 0 ? pin.index : undefined;
       const end = anchor ? anchor + 1 : Math.min(list.ROWS, props.rowCount);
       const start = Math.max(0, end - list.ROWS);
       const rows = [];
@@ -137,7 +144,7 @@ const renderPage = (name = 'dispatcharr.log') =>
 
 describe('LogFileViewPage', () => {
   beforeEach(() => {
-    // useBrowserStorage persists between cases, so the interval leaks otherwise.
+
     localStorage.clear();
     vi.clearAllMocks();
     API.getLogFile.mockResolvedValue({
@@ -164,7 +171,7 @@ describe('LogFileViewPage', () => {
     API.getLogFile.mockResolvedValue({ content: 'tail', truncated: true });
     renderPage();
     await waitFor(() => {
-      // The size itself is asserted where the payload is big enough to show one.
+
       expect(
         screen.getByText(/Showing the last [\d.]+ (Bytes|KB|MB) of the log/)
       ).toBeInTheDocument();
@@ -244,7 +251,7 @@ describe('LogFileViewPage', () => {
     expect(screen.getByText('ERROR').closest('div')).toHaveStyle({
       borderLeft: '2px solid #ff6b6b',
     });
-    // Every traceback line, its column-0 tail included, rides the record's bar.
+
     for (const line of [/Traceback/, /line 214, in refresh/, /bad feed/]) {
       expect(screen.getByText(line).closest('div')).toHaveStyle({
         borderLeft: '2px solid #ff6b6b',
@@ -280,7 +287,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('spells the numeric offset out as a UTC label', async () => {
-    // The file keeps "+1200" for external tooling; only the display changes.
+
     API.getLogFile.mockResolvedValue({
       content: [
         '2026-08-21 21:35:01,472 +1200 INFO core.tasks southern hemisphere',
@@ -297,7 +304,7 @@ describe('LogFileViewPage', () => {
     expect(
       screen.getByText('2026-08-21 09:35:01,472 [UTC-3:30]')
     ).toBeInTheDocument();
-    // Offset-less stamps come from the pre-collector boot window.
+
     expect(screen.getByText('2026-08-21 09:35:01,472')).toBeInTheDocument();
     expect(screen.queryByText(/\+1200/)).not.toBeInTheDocument();
   });
@@ -318,7 +325,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('shows a load error with Retry and recovers when Retry succeeds', async () => {
-    // A non-silent failure rejects once errorNotification has toasted.
+
     API.getLogFile.mockRejectedValue(new Error('HTTP error! Status: 500'));
     renderPage();
     await waitFor(() => {
@@ -339,7 +346,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('renders a near-ceiling log (~50k lines / ~5MB, many colour switches) without hanging', async () => {
-    // Interleaves every level so the colour changes on most rows.
+
     const LEVELS = [
       {
         tag: 'INFO',
@@ -377,7 +384,7 @@ describe('LogFileViewPage', () => {
       lines.push(
         `2026-07-15 ${hh}:${mm}:${ss},000 ${level.tag} ${level.logger} ${level.msg} record-${i}`
       );
-      // Continuations exercise the inherited-colour path.
+
       if (i % 6 === 0) {
         lines.push(
           `    caused by: nested detail for record ${i} with additional padding text to widen the payload`
@@ -388,13 +395,13 @@ describe('LogFileViewPage', () => {
       '2026-07-15 23:59:59,000 INFO core.tasks END-OF-SYNTHETIC-LOG-MARKER'
     );
     const content = lines.join('\n');
-    // The payload must genuinely approach the truncation ceiling.
+
     expect(content.length).toBeGreaterThan(4 * 1024 * 1024);
 
     API.getLogFile.mockResolvedValue({ content, truncated: true });
 
     renderPage();
-    // No wall-clock assertion: slowness must not fail this, but a hang still will.
+
     await screen.findByText(
       /END-OF-SYNTHETIC-LOG-MARKER/,
       {},
@@ -402,7 +409,7 @@ describe('LogFileViewPage', () => {
     );
     expect(screen.queryByTestId('loader')).not.toBeInTheDocument();
     expect(screen.queryByText('(empty)')).not.toBeInTheDocument();
-    // The fetch cap is the only bound left that can hide records.
+
     expect(
       screen.getByText(/Showing the last [\d.]+ MB of the log/)
     ).toBeInTheDocument();
@@ -452,7 +459,7 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/alpha/);
-    // File order by default, so boot banners and tracebacks read top-down.
+
     const before = document.body.textContent;
     expect(before.indexOf('alpha')).toBeLessThan(before.indexOf('omega'));
 
@@ -558,7 +565,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('filters records below the chosen level with their continuations', async () => {
-    // Start from the Debug floor so the DEBUG fixture is visible before filtering.
+
     localStorage.setItem('log-viewer-min-level', '10');
     API.getLogFile.mockResolvedValue({
       content: [
@@ -649,7 +656,7 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/scan slow/);
-    // Without both, the token wraps in its box or draws off the left edge.
+
     const opts = { whiteSpace: 'nowrap', textIndent: '0px' };
     expect(screen.getByText('2026-08-21 10:00:00,000')).toHaveStyle(opts);
     expect(screen.getByText('WARN')).toHaveStyle(opts);
@@ -682,17 +689,15 @@ describe('LogFileViewPage', () => {
           name: /^\+[\d,]+ chars$/,
         })
       );
-      // 39ch = stamp 23 + level 5 + module 8 + 3 gaps.
-      expect(text).toHaveStyle({
-        whiteSpace: 'pre-wrap',
-        overflowWrap: 'anywhere',
-        paddingLeft: '39ch',
-        textIndent: '-39ch',
-      });
-      // Continuations already sit at that column.
-      expect(screen.getByText(/continuation tail/).closest('div')).toHaveStyle({
-        paddingLeft: 'calc(8px + 39ch)',
-      });
+
+      expect(text.style.whiteSpace).toBe('pre-wrap');
+      expect(text.style.overflowWrap).toBe('anywhere');
+      expect(text.style.paddingLeft).toBe('39ch');
+      expect(text.style.textIndent).toBe('-39ch');
+
+      expect(
+        screen.getByText(/continuation tail/).closest('div').style.paddingLeft
+      ).toBe('calc(39ch + 8px)');
     } finally {
       restore();
     }
@@ -701,7 +706,7 @@ describe('LogFileViewPage', () => {
   it('scrolls the records inside the panel, not the page', async () => {
     renderPage();
     await screen.findByText(/Scanning disk/);
-    // control group -> header row -> the panel header itself.
+
     const header = screen.getByLabelText('Level').closest('div')
       .parentElement.parentElement;
     const pane = screen.getByTestId('log-list').parentElement;
@@ -724,17 +729,16 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/scan done/);
-    // The long module sets the capped column every row keeps.
-    const column = { width: '12ch' };
-    expect(screen.getByTitle('core.tasks')).toHaveStyle(column);
-    // Filtering the long module out of view must not re-measure the columns.
+
+    expect(screen.getByTitle('core.tasks').style.width).toBe('12ch');
+
     fireEvent.change(screen.getByLabelText('Search'), {
       target: { value: 'tick' },
     });
     await waitFor(() =>
       expect(screen.queryByText(/scan done/)).not.toBeInTheDocument()
     );
-    expect(screen.getByTitle('core.tasks')).toHaveStyle(column);
+    expect(screen.getByTitle('core.tasks').style.width).toBe('12ch');
   });
 
   it('dims the lines no record owns', async () => {
@@ -807,15 +811,16 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/short module line/);
-    // The module column caps at 12ch however long the module is.
-    expect(screen.getByTitle('core.tasks')).toHaveStyle({ width: '12ch' });
-    expect(screen.getByTitle('plugins.event_channel_managarr')).toHaveStyle({
-      width: '12ch',
-    });
-    // Continuations start at the message column the capped module sets.
+
+    expect(screen.getByTitle('core.tasks').style.width).toBe('12ch');
+    expect(screen.getByTitle('plugins.event_channel_managarr').style.width).toBe(
+      '12ch'
+    );
+
     expect(
-      screen.getByText(/trailing continuation detail/).closest('div')
-    ).toHaveStyle({ paddingLeft: 'calc(8px + 43ch)' });
+      screen.getByText(/trailing continuation detail/).closest('div').style
+        .paddingLeft
+    ).toBe('calc(43ch + 8px)');
   });
 
   it('compresses level display names without touching their rank', async () => {
@@ -870,7 +875,7 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/back to normal/);
-    // Claimed, the column-0 tail sits at the traceback's column, not at 8px.
+
     const row = (text) => screen.getByText(text).closest('div');
     expect(row(/During handling/).style.paddingLeft).not.toBe('8px');
     expect(row(/During handling/).style.paddingLeft).toBe(
@@ -884,7 +889,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('gates a record whose level the collector invented like any other', async () => {
-    // The floor exemption belongs to the sinks; a filtered view is reversible.
+
     API.getLogFile.mockResolvedValue({
       content: [
         '2026-08-21 10:00:00,000 ERROR core.tasks Traceback (most recent call last):',
@@ -905,7 +910,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('leaves an unowned continuation run unowned when the order flips', async () => {
-    // Reversing entries would graft a headless continuation onto another record.
+
     API.getLogFile.mockResolvedValue({
       content: [
         '  orphaned frame from a record the tail cut off',
@@ -954,7 +959,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('never hides the collector pass-through records behind a filter', async () => {
-    // A known source shape with an unparseable date reaches the viewer unstamped.
+
     API.getLogFile.mockResolvedValue({
       content: [
         '2026-08-21 10:00:00,000 DEBUG core.utils quiet tick',
@@ -980,7 +985,7 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/frame=1/);
-    // JS '.' excludes \r; the [\s\S] body keeps this one record.
+
     expect(screen.getByTitle('stdout')).toHaveTextContent('stdout');
     expect(screen.getByText(/frame=1/).textContent).toContain('frame=30');
   });
@@ -1022,7 +1027,7 @@ describe('LogFileViewPage', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'services' },
     });
-    // Services covers native daemons and third-party Python alike.
+
     expect(screen.getByText(/daemon line/)).toBeInTheDocument();
     expect(screen.getByText(/framework line/)).toBeInTheDocument();
     expect(screen.queryByText(/app line/)).not.toBeInTheDocument();
@@ -1046,7 +1051,7 @@ describe('LogFileViewPage', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'plugins' },
     });
-    // Plugin infrastructure files with its plugins; the token stays third-party.
+
     expect(screen.getByText(/Discovered 5 plugin/)).toBeInTheDocument();
     expect(screen.getByText(/Sweep done/)).toBeInTheDocument();
     expect(screen.queryByText(/epg tick/)).not.toBeInTheDocument();
@@ -1066,11 +1071,11 @@ describe('LogFileViewPage', () => {
     });
     renderPage();
     await screen.findByText(/Sweep done/);
-    // getLogger(__name__) inside a plugin wears the loader's import name.
+
     expect(
       screen.getByTitle('_dispatcharr_plugin_epg_watchdog.plugin')
     ).toHaveTextContent('epg_watchdog');
-    // First-party pool code under the django namespace files with App.
+
     expect(screen.getByTitle('django.geventpool')).toHaveTextContent(
       'geventpool'
     );
@@ -1082,7 +1087,7 @@ describe('LogFileViewPage', () => {
   });
 
   it('does not re-filter on every keystroke', async () => {
-    // A pass rebuilds up to MAX_RENDER_LINES blocks: one filter per word, not letter.
+
     API.getLogFile.mockResolvedValue({
       content: [
         '2026-08-21 10:00:00,000 INFO core.tasks alpha',
@@ -1096,7 +1101,7 @@ describe('LogFileViewPage', () => {
     for (const value of ['b', 'be', 'bet', 'beta']) {
       fireEvent.change(box, { target: { value } });
     }
-    // Mid-word the list is untouched: no intermediate filter ran.
+
     expect(screen.getByText(/alpha/)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText(/alpha/)).not.toBeInTheDocument()
@@ -1124,7 +1129,7 @@ describe('LogFileViewPage', () => {
       expect(screen.queryByText(/alpha event/)).not.toBeInTheDocument()
     );
     expect(screen.getByText(/refresh failed/)).toBeInTheDocument();
-    // Matching one continuation keeps the whole block.
+
     expect(screen.getByText(/Traceback/)).toBeInTheDocument();
     expect(screen.getByText(/beta marker/)).toBeInTheDocument();
     expect(screen.queryByText(/gamma event/)).not.toBeInTheDocument();
@@ -1166,7 +1171,6 @@ describe('LogFileViewPage', () => {
     renderPage();
     await screen.findByText(/first line/);
 
-    // Only the new bytes come back, and the cursor rides along on the next ask.
     API.getLogFile.mockResolvedValue({
       content: 'Info|core.tasks|second line\n',
       truncated: false,
@@ -1178,7 +1182,7 @@ describe('LogFileViewPage', () => {
     });
 
     await screen.findByText(/second line/);
-    // The first line is still there: the delta was appended, not swapped in.
+
     expect(screen.getByText(/first line/)).toBeInTheDocument();
     expect(API.getLogFile).toHaveBeenLastCalledWith('dispatcharr.log', {
       silent: false,
@@ -1196,7 +1200,6 @@ describe('LogFileViewPage', () => {
     renderPage();
     await screen.findByText(/from the old file/);
 
-    // A rotation: the server resets rather than resuming a meaningless offset.
     API.getLogFile.mockResolvedValue({
       content: 'Info|core.tasks|from the new file\n',
       truncated: false,
@@ -1224,7 +1227,6 @@ describe('LogFileViewPage', () => {
     renderPage();
     await screen.findByText(/Traceback \(most recent call last\)/);
 
-    // The unindented exception line arrives in the next poll, on its own.
     API.getLogFile.mockResolvedValue({
       content: 'ValueError: bad m3u\n',
       truncated: false,
@@ -1236,7 +1238,6 @@ describe('LogFileViewPage', () => {
     });
     await screen.findByText(/ValueError: bad m3u/);
 
-    // Structure, not presence: a stray tail would sit at 8px as a plain line.
     const row = (text) => screen.getByText(text).closest('div');
     expect(row(/bad m3u/)).toHaveStyle({ borderLeft: '2px solid #ff6b6b' });
     expect(row(/bad m3u/).style.paddingLeft).toBe(
@@ -1254,7 +1255,6 @@ describe('LogFileViewPage', () => {
     renderPage();
     await screen.findByText(/base line/);
 
-    // Both polls are issued against cursor 7-50 and return the same delta.
     let release;
     const gate = new Promise((resolve) => {
       release = resolve;
@@ -1296,14 +1296,16 @@ describe('LogFileViewPage', () => {
     });
 
     await screen.findByText(/later line/);
-    expect(list.props.scrollToIndex).toBe(list.props.rowCount - 1);
-    expect(list.props.scrollToAlignment).toBe('end');
+    expect(list.scrollToRow).toHaveBeenLastCalledWith({
+      index: list.props.rowCount - 1,
+      align: 'end',
+    });
   });
 
   it('keeps following the tail across a refresh', async () => {
     renderPage();
     await screen.findByText(/Scanning disk/);
-    // The reader is sitting at the bottom, watching.
+
     act(() => {
       list.props.onScroll({
         clientHeight: 500,
@@ -1322,13 +1324,16 @@ describe('LogFileViewPage', () => {
     });
 
     await screen.findByText(/fresh line/);
-    expect(list.props.scrollToIndex).toBe(list.props.rowCount - 1);
+    expect(list.scrollToRow).toHaveBeenLastCalledWith({
+      index: list.props.rowCount - 1,
+      align: 'end',
+    });
   });
 
   it('leaves a reader who scrolled back where they were', async () => {
     renderPage();
     await screen.findByText(/Scanning disk/);
-    // Reaching the edge first, because that is where the viewer opens.
+
     act(() => {
       list.props.onScroll({
         clientHeight: 500,
@@ -1336,7 +1341,7 @@ describe('LogFileViewPage', () => {
         scrollTop: 4500,
       });
     });
-    // Scrolled up to read history: a refresh must not yank them to the bottom.
+
     act(() => {
       list.props.onScroll({
         clientHeight: 500,
@@ -1354,8 +1359,9 @@ describe('LogFileViewPage', () => {
       fireEvent.click(screen.getByText('Refresh'));
     });
 
+    list.scrollToRow.mockClear();
     await waitFor(() => expect(list.props.rowCount).toBe(2));
-    expect(list.props.scrollToIndex).toBeUndefined();
+    expect(list.scrollToRow).not.toHaveBeenCalled();
   });
 
   it('renders a window of rows, not the whole buffer', async () => {
@@ -1378,7 +1384,7 @@ describe('LogFileViewPage', () => {
   it('ignores the opening scroll report so the tail still pins', async () => {
     renderPage();
     await screen.findByText(/Scanning disk/);
-    // The grid says "top of the list" before it has applied the pin.
+
     act(() => {
       list.props.onScroll({
         clientHeight: 500,
@@ -1386,7 +1392,10 @@ describe('LogFileViewPage', () => {
         scrollTop: 0,
       });
     });
-    expect(list.props.scrollToIndex).toBe(list.props.rowCount - 1);
+    expect(list.scrollToRow).toHaveBeenLastCalledWith({
+      index: list.props.rowCount - 1,
+      align: 'end',
+    });
   });
 
   it('sizes every collapsed row exactly, so the extent is known before paint', async () => {
@@ -1411,12 +1420,16 @@ describe('LogFileViewPage', () => {
         name: /^\+[\d,]+ chars$/,
       });
       list.recompute.mockClear();
-      expect(list.props.scrollToIndex).toBe(0);
+      expect(list.scrollToRow).toHaveBeenLastCalledWith({
+        index: 0,
+        align: 'end',
+      });
+      list.scrollToRow.mockClear();
       fireEvent.click(toggle);
-      expect(list.props.scrollToIndex).toBeUndefined();
+      expect(list.scrollToRow).not.toHaveBeenCalled();
       expect(list.props.rowHeight({ index: 0 })).toBe(90);
       expect(list.recompute).toHaveBeenCalled();
-      // Summed over every row, so an expanded row below the view still counts.
+
       expect(list.measureAll).toHaveBeenCalled();
       fireEvent.click(toggle);
       expect(list.props.rowHeight({ index: 0 })).toBe(18);
@@ -1440,10 +1453,11 @@ describe('LogFileViewPage', () => {
       renderPage();
       const name = /^\+[\d,]+ chars$/;
       const label = (await screen.findByRole('button', { name })).textContent;
-      // Stops following, so the window leaves the row and it unmounts.
+
       fireEvent.click(screen.getByRole('button', { name }));
+      act(() => list.setWindow(null));
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-      // Back at the live edge; the first report only lands the pin.
+
       const edge = { clientHeight: 500, scrollHeight: 5000, scrollTop: 4500 };
       act(() => list.props.onScroll(edge));
       act(() => list.props.onScroll(edge));

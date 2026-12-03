@@ -3,14 +3,12 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import useLogosStore from '../logos';
 import api from '../../api';
 
-// Mock the api module
 vi.mock('../../api');
 
 describe('useLogosStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Reset store state between tests
     useLogosStore.setState({
       logos: {},
       channelLogos: {},
@@ -613,7 +611,6 @@ describe('useLogosStore', () => {
 
   describe('fetchLogosInBackground', () => {
     it('should fetch logos in background with pagination', async () => {
-      // vi.useRealTimers();
 
       const page1 = {
         results: [{ id: 'logo1', name: 'Logo 1' }],
@@ -706,10 +703,8 @@ describe('useLogosStore', () => {
 
       const { result } = renderHook(() => useLogosStore());
 
-      // Start background loading
       result.current.backgroundLoadAllLogos();
 
-      // Advance timers to execute setTimeout
       await act(async () => {
         await vi.runAllTimersAsync();
       });
@@ -865,7 +860,6 @@ describe('useLogosStore', () => {
 
       result.current.startBackgroundLoading();
 
-      // Advance timer by 3 seconds
       await act(async () => {
         vi.advanceTimersByTime(3000);
         await vi.runAllTimersAsync();

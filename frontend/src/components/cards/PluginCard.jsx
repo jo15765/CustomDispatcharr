@@ -14,7 +14,6 @@ import PluginHeader from '../PluginHeader.jsx';
 import useAuthStore from '../../store/auth.jsx';
 import { needsCapabilityAck } from '../../store/plugins.jsx';
 
-// Stable fallback reference: an inline `[]` here causes an infinite render loop under zustand v5.
 const EMPTY_PINNED_PLUGINS = [];
 
 const InstallStatusIndicator = ({ plugin }) => {
@@ -65,14 +64,16 @@ const PluginCard = ({
   const togglePinnedPlugin = useAuthStore((s) => s.togglePinnedPlugin);
   const pinned = pinnedPlugins.includes(plugin.key);
 
-  // Keep local enabled state in sync with props
   React.useEffect(() => {
     setEnabled(!!plugin.enabled);
   }, [plugin.enabled]);
 
   const missing = plugin.missing;
 
-  const openDetail = () => navigate(`/plugins/${plugin.key}`);
+  const openPlugin = () => {
+    if (plugin.page) navigate(`/plugin-pages/${plugin.key}`);
+    else navigate(`/plugins/${plugin.key}`);
+  };
 
   const handleEnableChange = async () => {
     const next = !enabled;
@@ -111,11 +112,11 @@ const PluginCard = ({
         opacity: !missing && enabled ? 1 : 0.6,
       }}
     >
-      {/* Header: avatar, name/author, badges, actions */}
+      {}
       <div style={{ position: 'relative', marginBottom: 'var(--mantine-spacing-xs)' }}>
         <PluginHeader
           plugin={plugin}
-          onClick={openDetail}
+          onClick={openPlugin}
           onAuthorClick={onAuthorClick}
           hideLinks
           titleRightPadding={24}
@@ -130,9 +131,6 @@ const PluginCard = ({
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<Power size={14} />} disabled={missing} onClick={handleEnableChange}>
-                {enabled && !missing ? 'Disable plugin' : 'Enable plugin'}
-              </Menu.Item>
               <Menu.Item leftSection={pinned ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => togglePinnedPlugin(plugin.key)}>
                 {pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
               </Menu.Item>
@@ -141,14 +139,14 @@ const PluginCard = ({
         </Group>
       </div>
 
-      {/* Description */}
+      {}
       <div style={{ overflow: 'hidden' }}>
         <Text size="sm" c="dimmed" lineClamp={3} mb={0}>
           {plugin.description}
         </Text>
       </div>
 
-      {/* Status warnings */}
+      {}
       {(missing || plugin.legacy) && (
         <Text size="xs" c={missing ? 'red' : 'yellow'} mt="xs">
           {missing
@@ -157,7 +155,7 @@ const PluginCard = ({
         </Text>
       )}
 
-      {/* Bottom button row */}
+      {}
       <Group justify="space-between" mt="auto" pt="sm" gap="xs">
         {(!enabled || missing) && <Text size="xs" c="dimmed">Disabled</Text>}
         <Group gap="xs" justify="flex-end" style={{ marginLeft: 'auto' }}>
@@ -165,20 +163,29 @@ const PluginCard = ({
           size="xs"
           variant="default"
           leftSection={<ExternalLink size={14} />}
-          onClick={openDetail}
+          onClick={openPlugin}
         >
           Open
         </Button>
-        {/* No download/version data lives on the My Plugins list entry, so
-            this can't install directly: it's a shortcut into the detail
-            page (which has the version picker) rather than a full update. */}
+        {enabled && !missing && (
+          <Button
+            size="xs"
+            variant="light"
+            color="gray"
+            leftSection={<Power size={14} />}
+            onClick={handleEnableChange}
+          >
+            Disable
+          </Button>
+        )}
+        {}
         {plugin.update_available && (
           <Button
             size="xs"
             variant="light"
             color="yellow"
             leftSection={<RefreshCw size={14} />}
-            onClick={openDetail}
+            onClick={() => navigate(`/plugins/${plugin.key}`)}
           >
             Update
           </Button>

@@ -1,4 +1,3 @@
-# Generated migration to replace {time} placeholders with {starttime}
 
 import re
 from django.db import migrations
@@ -11,7 +10,6 @@ def migrate_time_placeholders(apps, schema_editor):
     """
     EPGSource = apps.get_model('epg', 'EPGSource')
 
-    # Fields that contain templates with placeholders
     template_fields = [
         'title_template',
         'description_template',
@@ -23,7 +21,6 @@ def migrate_time_placeholders(apps, schema_editor):
         'program_poster_url',
     ]
 
-    # Get all dummy EPG sources
     dummy_sources = EPGSource.objects.filter(source_type='dummy')
 
     updated_count = 0
@@ -38,8 +35,6 @@ def migrate_time_placeholders(apps, schema_editor):
             if field in custom_props and custom_props[field]:
                 original_value = custom_props[field]
 
-                # Replace {time24} first (before {time}) to avoid double replacement
-                # e.g., {time24} shouldn't become {starttime24} via {time} -> {starttime}
                 new_value = original_value
                 new_value = re.sub(r'\{time24\}', '{starttime24}', new_value)
                 new_value = re.sub(r'\{time\}', '{starttime}', new_value)
@@ -90,7 +85,6 @@ def reverse_migration(apps, schema_editor):
             if field in custom_props and custom_props[field]:
                 original_value = custom_props[field]
 
-                # Reverse the replacements
                 new_value = original_value
                 new_value = re.sub(r'\{starttime24\}', '{time24}', new_value)
                 new_value = re.sub(r'\{starttime\}', '{time}', new_value)

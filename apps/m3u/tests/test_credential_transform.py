@@ -198,7 +198,7 @@ class GetStreamInfoForSwitchSlotReleaseTests(SimpleTestCase):
         self, mock_get_404, _resolve, _close
     ):
         channel = MagicMock()
-        channel.get_stream.return_value = (5, 7, None, True)  # slot_reserved=True
+        channel.get_stream.return_value = (5, 7, None, True)
         stream = MagicMock(id=5, name="Ch")
         profile = MagicMock(id=7)
         mock_get_404.side_effect = [channel, stream, profile]

@@ -90,8 +90,6 @@ class HLSManagerDiscontinuityTests(SimpleTestCase):
         mgr._prune_playlist_window = MagicMock(return_value=False)
         mgr._write_playlist_state = MagicMock()
         mgr._last_segment_ts = 1.0
-        # Heartbeat prune republish only runs after the cold-start gate
-        # has published once; these loop tests assume an active playlist.
         mgr._playlist_published = True
         return mgr
 
@@ -111,16 +109,13 @@ class HLSManagerDiscontinuityTests(SimpleTestCase):
 
         def get_data(local_index):
             if local_index == 0:
-                # Contiguous chunks 1 and 2; index 2 is the new-source era.
                 return [chunk_pre, chunk_post], 2
-            # Second poll: stop the loop.
             mgr.running = False
             return [], local_index
 
         ts_buffer.get_optimized_client_data.side_effect = get_data
 
         mgr = self._manager(ts_buffer)
-        # Capture the segmenter instance the loop constructs.
         constructed = []
 
         real_cls = _TrackingSegmenter
@@ -187,7 +182,6 @@ class HLSManagerDiscontinuityTests(SimpleTestCase):
         ts_buffer.find_chunk_index_by_time.return_value = 0
 
         def get_data(local_index):
-            # No new chunks; stop right after the heartbeat fires once.
             mgr.running = False
             return [], local_index
 
@@ -358,7 +352,6 @@ class HLSInitialPlaylistGateTests(SimpleTestCase):
 
             mgr.segment_buffer.index = 2
             mgr._store_segment(self._segment(4.0))
-            # Later playlist rewrites must not re-broadcast the cold-start signal.
             notify.assert_called_once()
             mgr._redis.publish.assert_called_once()
 
@@ -395,7 +388,6 @@ class HLSPlaylistWindowPruneTests(SimpleTestCase):
             {"seq": 2, "dur": 4.0, "disc": False},
             {"seq": 3, "dur": 4.0, "disc": False},
         ]
-        # Seq 1 gone from Redis; 2 and 3 still fresh.
         mgr.segment_buffer.surviving_chunk_scores.return_value = {
             2: now - 10,
             3: now - 5,
@@ -415,7 +407,6 @@ class HLSPlaylistWindowPruneTests(SimpleTestCase):
             {"seq": 11, "dur": 4.0, "disc": False},
             {"seq": 12, "dur": 4.0, "disc": False},
         ]
-        # Remaining TTL for 10 is ~2s (< segment_duration 4); keep 11 and 12.
         mgr.segment_buffer.surviving_chunk_scores.return_value = {
             10: now - 98,
             11: now - 20,
@@ -437,7 +428,6 @@ class HLSPlaylistWindowPruneTests(SimpleTestCase):
             {"seq": 12, "dur": 4.0, "disc": False},
             {"seq": 13, "dur": 4.0, "disc": False},
         ]
-        # 10 and 11 both have < segment_duration remaining; 12 is still safe.
         mgr.segment_buffer.surviving_chunk_scores.return_value = {
             10: now - 99,
             11: now - 97,
@@ -481,7 +471,6 @@ class HLSPlaylistWindowPruneTests(SimpleTestCase):
         changed = mgr._prune_playlist_window()
         self.assertTrue(changed)
         self.assertEqual(len(mgr._window), 30)
-        # Oldest entries are the ones dropped.
         self.assertEqual(mgr._window[0]["seq"], 6)
 
     def test_prune_does_not_punch_mid_window_holes(self):

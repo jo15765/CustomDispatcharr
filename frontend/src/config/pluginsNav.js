@@ -1,9 +1,4 @@
-// Unlike settingsNav.js, this can't be a static config: installed plugins
-// vary per instance. Sidebar.jsx calls this with the live plugin list (from
-// usePluginStore) and the user's pinned-plugin preference (from useAuthStore)
-// on every render.
 
-/** Pinned-plugin rows for the primary sidebar, plus a fixed "Find Plugins" entry. */
 export const buildPluginsNavEntries = (plugins = [], pinnedKeys = []) => {
   const pinned = plugins
     .filter((p) => !p.missing && pinnedKeys.includes(p.key))
@@ -21,3 +16,19 @@ export const buildPluginsNavEntries = (plugins = [], pinnedKeys = []) => {
     pinned,
   };
 };
+
+export const buildPluginPageEntries = (plugins = []) =>
+  plugins
+    .filter((plugin) => {
+      const page = plugin.page;
+      if (!plugin.enabled || plugin.missing || !page?.title) return false;
+      if (page.layout === 'settings') return true;
+      return !!page.views?.length;
+    })
+    .map((plugin) => ({
+      id: plugin.key,
+      label: plugin.page.title,
+      logoUrl: plugin.logo_url,
+      path: `/plugin-pages/${plugin.key}`,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));

@@ -69,11 +69,9 @@ def create_or_update_periodic_task(
     """
     task_kwargs = json.dumps(kwargs or {})
 
-    # Determine effective enabled state
     use_cron = bool(cron_expression and cron_expression.strip())
     should_be_enabled = enabled and (use_cron or interval_hours > 0)
 
-    # Retrieve existing task (if any) to track old schedule objects
     old_interval = None
     old_crontab = None
     try:
@@ -84,7 +82,6 @@ def create_or_update_periodic_task(
         existing = None
 
     if use_cron:
-        # ---- Cron-based schedule ----
         cron_parts = parse_cron_expression(cron_expression)
         system_tz = CoreSettings.get_system_time_zone()
 
@@ -109,15 +106,12 @@ def create_or_update_periodic_task(
             name=task_name, defaults=defaults
         )
 
-        # Clean up old interval if we switched from interval to cron
         if old_interval:
             _cleanup_orphaned_interval(old_interval)
-        # Clean up old crontab if it changed
         if old_crontab and old_crontab.id != crontab.id:
             _cleanup_orphaned_crontab(old_crontab)
 
     else:
-        # ---- Interval-based schedule ----
         interval, _ = IntervalSchedule.objects.get_or_create(
             every=max(int(interval_hours), 1) if interval_hours else 1,
             period=IntervalSchedule.HOURS,
@@ -135,10 +129,8 @@ def create_or_update_periodic_task(
             name=task_name, defaults=defaults
         )
 
-        # Clean up old crontab if we switched from cron to interval
         if old_crontab:
             _cleanup_orphaned_crontab(old_crontab)
-        # Clean up old interval if it changed
         if old_interval and old_interval.id != interval.id:
             _cleanup_orphaned_interval(old_interval)
 
@@ -179,9 +171,6 @@ def delete_periodic_task(task_name):
     return True
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
 
 def _cleanup_orphaned_interval(interval_schedule):
     """Delete an IntervalSchedule if no PeriodicTasks reference it."""

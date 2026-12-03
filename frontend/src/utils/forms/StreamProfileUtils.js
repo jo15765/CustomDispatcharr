@@ -1,4 +1,4 @@
-// Built-in commands supported by Dispatcharr out of the box.
+
 import { yupResolver } from '@hookform/resolvers/yup';
 import API from '../../api.js';
 import * as Yup from 'yup';
@@ -11,7 +11,6 @@ export const BUILT_IN_COMMANDS = [
   { value: '__custom__', label: 'Custom…' },
 ];
 
-// Default parameter examples for each built-in command.
 export const COMMAND_EXAMPLES = {
   ffmpeg: '-user_agent {userAgent} -i {streamUrl} -c copy -f mpegts pipe:1',
   streamlink: '{streamUrl} --http-header User-Agent={userAgent} best --stdout',
@@ -19,8 +18,6 @@ export const COMMAND_EXAMPLES = {
   'yt-dlp': '--hls-use-mpegts -f best -o - {streamUrl}',
 };
 
-// Returns '__custom__' when the command isn't one of the built-ins,
-// otherwise returns the command value itself.
 export const toCommandSelection = (command) =>
   BUILT_IN_COMMANDS.find((o) => o.value === command && o.value !== '__custom__')
     ? command

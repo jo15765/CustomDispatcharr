@@ -1,18 +1,15 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/streamProfiles', () => ({ default: vi.fn() }));
 vi.mock('../../../store/epgs', () => ({ default: vi.fn() }));
 vi.mock('../../../store/logos', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useSmartLogos', () => ({
   useChannelLogoSelection: vi.fn(),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
   updateNotification: vi.fn(),
@@ -29,7 +26,7 @@ vi.mock('../../../utils/forms/ChannelUtils.js', () => ({
   clearChannelOverrides: vi.fn(),
   createLogo: vi.fn(),
   getChannelFormDefaultValues: vi.fn(),
-  // Stubs return null so the form's `description` prop renders cleanly.
+
   getProviderHint: vi.fn(() => null),
   getFkProviderHint: vi.fn(() => null),
   getProviderFormValue: vi.fn(() => ''),
@@ -47,7 +44,6 @@ vi.mock('../../../utils/forms/ChannelUtils.js', () => ({
   buildOverridePayload: vi.fn(() => null),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../ChannelGroup', () => ({
   default: ({ isOpen, onClose }) =>
     isOpen ? (
@@ -93,21 +89,18 @@ vi.mock('../../LazyLogo', () => ({
   ),
 }));
 
-// ── Image mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../images/logo.png', () => ({ default: 'default-logo.png' }));
 
-// ── react-window mock ──────────────────────────────────────────────────────────
 vi.mock('react-window', () => ({
-  FixedSizeList: ({ children, itemCount }) => (
+  List: ({ rowComponent: Row, rowProps, rowCount }) => (
     <div data-testid="fixed-size-list">
-      {Array.from({ length: itemCount }, (_, index) =>
-        children({ index, style: {} })
-      )}
+      {Array.from({ length: rowCount }, (_, index) => (
+        <Row key={index} index={index} style={{}} {...rowProps} />
+      ))}
     </div>
   ),
 }));
 
-// ── react-hook-form mock ───────────────────────────────────────────────────────
 vi.mock('react-hook-form', async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -116,12 +109,10 @@ vi.mock('react-hook-form', async (importOriginal) => {
   };
 });
 
-// ── @hookform/resolvers/yup mock ───────────────────────────────────────────────
 vi.mock('@hookform/resolvers/yup', () => ({
   yupResolver: vi.fn(() => vi.fn()),
 }));
 
-// ── lucide-react mock ──────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Blocks: () => <svg data-testid="icon-blocks" />,
   ChartLine: () => <svg data-testid="icon-chart-line" />,
@@ -147,7 +138,6 @@ vi.mock('lucide-react', () => ({
   Zap: () => <svg data-testid="icon-zap" />,
 }));
 
-// ── @mantine/core mock ─────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   ActionIcon: ({ children, onClick, disabled, title, style }) => (
     <button
@@ -270,10 +260,7 @@ vi.mock('@mantine/core', async () => ({
     </div>
   ),
   Switch: ({ label, checked, onChange }) => {
-    // The form renders multiple switches (Mature Content, Hide from
-    // Clients, and future flags), so derive a unique testid per label.
-    // The Mature Content switch keeps "switch-mature" so tests that look
-    // it up by that legacy id continue to work.
+
     const key =
       typeof label === 'string' && label.toLowerCase().includes('mature')
         ? 'switch-mature'
@@ -341,7 +328,6 @@ vi.mock('@mantine/core', async () => ({
   }),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ChannelForm from '../Channel';
 import useChannelsStore from '../../../store/channels';
 import useStreamProfilesStore from '../../../store/streamProfiles';
@@ -354,8 +340,6 @@ import {
   showNotification,
   updateNotification,
 } from '../../../utils/notificationUtils.js';
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
 
 const makeFormMethods = (overrides = {}) => {
   const watchValues = {
@@ -471,12 +455,10 @@ const makeChannelLogos = () => ({
   43: { id: 43, name: 'Beta News Logo', cache_url: '/cache/beta.png' },
 });
 
-/** Wire up all store and hook mocks with sensible defaults */
 const setupMocks = ({ formOverrides = {}, channel = null } = {}) => {
   const formMethods = makeFormMethods(formOverrides);
   vi.mocked(useForm).mockReturnValue(formMethods);
 
-  // ── Stable references — created ONCE, not recreated per selector call ──────
   const channelGroups = makeChannelGroups();
   const streamProfiles = makeStreamProfiles();
   const epgs = makeEpgs();
@@ -519,7 +501,6 @@ const setupMocks = ({ formOverrides = {}, channel = null } = {}) => {
     isLoading: false,
   });
 
-  // Same object reference every call — prevents useMemo from recalculating
   vi.mocked(ChannelUtils.getChannelFormDefaultValues).mockReturnValue(
     stableDefaults
   );
@@ -535,16 +516,10 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ChannelForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
@@ -559,8 +534,6 @@ describe('ChannelForm', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Basic rendering ────────────────────────────────────────────────────────
 
   describe('basic rendering', () => {
     it('renders the submit button', () => {
@@ -647,8 +620,6 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── EPG conditional buttons ────────────────────────────────────────────────
-
   describe('EPG-conditional buttons', () => {
     it('does not show "Use EPG Name" button when no epg_data_id', () => {
       setupMocks({ formOverrides: { watchValues: { epg_data_id: null } } });
@@ -686,8 +657,6 @@ describe('ChannelForm', () => {
       expect(screen.getByText('Use EPG TVG-ID')).toBeInTheDocument();
     });
   });
-
-  // ── Auto Match button ──────────────────────────────────────────────────────
 
   describe('Auto Match button', () => {
     it('is disabled when channel is null', () => {
@@ -805,8 +774,6 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── "Use EPG Name" ─────────────────────────────────────────────────────────
-
   describe('"Use EPG Name" button', () => {
     it('sets channel name from EPG tvg name', async () => {
       const { formMethods } = setupMocks({
@@ -827,7 +794,7 @@ describe('ChannelForm', () => {
       setupMocks({
         formOverrides: { watchValues: { epg_data_id: 'tvg-no-name' } },
       });
-      // tvg-no-name not in tvgsById → tvg is undefined
+
       render(<ChannelForm {...defaultProps()} />);
       fireEvent.click(screen.getByText('Use EPG Name'));
 
@@ -838,8 +805,6 @@ describe('ChannelForm', () => {
       });
     });
   });
-
-  // ── "Use EPG TVG-ID" ───────────────────────────────────────────────────────
 
   describe('"Use EPG TVG-ID" button', () => {
     it('sets tvg_id from EPG data', async () => {
@@ -872,8 +837,6 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── "Use EPG Logo" ─────────────────────────────────────────────────────────
-
   describe('"Use EPG Logo" button', () => {
     it('sets logo_id when a matching logo exists in the store', async () => {
       const { formMethods } = setupMocks({
@@ -899,9 +862,9 @@ describe('ChannelForm', () => {
           watchValues: { epg_data_id: 'tvg-2' },
         },
       });
-      // tvg-2 has icon_url 'http://example.com/beta.png', but make allLogos not contain it
+
       vi.mocked(useLogosStore).mockImplementation(
-        (sel) => sel({ logos: {} }) // empty logos so no match
+        (sel) => sel({ logos: {} })
       );
       render(<ChannelForm {...defaultProps()} />);
       fireEvent.click(screen.getByText('Use EPG Logo'));
@@ -930,8 +893,7 @@ describe('ChannelForm', () => {
       setupMocks({
         formOverrides: { watchValues: { epg_data_id: null } },
       });
-      // epg_data_id is null so the button isn't even shown — verify notification path
-      // by rendering with an id but no matching tvg
+
       setupMocks({
         formOverrides: { watchValues: { epg_data_id: 'tvg-no-icon' } },
       });
@@ -944,8 +906,6 @@ describe('ChannelForm', () => {
       });
     });
   });
-
-  // ── Logo modal ─────────────────────────────────────────────────────────────
 
   describe('logo modal', () => {
     it('opens Logo form when "Upload or Create Logo" is clicked', async () => {
@@ -978,8 +938,6 @@ describe('ChannelForm', () => {
       });
     });
   });
-
-  // ── Channel Group modal ────────────────────────────────────────────────────
 
   describe('channel group modal', () => {
     it('opens ChannelGroupForm when the add-group icon is clicked', async () => {
@@ -1019,8 +977,6 @@ describe('ChannelForm', () => {
       });
     });
   });
-
-  // ── Form submission ────────────────────────────────────────────────────────
 
   describe('form submission', () => {
     it('calls addChannel when submitting a new channel', async () => {
@@ -1083,11 +1039,7 @@ describe('ChannelForm', () => {
     });
 
     it('does NOT close the form when submission throws (preserves user edits)', async () => {
-      // Regression guard: a save failure (validation error from the
-      // backend, network failure, etc.) must not call reset() + onClose()
-      // unconditionally; doing so drops the user's in-progress edits. The
-      // form early-returns on saveFailed and surfaces an error notification
-      // so the user can correct the error and retry without retyping.
+
       const error = new Error('Server error');
       error.body = { detail: 'channel_number must be unique' };
       vi.mocked(ChannelUtils.addChannel).mockRejectedValue(error);
@@ -1108,8 +1060,6 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── Mature content switch ──────────────────────────────────────────────────
-
   describe('mature content switch', () => {
     it('calls setValue with is_adult: true when switch is toggled on', () => {
       const { formMethods } = setupMocks({
@@ -1121,19 +1071,15 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── Logo list rendering ────────────────────────────────────────────────────
-
   describe('logo list', () => {
     it('renders logo entries from channelLogos', () => {
       setupMocks();
       render(<ChannelForm {...defaultProps()} />);
-      // The FixedSizeList mock renders all items; both logo names should appear
+
       expect(screen.getByText('Alpha Sports Logo')).toBeInTheDocument();
       expect(screen.getByText('Beta News Logo')).toBeInTheDocument();
     });
   });
-
-  // ── ensureLogosLoaded ──────────────────────────────────────────────────────
 
   describe('ensureLogosLoaded', () => {
     it('calls ensureLogosLoaded on mount', () => {
@@ -1142,8 +1088,6 @@ describe('ChannelForm', () => {
       expect(mockEnsureLogosLoaded).toHaveBeenCalled();
     });
   });
-
-  // ── EPG display value ──────────────────────────────────────────────────────
 
   describe('EPG input display value', () => {
     it('displays "Dummy" when no epg_data_id is set', () => {
@@ -1161,22 +1105,13 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── Override reactivity ────────────────────────────────────────────────────
-  //
-  // The "Currently overriding" tooltip and "Clear All Overrides (N)" button
-  // are derived state computed from the form's watched values. The derivation
-  // must recompute when any watched value changes, otherwise the affordance
-  // becomes stale and the user loses both the override count and the clear
-  // action between edits.
-
   describe('override reactivity', () => {
     const autoCreatedChannel = () =>
       makeChannel({ id: 'ch-auto', auto_created: true });
 
     it('updates "Clear All Overrides" affordance when a watched value diverges from provider', () => {
       const channel = autoCreatedChannel();
-      // Initial render: no field is overridden, so the Clear All button
-      // must NOT be visible.
+
       vi.mocked(ChannelUtils.isFormFieldOverridden).mockReturnValue(false);
       setupMocks({ channel });
       const { rerender } = render(
@@ -1184,10 +1119,6 @@ describe('ChannelForm', () => {
       );
       expect(screen.queryByText(/Clear All Overrides/)).not.toBeInTheDocument();
 
-      // Simulate the user typing into the name field. The mocked watch()
-      // now returns a different name, AND isFormFieldOverridden now
-      // reports the name field as overridden. The derived state must
-      // recompute and surface the Clear All affordance.
       vi.mocked(ChannelUtils.isFormFieldOverridden).mockImplementation(
         (_ch, field) => field === 'name'
       );
@@ -1214,8 +1145,6 @@ describe('ChannelForm', () => {
       );
       expect(screen.getByText(/Clear All Overrides \(1\)/)).toBeInTheDocument();
 
-      // User types the provider value back into the field. No fields are
-      // overridden anymore, so the affordance must disappear.
       vi.mocked(ChannelUtils.isFormFieldOverridden).mockReturnValue(false);
       setupMocks({
         channel,
@@ -1227,7 +1156,6 @@ describe('ChannelForm', () => {
     });
   });
 
-  // ── EPG filter search ──────────────────────────────────────────────────────
   describe('EPG filter search', () => {
     const alphaText = 'Alpha Sports Ultra HD (AlphaSportUltraHD.1.test)';
     const betaText = 'Beta Sport 1 (BetaSport1.test)';
@@ -1247,8 +1175,7 @@ describe('ChannelForm', () => {
         epg_source: 10,
         icon_url: '',
       },
-      // Accent in the name, but the id does NOT mirror it ("decale"): an ascii
-      // query only matches if the haystack is accent-folded.
+
       {
         id: 'tvg-accent',
         name: 'Chaîne Décalé',
@@ -1256,8 +1183,7 @@ describe('ChannelForm', () => {
         epg_source: 10,
         icon_url: '',
       },
-      // Plain ascii everywhere: an accented query only matches if the query
-      // itself is accent-folded.
+
       {
         id: 'tvg-decaleplus',
         name: 'Decale Plus',
@@ -1269,12 +1195,9 @@ describe('ChannelForm', () => {
     const accentText = 'Chaîne Décalé (GEN42.fr)';
     const decaleText = 'Decale Plus (DECP.fr)';
 
-    // Render the form, point the store at our two same-source tvgs, and pick the
-    // EPG source so the dropdown list is populated.
     const renderAndSelectSource = () => {
       setupMocks();
-      // Stable references — recreating these per selector call would retrigger
-      // the epgs-dependent effect and loop forever.
+
       const epgs = makeEpgs();
       const tvgsById = {};
       vi.mocked(useEPGsStore).mockImplementation((sel) =>

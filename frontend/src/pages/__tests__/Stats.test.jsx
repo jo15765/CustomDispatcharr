@@ -1,4 +1,4 @@
-// src/pages/__tests__/Stats.test.jsx
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   render,
@@ -23,7 +23,6 @@ import {
   stopVODClient,
 } from '../../utils/pages/StatsUtils.js';
 
-// Mock dependencies
 vi.mock('../../store/channels');
 vi.mock('../../store/logos');
 vi.mock('../../store/streamProfiles');
@@ -66,7 +65,6 @@ vi.mock('../../components/cards/StreamConnectionCard.jsx', () => ({
   ),
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', () => ({
   Box: ({ children, ...props }) => <div {...props}>{children}</div>,
   Button: ({ children, onClick, loading, ...props }) => (
@@ -91,7 +89,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-//mock stats utils
 vi.mock('../../utils/pages/StatsUtils', () => {
   return {
     fetchAllConnectionStats: vi.fn(),
@@ -180,7 +177,6 @@ describe('StatsPage', () => {
     mockSetTimeshiftStats = vi.fn();
     mockEnableLogoRendering = vi.fn();
 
-    // Setup store mocks
     useChannelsStore.mockImplementation((selector) => {
       const state = {
         channels: mockChannels,
@@ -212,7 +208,6 @@ describe('StatsPage', () => {
 
     useBrowserStorage.mockReturnValue([5, mockSetRefreshInterval]);
 
-    // Setup API mocks
     fetchAllConnectionStats.mockResolvedValue(mockCombinedStats);
     getCurrentPrograms.mockResolvedValue({});
     getStatsByChannelId.mockReturnValue(mockProcessedChannelHistory);
@@ -306,7 +301,6 @@ describe('StatsPage', () => {
 
       expect(fetchAllConnectionStats).toHaveBeenCalledTimes(1);
 
-      // Advance timers by 5 seconds
       await act(async () => {
         vi.advanceTimersByTime(5000);
       });
@@ -322,14 +316,12 @@ describe('StatsPage', () => {
       useBrowserStorage.mockReturnValue([0, mockSetRefreshInterval]);
       render(<StatsPage />);
 
-      // Should still fetch once on mount even with interval = 0
       expect(fetchAllConnectionStats).toHaveBeenCalledTimes(1);
 
       await act(async () => {
         vi.advanceTimersByTime(10000);
       });
 
-      // Should not have polled — count stays at 1
       expect(fetchAllConnectionStats).toHaveBeenCalledTimes(1);
 
       vi.useRealTimers();
@@ -348,7 +340,6 @@ describe('StatsPage', () => {
         vi.advanceTimersByTime(5000);
       });
 
-      // Should not fetch again after unmount
       expect(fetchAllConnectionStats).toHaveBeenCalledTimes(1);
 
       vi.useRealTimers();
@@ -443,15 +434,12 @@ describe('StatsPage', () => {
       render(<StatsPage />);
 
       await waitFor(() => {
-        // Stats page now lazily loads channelsByUUID and channels via API
-        // (keyed by UUID→ID and ID→channel respectively) rather than reading
-        // them directly from the channel store.  Both start as empty objects
-        // and are populated on demand; the first call therefore sees {}.
+
         expect(getStatsByChannelId).toHaveBeenCalledWith(
           mockChannelStats,
-          expect.any(Object), // prevChannelHistory
-          {}, // channelsByUUID (local state, starts empty)
-          {}, // channels (local state, starts empty)
+          expect.any(Object),
+          {},
+          {},
           mockStreamProfiles
         );
       });

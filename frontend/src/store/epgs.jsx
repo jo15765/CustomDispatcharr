@@ -66,7 +66,7 @@ const useEPGsStore = create((set) => ({
 
   updateEPG: (epg) =>
     set((state) => {
-      // Validate that epg is an object with an id
+
       if (!epg || typeof epg !== 'object' || !epg.id) {
         console.error('updateEPG called with invalid epg:', epg);
         return state;
@@ -89,18 +89,16 @@ const useEPGsStore = create((set) => ({
 
   updateEPGProgress: (data) =>
     set((state) => {
-      // Validate that data is an object with a source
+
       if (!data || typeof data !== 'object' || !data.source) {
         console.error('updateEPGProgress called with invalid data:', data);
         return state;
       }
 
-      // Early exit if source doesn't exist in our EPGs store
       if (!state.epgs[data.source] && !data.status) {
         return state;
       }
 
-      // Create a new refreshProgress object that includes the current update
       const refreshProgress = {
         ...state.refreshProgress,
         [data.source]: {
@@ -113,12 +111,8 @@ const useEPGsStore = create((set) => ({
         },
       };
 
-      // Set the EPG source status based on the update
-      // First prioritize explicit status values from the backend
       const status = determineEPGStatus(data, state.epgs[data.source]);
 
-      // Only update epgs object if status or last_message actually changed
-      // This prevents unnecessary re-renders on every progress update
       const lastMessage =
         data.status === 'error'
           ? data.error || 'Unknown error'

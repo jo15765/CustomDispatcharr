@@ -5,7 +5,6 @@ import {
   toFriendlyDuration,
 } from '../dateTimeUtils.js';
 
-// Get buffering_speed from proxy settings
 export const getBufferingSpeedThreshold = (proxySetting) => {
   try {
     if (proxySetting?.value) {
@@ -14,7 +13,7 @@ export const getBufferingSpeedThreshold = (proxySetting) => {
   } catch (error) {
     console.error('Error getting buffering speed:', error);
   }
-  return 1.0; // Default fallback
+  return 1.0;
 };
 
 export const getStartDate = (startedAt) => {
@@ -91,7 +90,7 @@ export const getStreamsByIds = (streamId) => {
 
 export const getStreamOptions = (availableStreams, m3uAccountsMap) => {
   return availableStreams.map((stream) => {
-    // Get account name from our mapping if it exists
+
     const accountName =
       stream.m3u_account && m3uAccountsMap[stream.m3u_account]
         ? m3uAccountsMap[stream.m3u_account]

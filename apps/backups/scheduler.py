@@ -17,7 +17,7 @@ DEFAULTS = {
     "schedule_enabled": True,
     "schedule_frequency": "daily",
     "schedule_time": "03:00",
-    "schedule_day_of_week": 0,  # Sunday
+    "schedule_day_of_week": 0,
     "retention_count": 3,
     "schedule_cron_expression": "",
 }
@@ -59,7 +59,6 @@ def get_schedule_settings() -> dict:
 
 def update_schedule_settings(data: dict) -> dict:
     """Update backup schedule settings and sync the PeriodicTask."""
-    # Validate
     if "frequency" in data and data["frequency"] not in ("daily", "weekly"):
         raise ValueError("frequency must be 'daily' or 'weekly'")
 
@@ -81,7 +80,6 @@ def update_schedule_settings(data: dict) -> dict:
         if count < 0:
             raise ValueError("retention_count must be >= 0")
 
-    # Update settings with proper key names
     updates = {}
     if "enabled" in data:
         updates["schedule_enabled"] = bool(data["enabled"])
@@ -98,7 +96,6 @@ def update_schedule_settings(data: dict) -> dict:
 
     _update_backup_settings(updates)
 
-    # Sync the periodic task
     _sync_periodic_task()
 
     return get_schedule_settings()
@@ -113,15 +110,13 @@ def _sync_periodic_task() -> None:
         logger.info("Backup schedule disabled, removed periodic task")
         return
 
-    # Check if using cron expression (advanced mode)
     if settings["cron_expression"]:
         cron_expr = settings["cron_expression"]
     else:
-        # Build a cron expression from simple frequency settings
         hour, minute = settings["time"].split(":")
         if settings["frequency"] == "daily":
             cron_expr = f"{minute} {hour} * * *"
-        else:  # weekly
+        else:
             cron_expr = f"{minute} {hour} * * {settings['day_of_week']}"
 
     create_or_update_periodic_task(

@@ -53,7 +53,6 @@ class ScheduleRecordingTaskTests(TestCase):
         self.assertEqual(pt.task, "apps.channels.tasks.run_recording")
         self.assertIsNotNone(pt.clocked)
 
-        # apply_async should not have been called
         mock_run_recording.apply_async.assert_not_called()
 
     def _assert_immediate_dispatch(self, mock_run_recording, rec, eta):
@@ -105,11 +104,9 @@ class ScheduleRecordingTaskTests(TestCase):
 
         schedule_recording_task(rec, eta=future_time)
 
-        # Reschedule with a different time
         new_eta = future_time + timedelta(hours=1)
         schedule_recording_task(rec, eta=new_eta)
 
-        # Should still be exactly one PeriodicTask
         task_name = f"dvr-recording-{rec.id}"
         self.assertEqual(PeriodicTask.objects.filter(name=task_name).count(), 1)
 
@@ -214,11 +211,11 @@ class RevokeTaskTests(TestCase):
 
     def test_revoke_none_is_noop(self):
         """revoke_task(None) does nothing."""
-        revoke_task(None)  # Should not raise
+        revoke_task(None)
 
     def test_revoke_empty_string_is_noop(self):
         """revoke_task('') does nothing."""
-        revoke_task("")  # Should not raise
+        revoke_task("")
 
 
 class DvrTaskNameTests(TestCase):
@@ -366,14 +363,12 @@ class SignalIntegrationTests(TestCase):
         old_task_name = rec.task_id
         self.assertTrue(PeriodicTask.objects.filter(name=old_task_name).exists())
 
-        # Change the start time — pre_save clears task_id, post_save reschedules
         new_future = future + timedelta(hours=3)
         rec.start_time = new_future
         rec.end_time = new_future + timedelta(hours=1)
         rec.save()
 
         rec.refresh_from_db()
-        # Old PeriodicTask should be deleted; new one should exist
         self.assertIsNotNone(rec.task_id)
         self.assertTrue(
             PeriodicTask.objects.filter(name=f"dvr-recording-{rec.id}").exists()
@@ -401,7 +396,6 @@ class IdempotencyGuardTests(TestCase):
         result = run_rec_task(rec.id, self.channel.id, str(now), str(now + timedelta(hours=1)))
 
         self.assertIsNone(result)
-        # get_channel_layer should not have been called (returned before)
         mock_layer.assert_not_called()
 
     @patch("apps.channels.tasks.get_channel_layer")
@@ -462,11 +456,9 @@ class ArtworkPrefetchSignalGuardTests(TestCase):
             custom_properties={"status": "recording"},
         )
 
-        # Simulate a save that run_recording itself might do mid-recording
         rec.custom_properties = {"status": "recording", "file_path": "/data/recordings/test.mkv"}
         rec.save(update_fields=["custom_properties"])
 
-        # apply_async was not called for the "recording" save
         mock_artwork.apply_async.assert_not_called()
 
     @patch("apps.channels.signals.prefetch_recording_artwork")
@@ -510,7 +502,7 @@ class ArtworkPrefetchSignalGuardTests(TestCase):
             channel=self.channel,
             start_time=future,
             end_time=future + timedelta(hours=1),
-            custom_properties={},  # no status yet — should trigger prefetch
+            custom_properties={},
         )
 
         self.assertTrue(mock_artwork.apply_async.called)
@@ -538,8 +530,6 @@ class DestroyDvrClientIsolationTests(TestCase):
         request = self.factory.delete(f"/api/channels/recordings/{rec.id}/")
         self.force_authenticate(request, user=self.user)
         view = RecordingViewSet.as_view({"delete": "destroy"})
-        # Run the deferred teardown inline so _stop_dvr_clients assertions are
-        # deterministic (a real daemon thread can race the assert).
         with patch("threading.Thread") as mock_thread, \
              patch("core.utils.send_websocket_update"):
             response = view(request, pk=rec.id)
@@ -627,15 +617,12 @@ class PeriodicTaskCleanupOnExecutionTests(TestCase):
             custom_properties={},
         )
 
-        # post_save signal should have created the PeriodicTask
         task_name = f"dvr-recording-{rec.id}"
         self.assertTrue(PeriodicTask.objects.filter(name=task_name).exists())
         pt = PeriodicTask.objects.get(name=task_name)
         clocked_id = pt.clocked_id
 
         from apps.channels.tasks import run_recording as run_rec_task
-        # This will proceed past guards, clean up the PeriodicTask, then
-        # eventually fail on the actual stream connection (expected)
         try:
             run_rec_task(rec.id, self.channel.id, str(future), str(future + timedelta(hours=1)))
         except Exception:

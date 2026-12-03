@@ -6,10 +6,6 @@ export function refreshAfterPluginAction(result) {
   return usePluginStore.getState().fetchPlugins();
 }
 
-// True if the plugin declares a capability the user hasn't acknowledged yet
-// (via the enable confirmation dialog), covering both a brand-new plugin and
-// an already-enabled one that added a capability in an update. Unknown
-// plugin data (null/undefined) defaults to needing confirmation.
 export function needsCapabilityAck(plugin) {
   if (!plugin) return true;
   const acked = new Set(plugin.acknowledged_capabilities || []);
@@ -21,7 +17,6 @@ export const usePluginStore = create((set, get) => ({
   loading: false,
   error: null,
 
-  // Plugin repos (hub)
   repos: [],
   availablePlugins: [],
   reposLoading: false,
@@ -29,16 +24,6 @@ export const usePluginStore = create((set, get) => ({
   reposError: null,
   availableError: null,
 
-  // Async plugin action tasks (see WebSocket.jsx plugin_task_progress/
-  // plugin_task_complete and PluginDetail.jsx's "Tasks" section). Keyed by
-  // task_id (globally unique Celery id), so this map can hold entries for
-  // more than one plugin at once without collision.
-  //
-  // A task_id is also durably recorded server-side (apps/plugins/task_history.py,
-  // Redis-backed, capped + TTL'd) as soon as it's dispatched, so
-  // hydratePluginTasks can rehydrate this map from GET .../tasks/ on mount -
-  // history survives a reload or a second browser tab, not just tasks
-  // started in this session.
   pluginTasks: {},
 
   startPluginTask: (taskId, { pluginKey, plugin, actionId, actionLabel }) => {
@@ -88,9 +73,6 @@ export const usePluginStore = create((set, get) => ({
     });
   },
 
-  // Merges server-side task history for one plugin into the live map. Never
-  // overwrites an entry already tracked locally, so a slightly-stale fetch
-  // can't clobber an in-flight websocket update.
   hydratePluginTasks: (pluginKey, pluginName, tasks) => {
     if (!Array.isArray(tasks) || tasks.length === 0) return;
     set((state) => {
@@ -140,7 +122,6 @@ export const usePluginStore = create((set, get) => ({
     }));
   },
 
-  // A single dialog instance shared by enable and update capability prompts.
   enableConfirm: { opened: false, plugin: null, purpose: 'enable', resolve: null },
 
   requestEnableConfirmation: (plugin, purpose = 'enable') => {
@@ -170,7 +151,6 @@ export const usePluginStore = create((set, get) => ({
     get().fetchPlugins();
   },
 
-  // Repo management
   fetchRepos: async () => {
     set({ reposLoading: true, reposError: null });
     try {

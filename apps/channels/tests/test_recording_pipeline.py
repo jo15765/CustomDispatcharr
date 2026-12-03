@@ -22,8 +22,6 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from apps.channels.models import Channel, Recording
 from apps.epg.models import EPGData, EPGSource, ProgramData
 
-# Fixed wall time for collision tests: 10:30 avoids _2 appearing inside
-# %Y%m%d_%H%M%S timestamps (e.g. hour 20 produces ..._205331 which contains "_2").
 COLLISION_TEST_START = timezone.make_aware(dt.datetime(2026, 1, 15, 10, 30, 0))
 
 
@@ -32,9 +30,6 @@ def _path_has_collision_suffix(path, counter):
     return path.endswith(f"_{counter}.mkv")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_admin():
     from django.contrib.auth import get_user_model
@@ -64,9 +59,6 @@ def _make_recording(channel, **overrides):
     return Recording.objects.create(**defaults)
 
 
-# =========================================================================
-# 1. Original-air date in TV fallback paths
-# =========================================================================
 
 class DvrOriginalAirDateTemplateTests(TestCase):
     def setUp(self):
@@ -222,9 +214,6 @@ class DvrOriginalAirDateTemplateTests(TestCase):
         self.assertNotIn("..", final_path)
 
 
-# =========================================================================
-# 2. Collision avoidance — _build_output_paths
-# =========================================================================
 
 class CollisionAvoidanceTests(TestCase):
     """_build_output_paths must increment the filename counter when
@@ -273,9 +262,9 @@ class CollisionAvoidanceTests(TestCase):
                 raise OSError("No such file")
             result = MagicMock()
             if path.endswith('.mkv'):
-                result.st_size = 0       # MKV is 0-byte placeholder
+                result.st_size = 0
             elif path.endswith('.ts'):
-                result.st_size = 5000000  # legacy TS data is ignored for collision
+                result.st_size = 5000000
             else:
                 result.st_size = 0
             return result
@@ -302,7 +291,7 @@ class CollisionAvoidanceTests(TestCase):
                 raise OSError("No such file")
             result = MagicMock()
             if path.endswith('.mkv'):
-                result.st_size = 1000000  # MKV has data
+                result.st_size = 1000000
             else:
                 result.st_size = 0
             return result
@@ -326,7 +315,7 @@ class CollisionAvoidanceTests(TestCase):
 
         def mock_stat(path):
             result = MagicMock()
-            result.st_size = 0  # All files empty
+            result.st_size = 0
             return result
 
         with patch("os.stat", side_effect=mock_stat), \
@@ -351,7 +340,7 @@ class CollisionAvoidanceTests(TestCase):
                 raise OSError("No such file")
             result = MagicMock()
             if path.endswith('.mkv'):
-                result.st_size = 1000000  # occupied MKV at base and _2
+                result.st_size = 1000000
             else:
                 result.st_size = 0
             return result
@@ -363,9 +352,6 @@ class CollisionAvoidanceTests(TestCase):
         self.assertTrue(_path_has_collision_suffix(final, 3), "Should increment to _3 when base and _2 MKVs are occupied")
 
 
-# =========================================================================
-# 3. Logo guard — _resolve_poster_for_program
-# =========================================================================
 
 class LogoGuardTests(TestCase):
     """When the program title matches the channel name, external API
@@ -381,9 +367,7 @@ class LogoGuardTests(TestCase):
         program = {"title": "US Test Channel SD*"}
         logo_id, url = self._call("US Test Channel SD*", program, channel_logo_id=42)
 
-        # Should NOT have called any external APIs
         mock_get.assert_not_called()
-        # Should fall back to channel logo
         self.assertEqual(logo_id, 42)
         self.assertIsNone(url)
 
@@ -399,7 +383,6 @@ class LogoGuardTests(TestCase):
     @patch("apps.channels.tasks.requests.get")
     def test_real_title_still_searched(self, mock_get):
         """Title = 'Sample Show' on channel 'TestNet' → should try external APIs."""
-        # Mock TVMaze returning a result
         mock_resp = MagicMock(ok=True, status_code=200)
         mock_resp.json.return_value = {
             "image": {"original": "https://example.com/sample-show.jpg"}
@@ -409,7 +392,6 @@ class LogoGuardTests(TestCase):
         program = {"title": "Sample Show"}
         logo_id, url = self._call("TestNet", program)
 
-        # Should have made at least one external API call
         self.assertTrue(mock_get.called, "Should search external APIs for real titles")
         self.assertIsNotNone(url)
 
@@ -427,7 +409,6 @@ class LogoGuardTests(TestCase):
         """Even when title = channel name, Stage 1 (EPG images) should still work."""
         from apps.epg.models import ProgramData, EPGSource, EPGData
 
-        # Create an EPG source + EPGData entry + program with an icon URL
         epg_source = EPGSource.objects.create(source_type="xmltv", name="Test EPG")
         epg_data = EPGData.objects.create(tvg_id="test.ch", epg_source=epg_source)
         prog = ProgramData.objects.create(
@@ -440,18 +421,13 @@ class LogoGuardTests(TestCase):
 
         program = {"title": "Test Channel HD", "id": prog.id}
 
-        # Mock _validate_url to return True for the icon URL
         with patch("apps.channels.tasks._validate_url", return_value=True):
             logo_id, url = self._call("Test Channel HD", program, channel_logo_id=10)
 
-        # EPG icon should still be used (Stage 1 doesn't depend on title guard)
         self.assertEqual(url, "https://epg-cdn.com/test-icon.png")
         mock_get.assert_not_called()
 
 
-# =========================================================================
-# 4. Recording status lifecycle via API
-# =========================================================================
 
 class RecordingStatusLifecycleTests(TestCase):
     """Verify recording status transitions and that terminal recordings
@@ -530,9 +506,6 @@ class RecordingStatusLifecycleTests(TestCase):
         self.assertFalse(Recording.objects.filter(id=rec_id).exists())
 
 
-# =========================================================================
-# 5. Finalize remux — HLS playlist
-# =========================================================================
 
 class PlaylistRemuxTests(TestCase):
     """Verify FFmpeg finalize helpers for HLS playlist remux."""
@@ -601,7 +574,6 @@ class PlaylistRemuxTests(TestCase):
             text = open(path).read()
             self.assertEqual(text.count("#EXT-X-ENDLIST"), 1)
             self.assertTrue(text.endswith("#EXT-X-ENDLIST\n"))
-            # Second call is a no-op.
             self.assertTrue(_ensure_hls_endlist(path))
             self.assertEqual(open(path).read().count("#EXT-X-ENDLIST"), 1)
 
@@ -725,8 +697,6 @@ class PlaylistRemuxTests(TestCase):
             self.assertTrue(ok)
             self.assertTrue(via_mp4)
             self.assertTrue(any(cmd[-1] == intermediate for cmd in seen_cmds))
-            # MP4 muxer inserts aac_adtstoasc itself for AAC; a blanket
-            # -bsf:a fails immediately on AC-3/E-AC-3/MP2.
             for cmd in seen_cmds:
                 self.assertNotIn("aac_adtstoasc", cmd)
             self.assertFalse(os.path.exists(intermediate))
@@ -771,7 +741,6 @@ class PlaylistRemuxTests(TestCase):
                     ),
                 },
             )
-            # Fix placeholder URLs now that we have the real id.
             cp = rec.custom_properties
             cp["file_url"] = f"/api/channels/recordings/{rec.id}/hls/index.m3u8"
             cp["output_file_url"] = cp["file_url"]
@@ -797,9 +766,6 @@ class PlaylistRemuxTests(TestCase):
             self.assertFalse(os.path.isdir(hls))
 
 
-# =========================================================================
-# 6. Recovery skip-list
-# =========================================================================
 
 class RecoverySkipListTests(TestCase):
     """Verify that the recovery function does NOT skip 'recording' status,
@@ -812,9 +778,6 @@ class RecoverySkipListTests(TestCase):
         from apps.channels.tasks import recover_recordings_on_startup
         source = inspect.getsource(recover_recordings_on_startup)
 
-        # Find the skip condition line
-        # It should be: if current_status in ("completed", "stopped"):
-        # NOT: if current_status in ("completed", "stopped", "recording"):
         lines = source.split('\n')
         skip_line = None
         for line in lines:
@@ -833,8 +796,8 @@ class RecoverySkipListTests(TestCase):
     def test_recovery_processes_recording_status(self, _ws, mock_run, mock_redis_cls):
         """A recording with status='recording' should be recovered, not skipped."""
         mock_redis_conn = MagicMock()
-        mock_redis_conn.set.return_value = True  # Acquire lock
-        mock_redis_conn.exists.return_value = False  # No active-recording lock
+        mock_redis_conn.set.return_value = True
+        mock_redis_conn.exists.return_value = False
         mock_redis_cls.get_client.return_value = mock_redis_conn
 
         channel = _make_channel("Recovery Test", 300)
@@ -849,7 +812,6 @@ class RecoverySkipListTests(TestCase):
         with patch("apps.channels.signals.revoke_task"):
             result = recover_recordings_on_startup()
 
-        # The recording should have been dispatched for recovery
         self.assertTrue(mock_run.apply_async.called,
                         "Recording with status='recording' should be dispatched for recovery")
 
@@ -873,13 +835,9 @@ class RecoverySkipListTests(TestCase):
         with patch("apps.channels.signals.revoke_task"):
             recover_recordings_on_startup()
 
-        # Should NOT have dispatched a recovery task
         mock_run.apply_async.assert_not_called()
 
 
-# =========================================================================
-# 7. FFmpeg in-process retry loop
-# =========================================================================
 
 class FfmpegRetryTests(TestCase):
     """Verify FFmpeg restart logic for mid-recording crashes and stalls."""
@@ -911,7 +869,6 @@ class FfmpegRetryTests(TestCase):
             with open(m3u8, "w") as f:
                 f.write("#EXTM3U\n#EXT-X-TARGETDURATION:4\n")
                 f.write("seg_00000.ts\nseg_00013.ts\n")
-            # append_list reloads playlist entries; start_number must stay 0.
             self.assertEqual(_dvr_hls_start_number(tmp, m3u8), 0)
 
     def test_hls_start_number_from_max_index_without_playlist(self):
@@ -971,9 +928,6 @@ class FfmpegRetryTests(TestCase):
         self.assertIn("_ffmpeg_retry_count = 0", source)
 
 
-# =========================================================================
-# 8. Frontend red-dot filter (guideUtils.mapRecordingsByProgramId)
-# =========================================================================
 
 class MapRecordingsByProgramIdTests(TestCase):
     """These test the BACKEND side — confirming that recording status
@@ -995,11 +949,9 @@ class MapRecordingsByProgramIdTests(TestCase):
 
     def test_terminal_statuses_are_well_defined(self):
         """Verify the terminal status set matches what the frontend uses."""
-        # These are the statuses that should NOT show a red dot in the Guide
         terminal = {"stopped", "completed", "interrupted", "failed"}
         channel = _make_channel("Terminal Status Test", 410)
 
-        # Verify each status is a valid recording status
         for status in terminal:
             rec = _make_recording(channel, custom_properties={
                 "status": status,

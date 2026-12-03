@@ -55,7 +55,7 @@ describe('navigation config', () => {
 
   describe('DEFAULT_ADMIN_ORDER', () => {
     it('includes all nav items', () => {
-      // settings is only for non-admin users; admins access it via the System group
+
       const adminItems = Object.keys(NAV_ITEMS).filter(
         (id) => id !== 'settings'
       );
@@ -120,19 +120,16 @@ describe('navigation config', () => {
     });
 
     it('appends missing items to end of saved order', () => {
-      // Simulate a saved order that is missing some newer items
+
       const savedOrder = ['channels', 'vods', 'sources'];
       const result = getOrderedNavItems(savedOrder, true);
 
-      // First items should be in saved order
       expect(result[0].id).toBe('channels');
       expect(result[1].id).toBe('vods');
       expect(result[2].id).toBe('sources');
 
-      // All items should be present
       expect(result).toHaveLength(DEFAULT_ADMIN_ORDER.length);
 
-      // Missing items should be appended at the end
       const resultIds = result.map((item) => item.id);
       expect(resultIds).toContain('guide');
       expect(resultIds).toContain('system');
@@ -151,12 +148,10 @@ describe('navigation config', () => {
 
       const resultIds = result.map((item) => item.id);
 
-      // Should only include non-admin items (vods/dvr need access flags)
       expect(resultIds).toContain('channels');
       expect(resultIds).toContain('guide');
       expect(resultIds).toContain('settings');
 
-      // Should not include admin-only items when access flags are off
       expect(resultIds).not.toContain('vods');
       expect(resultIds).not.toContain('sources');
       expect(resultIds).not.toContain('dvr');
@@ -256,13 +251,13 @@ describe('navigation config', () => {
         expect(item).toHaveProperty('id');
         expect(item).toHaveProperty('label');
         expect(item).toHaveProperty('icon');
-        // Flat items have path; group items have paths array
+
         expect(item.path !== undefined || Array.isArray(item.paths)).toBe(true);
       });
     });
 
     it('preserves order when user changes role from admin to non-admin', () => {
-      // Admin saved a custom order
+
       const adminSavedOrder = [
         'settings',
         'vods',
@@ -276,16 +271,13 @@ describe('navigation config', () => {
         'logos',
       ];
 
-      // When user is demoted to non-admin, only allowed items should show
       const result = getOrderedNavItems(adminSavedOrder, false);
       const resultIds = result.map((item) => item.id);
 
-      // Order should be preserved for allowed items
       expect(resultIds[0]).toBe('settings');
       expect(resultIds[1]).toBe('channels');
       expect(resultIds[2]).toBe('guide');
 
-      // Should only have non-admin items
       expect(resultIds).toHaveLength(3);
     });
   });

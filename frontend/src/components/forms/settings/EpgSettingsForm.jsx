@@ -12,8 +12,6 @@ import { useForm } from '@mantine/form';
 const EPG_GROUP = 'epg_settings';
 const ABSOLUTE_MAX_DAYS = 365;
 
-// epg_settings is shared with the EPG match dialog. Load and save only the
-// fields this form owns so it never rewrites the match settings.
 const OWN_FIELDS = [
   'epg_history_min_days',
   'epg_history_max_days',
@@ -26,7 +24,6 @@ const toFormValues = (settings) => {
   return Object.fromEntries(OWN_FIELDS.map((field) => [field, parsed[field]]));
 };
 
-// An emptied field would be saved as null and silently fall back to the default.
 const requireDays = (value) =>
   value === '' || value == null || !Number.isInteger(Number(value))
     ? 'Enter a whole number of days'
@@ -69,9 +66,7 @@ const EpgSettingsForm = React.memo(({ active }) => {
     if (settings && !isSavingRef.current) {
       form.setValues(toFormValues(settings));
     }
-    // form / isSavingRef are stable; re-running on every form identity would
-    // wipe in-progress edits whenever Mantine recreates the form object.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [settings]);
 
   const onSubmit = async () => {

@@ -1,4 +1,3 @@
-# core/api_views.py
 
 import ipaddress
 import logging
@@ -117,18 +116,12 @@ class CoreSettingsViewSet(viewsets.ModelViewSet):
         lock_token = None
         pending_global_rehash_keys = None
 
-        # Fail closed on a global M3U Hash Key change: acquire locks for every
-        # account that would actually be rehashed (no per-account override)
-        # before saving, active or inactive. Override accounts are ignored.
         if instance.key == STREAM_SETTINGS_KEY:
             new_value = request.data.get("value", {})
             if isinstance(new_value, dict) and isinstance(old_value, dict):
                 old_hash = old_value.get("m3u_hash_key", "")
                 new_hash = new_value.get("m3u_hash_key", "")
                 new_keys = parse_m3u_hash_keys(new_hash)
-                # Stream.generate_hash_key sorts field names, so reordering
-                # the same fields does not change hashes and must not gate
-                # the save or queue a rehash.
                 if hash_key_fields(old_hash) != frozenset(new_keys):
                     preacquired_locks, blocked, lock_token = try_acquire_rehash_locks(
                         account_id=None
@@ -165,7 +158,6 @@ class CoreSettingsViewSet(viewsets.ModelViewSet):
                 )
                 preacquired_locks = []
 
-            # If DVR settings changed and pre/post offsets are different, reschedule upcoming recordings
             if instance.key == DVR_SETTINGS_KEY:
                 new_value = request.data.get("value", {})
                 if isinstance(new_value, dict) and isinstance(old_value, dict):
@@ -175,11 +167,9 @@ class CoreSettingsViewSet(viewsets.ModelViewSet):
                     new_post = new_value.get("post_offset_minutes")
                     if old_pre != new_pre or old_post != new_post:
                         try:
-                            # Prefer async task if Celery is available
                             from apps.channels.tasks import reschedule_upcoming_recordings_for_offset_change
                             reschedule_upcoming_recordings_for_offset_change.delay()
                         except Exception:
-                            # Fallback to synchronous implementation
                             from apps.channels.tasks import reschedule_upcoming_recordings_for_offset_change_impl
                             reschedule_upcoming_recordings_for_offset_change_impl()
 
@@ -189,7 +179,6 @@ class CoreSettingsViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         response = super().create(request, *args, **kwargs)
-        # If creating DVR settings with offset values, reschedule upcoming recordings
         try:
             key = request.data.get("key")
             if key == DVR_SETTINGS_KEY:
@@ -268,7 +257,6 @@ class ProxySettingsViewSet(viewsets.ViewSet):
             settings_obj = CoreSettings.objects.get(key=PROXY_SETTINGS_KEY)
             settings_data = settings_obj.value
         except CoreSettings.DoesNotExist:
-            # Create default settings
             settings_data = {
                 "buffering_timeout": 15,
                 "buffering_speed": 1.0,
@@ -309,7 +297,6 @@ class ProxySettingsViewSet(viewsets.ViewSet):
         serializer = ProxySettingsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Update the JSON data - store as dict directly
         settings_obj.value = serializer.validated_data
         settings_obj.save()
 
@@ -319,13 +306,11 @@ class ProxySettingsViewSet(viewsets.ViewSet):
         """Partially update proxy settings"""
         settings_obj, current_data = self._get_or_create_settings()
 
-        # Merge current data with new data
         updated_data = {**current_data, **request.data}
 
         serializer = ProxySettingsSerializer(data=updated_data)
         serializer.is_valid(raise_exception=True)
 
-        # Update the JSON data - store as dict directly
         settings_obj.value = serializer.validated_data
         settings_obj.save()
 
@@ -346,9 +331,9 @@ class ProxySettingsViewSet(viewsets.ViewSet):
 
 
 _IP_CACHE_KEY = "dispatcharr:ip_lookup_result"
-_IP_CACHE_TTL = 3600  # 1 hour
+_IP_CACHE_TTL = 3600
 _IP_LOCK_KEY = "dispatcharr:ip_lookup_lock"
-_IP_VERIFY_INTERVAL = 60  # re-verify the public IP at most once per minute
+_IP_VERIFY_INTERVAL = 60
 
 
 def _perform_ip_lookup():
@@ -406,10 +391,6 @@ def _perform_ip_lookup():
         "country_name": country_name,
         "city": city,
     }
-    # On a failed re-check, keep the last known IP and only bump verified_at
-    # so retries stay rate-limited. Store and push on success, or on the first
-    # lookup (including a negative result, so the frontend skeleton resolves).
-    # verified_at stays cache-only and is omitted from websocket payloads.
     cached = cache.get(_IP_CACHE_KEY)
     should_store = public_ip is not None or cached is None
     payload = result if should_store else cached
@@ -446,8 +427,6 @@ def environment(request):
             country_code = cached.get("country_code")
             country_name = cached.get("country_name")
             city = cached.get("city")
-            # Serve cache immediately; re-check in the background when stale
-            # (missing verified_at counts as stale). Websocket push updates clients.
             stale = time.time() - cached.get("verified_at", 0) > _IP_VERIFY_INTERVAL
             if stale and cache.add(_IP_LOCK_KEY, True, 30):
                 threading.Thread(target=_perform_ip_lookup, daemon=True).start()
@@ -456,7 +435,6 @@ def environment(request):
                 threading.Thread(target=_perform_ip_lookup, daemon=True).start()
             ip_lookup_pending = True
 
-    # Get environment mode and TLS status from settings
     postgres_ssl = getattr(django_settings, "POSTGRES_SSL", False)
 
     return Response(
@@ -491,7 +469,6 @@ def environment(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def version(request):
-    # Import version information
     from version import __version__, __timestamp__
 
     return Response(
@@ -512,7 +489,6 @@ def rehash_streams_endpoint(request):
     preacquired_locks = []
     lock_token = None
     try:
-        # Get the current hash keys from settings
         hash_keys = parse_m3u_hash_keys(CoreSettings.get_m3u_hash_key())
 
         preacquired_locks, blocked, lock_token = try_acquire_rehash_locks(account_id=None)
@@ -555,9 +531,6 @@ def rehash_streams_endpoint(request):
         release_rehash_locks(preacquired_locks, lock_token)
 
 
-# ─────────────────────────────
-# Timezone List API
-# ─────────────────────────────
 class TimezoneListView(APIView):
     """
     API endpoint that returns all available timezones supported by pytz.
@@ -574,10 +547,8 @@ class TimezoneListView(APIView):
     def get(self, request):
         import pytz
 
-        # Get all common timezones (excludes deprecated ones)
         all_timezones = sorted(pytz.common_timezones)
 
-        # Group by region for better UX
         grouped = {}
         for tz in all_timezones:
             if '/' in tz:
@@ -586,7 +557,6 @@ class TimezoneListView(APIView):
                     grouped[region] = []
                 grouped[region].append(tz)
             else:
-                # Handle special zones like UTC, GMT, etc.
                 if 'Other' not in grouped:
                     grouped['Other'] = []
                 grouped['Other'].append(tz)
@@ -598,9 +568,6 @@ class TimezoneListView(APIView):
         })
 
 
-# ─────────────────────────────
-# System Events API
-# ─────────────────────────────
 @api_view(['GET'])
 @permission_classes([IsAdmin])
 def get_system_events(request):
@@ -615,25 +582,19 @@ def get_system_events(request):
     from core.models import SystemEvent
 
     try:
-        # Get pagination params
         limit = min(int(request.GET.get('limit', 100)), 1000)
         offset = int(request.GET.get('offset', 0))
 
-        # Start with all events
         events = SystemEvent.objects.all()
 
-        # Filter by event_type if provided
         event_type = request.GET.get('event_type')
         if event_type:
             events = events.filter(event_type=event_type)
 
-        # Get total count before applying pagination
         total_count = events.count()
 
-        # Apply offset and limit for pagination
         events = events[offset:offset + limit]
 
-        # Serialize the data
         events_data = [{
             'id': event.id,
             'event_type': event.event_type,
@@ -659,9 +620,6 @@ def get_system_events(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-# ─────────────────────────────
-# System Notifications API
-# ─────────────────────────────
 from .models import SystemNotification, NotificationDismissal
 from .serializers import SystemNotificationSerializer, NotificationDismissalSerializer
 from django.utils import timezone as dj_timezone
@@ -676,9 +634,6 @@ class SystemNotificationViewSet(viewsets.ModelViewSet):
     serializer_class = SystemNotificationSerializer
 
     def get_permissions(self):
-        # Every signed-in user can read and dismiss their own notifications.
-        # Anything not listed here (create, update, partial_update, destroy,
-        # and any action added later) is admin only.
         if self.action in (
             "list",
             "retrieve",
@@ -703,17 +658,13 @@ class SystemNotificationViewSet(viewsets.ModelViewSet):
 
         queryset = SystemNotification.objects.filter(is_active=True)
 
-        # Filter out expired notifications
         queryset = queryset.filter(
             models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=now)
         )
 
-        # Filter admin-only notifications for non-admins
         if getattr(user, 'user_level', 0) < 10:
             queryset = queryset.filter(admin_only=False)
 
-        # For developer notifications, evaluate conditions
-        # Cache the evaluation per notification to avoid repeated condition checks
         notifications_to_exclude = []
         developer_notifications = queryset.filter(source=SystemNotification.Source.DEVELOPER)
 
@@ -724,14 +675,12 @@ class SystemNotificationViewSet(viewsets.ModelViewSet):
             if not conditions:
                 continue
 
-            # Cache key based on notification ID and current settings
-            # Cache for 5 minutes to balance freshness with performance
             cache_key = f'dev_notif_condition_{notification.id}_{user.id}'
             should_show = cache.get(cache_key)
 
             if should_show is None:
                 should_show = evaluate_conditions(conditions, user)
-                cache.set(cache_key, should_show, timeout=300)  # 5 minutes
+                cache.set(cache_key, should_show, timeout=300)
 
             if not should_show:
                 notifications_to_exclude.append(notification.id)
@@ -753,7 +702,6 @@ class SystemNotificationViewSet(viewsets.ModelViewSet):
         """
         queryset = self.get_queryset()
 
-        # Optional: filter out already dismissed notifications
         include_dismissed = request.query_params.get('include_dismissed', 'false').lower() == 'true'
         if not include_dismissed:
             dismissed_ids = NotificationDismissal.objects.filter(
@@ -799,13 +747,11 @@ class SystemNotificationViewSet(viewsets.ModelViewSet):
         """Dismiss all notifications for the current user."""
         notifications = self.get_queryset()
 
-        # Get notifications not yet dismissed
         dismissed_ids = NotificationDismissal.objects.filter(
             user=request.user
         ).values_list('notification_id', flat=True)
         to_dismiss = notifications.exclude(id__in=dismissed_ids)
 
-        # Create dismissals for all
         dismissals = [
             NotificationDismissal(user=request.user, notification=n)
             for n in to_dismiss

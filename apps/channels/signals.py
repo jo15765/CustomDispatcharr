@@ -1,4 +1,3 @@
-# apps/channels/signals.py
 
 from django.db import transaction
 from django.db.models.signals import m2m_changed, pre_save, post_save, post_delete
@@ -41,11 +40,8 @@ def update_channel_tvg_id_and_logo(sender, instance, action, reverse, model, pk_
     Whenever streams are added to a channel:
       1) If the channel doesn't have a tvg_id, fill it from the first newly-added stream that has one.
     """
-    # We only care about post_add, i.e. once the new streams are fully associated
     if action == "post_add":
-        # --- 1) Populate channel.tvg_id if empty ---
         if not instance.tvg_id:
-            # Look for newly added streams that have a nonempty tvg_id
             streams_with_tvg = model.objects.filter(pk__in=pk_set).exclude(tvg_id__exact='')
             if streams_with_tvg.exists():
                 instance.tvg_id = streams_with_tvg.first().tvg_id
@@ -74,10 +70,8 @@ def generate_custom_stream_hash(sender, instance, created, **kwargs):
     """
     if instance.is_custom and not instance.stream_hash and created:
         import hashlib
-        # Use stream ID for a stable, unique hash that never changes
         unique_string = f"custom_stream_{instance.id}"
         instance.stream_hash = hashlib.sha256(unique_string.encode()).hexdigest()
-        # Use update to avoid triggering signals again
         Stream.objects.filter(id=instance.id).update(stream_hash=instance.stream_hash)
 
 @receiver(post_save, sender=Channel)
@@ -97,9 +91,6 @@ def assign_compact_number_on_unhide(sender, instance, created, **kwargs):
     """
     if created:
         return
-    # Skip the signal when update_fields proves hidden_from_output was not
-    # touched. Sync sets update_fields on every save, so this keeps the
-    # signal off the sync hot path.
     update_fields = kwargs.get("update_fields")
     if update_fields is not None and "hidden_from_output" not in update_fields:
         return
@@ -113,17 +104,11 @@ def assign_compact_number_on_unhide(sender, instance, created, **kwargs):
         from .compact_numbering import assign_compact_numbers_for_channels
 
         assign_compact_numbers_for_channels([instance.id])
-        # The helper writes via queryset .update() which skips
-        # in-memory state. Reload so a same-request serializer
-        # response carries the assigned number, not stale None.
         try:
             instance.refresh_from_db(fields=["channel_number"])
         except Exception:
-            # Refresh failure (race with delete) is non-fatal.
             pass
     except Exception as e:
-        # Do not propagate. The save succeeded; the assignment is
-        # recoverable on next sync or manual repack.
         logger.warning(
             "Compact unhide assignment failed for channel %s: %s",
             instance.id,
@@ -168,11 +153,7 @@ def release_compact_number_on_hide(sender, instance, created, **kwargs):
             return
     except Exception:
         return
-    # Release the slot. Queryset .update() bypasses the post_save signal
-    # chain that this handler is itself running inside.
     Channel.objects.filter(id=instance.id).update(channel_number=None)
-    # Refresh in-memory instance so the same-request serializer
-    # response surfaces channel_number=None instead of stale value.
     try:
         instance.refresh_from_db(fields=["channel_number"])
     except Exception:
@@ -185,12 +166,10 @@ def refresh_epg_programs(sender, instance, created, **kwargs):
     When a channel is saved, check if the EPG data has changed.
     If so, drop the XMLTV chunk cache and trigger a refresh of programme data.
     """
-    # Check if this is an update (not a new channel) and the epg_data has changed
     if not created and kwargs.get('update_fields') and 'epg_data' in kwargs['update_fields']:
         logger.info(f"Channel {instance.id} ({instance.name}) EPG data updated, refreshing program data")
         _invalidate_epg_output_cache()
         _queue_epg_program_refresh(instance.epg_data)
-    # For new channels with EPG data, also refresh
     elif created and instance.epg_data:
         logger.info(f"New channel {instance.id} ({instance.name}) created with EPG data, refreshing program data")
         _invalidate_epg_output_cache()
@@ -205,8 +184,6 @@ def mark_manual_channel_group_as_custom(sender, instance, **kwargs):
     try:
         ChannelGroup.objects.mark_custom(instance.channel_group)
     except M3UAccount.DoesNotExist:
-        # The locked account is created by a data migration and can be absent
-        # from isolated test fixtures.
         return
 
 
@@ -310,7 +287,6 @@ def schedule_recording_task(instance, eta=None):
         def _dispatch():
             run_recording.apply_async(args=task_args, task_id=immediate_task_id)
 
-        # Drop a leftover Beat row so a previous future schedule cannot also fire.
         _delete_periodic_task_named(task_name)
         transaction.on_commit(_dispatch)
         return immediate_task_id
@@ -344,7 +320,6 @@ def revoke_task(task_id):
         return
     if _delete_periodic_task_named(task_id):
         return
-    # Fallback for immediate-dispatch ids and legacy Celery task UUIDs
     try:
         AsyncResult(task_id).revoke()
     except Exception:
@@ -353,7 +328,7 @@ def revoke_task(task_id):
 @receiver(pre_save, sender=Recording)
 def revoke_old_task_on_update(sender, instance, **kwargs):
     if not instance.pk:
-        return  # New instance
+        return
     try:
         old = Recording.objects.get(pk=instance.pk)
         if old.task_id and (
@@ -361,9 +336,6 @@ def revoke_old_task_on_update(sender, instance, **kwargs):
             old.end_time != instance.end_time or
             old.channel_id != instance.channel_id
         ):
-            # Do NOT revoke while the recording is actively streaming.
-            # run_recording re-reads end_time from the DB every ~2 s and extends
-            # its internal deadline dynamically — revoking here would kill the task.
             old_status = (old.custom_properties or {}).get("status", "")
             if old_status == "recording":
                 return
@@ -375,9 +347,6 @@ def revoke_old_task_on_update(sender, instance, **kwargs):
 @receiver(post_save, sender=Recording)
 def schedule_task_on_save(sender, instance, created, **kwargs):
     try:
-        # Skip processing for internal field-only saves (metadata updates,
-        # task_id assignment, end_time extensions) to prevent re-entrant
-        # artwork dispatch and redundant recording_updated WS events.
         update_fields = kwargs.get('update_fields')
         if not created and update_fields is not None and set(update_fields) <= {'custom_properties', 'task_id', 'end_time'}:
             return
@@ -386,7 +355,6 @@ def schedule_task_on_save(sender, instance, created, **kwargs):
             start_time = instance.start_time
             end_time = instance.end_time
 
-            # Make datetimes aware (in UTC)
             if not is_aware(start_time):
                 start_time = make_aware(start_time)
             if end_time and not is_aware(end_time):
@@ -395,24 +363,17 @@ def schedule_task_on_save(sender, instance, created, **kwargs):
             current_time = now()
 
             if start_time > current_time - timedelta(seconds=1):
-                # Future recording: schedule at start_time
                 logger.info(f"Recording {instance.id}: scheduling task at {start_time}")
                 task_id = schedule_recording_task(instance, eta=start_time)
                 instance.task_id = task_id
                 instance.save(update_fields=['task_id'])
             elif end_time and end_time > current_time:
-                # Currently playing: start immediately (e.g. series rule for
-                # an in-progress programme).
                 logger.info(f"Recording {instance.id}: start_time in past but end_time still future, scheduling immediately")
                 task_id = schedule_recording_task(instance, eta=current_time)
                 instance.task_id = task_id
                 instance.save(update_fields=['task_id'])
             else:
                 logger.info(f"Recording {instance.id}: start_time and end_time both in past, not scheduling")
-        # Kick off poster/artwork prefetch to enrich Upcoming cards.
-        # Skip when the recording is already active or finished — run_recording
-        # handles its own poster resolution, and scheduling artwork prefetch
-        # while the task is running causes a race that can overwrite status.
         cp = instance.custom_properties or {}
         rec_status = cp.get("status", "")
         if rec_status not in ("recording", "completed", "stopped", "interrupted"):

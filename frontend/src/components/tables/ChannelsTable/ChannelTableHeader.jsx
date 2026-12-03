@@ -191,11 +191,10 @@ const ChannelTableHeader = ({
   };
 
   const deleteProfile = async (id) => {
-    // Get profile details for the confirmation dialog
+
     const profileObj = profiles[id];
     setProfileToDelete(profileObj);
 
-    // Skip warning if it's been suppressed
     if (isWarningSuppressed('delete-profile')) {
       return executeDeleteProfile(id);
     }
@@ -229,7 +228,7 @@ const ChannelTableHeader = ({
     const newVal = !showOnlyStreamlessChannels;
     setShowOnlyStreamlessChannels(newVal);
     if (newVal) {
-      // Ensure stale toggle is cleared when enabling streamless-only
+
       setShowOnlyStaleChannels(false);
     }
   };
@@ -238,7 +237,7 @@ const ChannelTableHeader = ({
     const newVal = !showOnlyStaleChannels;
     setShowOnlyStaleChannels(newVal);
     if (newVal) {
-      // Ensure streamless toggle is cleared when enabling stale-only
+
       setShowOnlyStreamlessChannels(false);
     }
   };

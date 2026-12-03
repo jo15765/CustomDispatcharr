@@ -63,7 +63,7 @@ const VODsPage = () => {
   const seriesEnabled = isVodSeriesEnabled(authUser);
   const vodAllowed = canViewVod(authUser);
 
-  const currentPageContent = useVODStore((s) => s.currentPageContent); // Direct subscription
+  const currentPageContent = useVODStore((s) => s.currentPageContent);
   const allCategories = useVODStore((s) => s.categories);
   const filters = useVODStore((s) => s.filters);
   const currentPage = useVODStore((s) => s.currentPage);
@@ -75,8 +75,6 @@ const VODsPage = () => {
   const fetchContent = useVODStore((s) => s.fetchContent);
   const fetchCategories = useVODStore((s) => s.fetchCategories);
 
-  // Hydrate page size from localStorage before the first content fetch so a
-  // stored size that differs from the store default does not cause a refetch.
   const [pageSizeReady, setPageSizeReady] = useState(false);
   useEffect(() => {
     const stored = localStorage.getItem('vodsPageSize');
@@ -84,7 +82,7 @@ const VODsPage = () => {
       setPageSize(Number(stored));
     }
     setPageSizeReady(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only hydrate
+
   }, []);
 
   const handlePageSizeChange = (value) => {
@@ -92,7 +90,6 @@ const VODsPage = () => {
     localStorage.setItem('vodsPageSize', value);
   };
 
-  // const showVideo = useVideoStore((s) => s.showVideo); - removed as unused
   const [selectedSeries, setSelectedSeries] = useState(null);
   const [selectedVOD, setSelectedVOD] = useState(null);
   const [
@@ -119,9 +116,6 @@ const VODsPage = () => {
     return options;
   }, [moviesEnabled, seriesEnabled]);
 
-  // When only one content type is allowed, lock the store filter to it.
-  // Fetch waits until the lock matches so we do not load the unified
-  // "all" catalog first and then immediately refetch.
   const requiredType =
     moviesEnabled && !seriesEnabled
       ? 'movies'
@@ -134,7 +128,6 @@ const VODsPage = () => {
     setFilters({ type: requiredType, category: '' });
   }, [vodAllowed, requiredType, filters.type, setFilters]);
 
-  // Helper function to get display data based on current filters
   const getDisplayData = () => {
     return (currentPageContent || []).map((item) => ({
       ...item,
@@ -184,7 +177,6 @@ const VODsPage = () => {
     setPage(1);
   };
 
-  // When type changes, reset category to all
   const handleTypeChange = (value) => {
     setFilters({ type: value, category: '' });
     setPage(1);
@@ -202,7 +194,7 @@ const VODsPage = () => {
           <Title order={2}>Video on Demand</Title>
         </Group>
 
-        {/* Filters */}
+        {}
         <Group spacing="md" align="end">
           {showTypeControl && (
             <SegmentedControl
@@ -241,14 +233,14 @@ const VODsPage = () => {
           />
         </Group>
 
-        {/* Content */}
+        {}
         {initialLoad ? (
           <Flex justify="center" py="xl">
             <Loader size="lg" />
           </Flex>
         ) : (
           <>
-            <Grid gutter="md">
+            <Grid gap="md">
               <ErrorBoundary inline>
                 <Suspense fallback={<Loader />}>
                   {getDisplayData().map((item) => (
@@ -270,7 +262,7 @@ const VODsPage = () => {
               </ErrorBoundary>
             </Grid>
 
-            {/* Pagination */}
+            {}
             {totalPages > 1 && (
               <Flex justify="center" mt="md">
                 <Pagination
@@ -284,7 +276,7 @@ const VODsPage = () => {
         )}
       </Stack>
 
-      {/* Series Episodes Modal */}
+      {}
       <ErrorBoundary inline>
         <Suspense fallback={<LoadingOverlay />}>
           <SeriesModal
@@ -295,7 +287,7 @@ const VODsPage = () => {
         </Suspense>
       </ErrorBoundary>
 
-      {/* VOD Details Modal */}
+      {}
       <ErrorBoundary inline>
         <Suspense fallback={<LoadingOverlay />}>
           <VODModal

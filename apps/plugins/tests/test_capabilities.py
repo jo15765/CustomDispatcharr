@@ -46,13 +46,10 @@ class ComputeEffectiveCapabilitiesTests(SimpleTestCase):
         self.assertEqual(compute_effective_capabilities(manifest), ["some_future_capability"])
 
     def test_malformed_capabilities_ignored(self):
-        manifest = {"manifest_version": 1, "capabilities": "background_tasks"}  # not a list
+        manifest = {"manifest_version": 1, "capabilities": "background_tasks"}
         self.assertEqual(compute_effective_capabilities(manifest), [])
 
     def test_persistent_service_requires_explicit_declaration(self):
-        # Unlike background_tasks, there's no manifest signal (like
-        # action.async) that implies persistent_service; it must be
-        # declared explicitly for on_leader_acquired to ever run.
         manifest = {"manifest_version": 1, "capabilities": ["persistent_service"]}
         self.assertEqual(compute_effective_capabilities(manifest), ["persistent_service"])
 

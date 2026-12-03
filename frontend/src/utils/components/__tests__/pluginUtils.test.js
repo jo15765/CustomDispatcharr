@@ -10,11 +10,9 @@ import {
 } from '../pluginUtils.js';
 
 describe('pluginUtils', () => {
-  // ───────────────────────────────────────────────────────────────────────────
-  // compareVersions
-  // ───────────────────────────────────────────────────────────────────────────
+
   describe('compareVersions', () => {
-    // ── basic ordering ──────────────────────────────────────────────────────────
+
     describe('numeric ordering', () => {
       it('returns 0 for identical versions', () => {
         expect(compareVersions('1.2.3', '1.2.3')).toBe(0);
@@ -50,7 +48,6 @@ describe('pluginUtils', () => {
       });
     });
 
-    // ── v-prefix stripping ──────────────────────────────────────────────────────
     describe('v-prefix stripping', () => {
       it('strips leading "v" before comparing', () => {
         expect(compareVersions('v1.2.3', '1.2.3')).toBe(0);
@@ -59,7 +56,6 @@ describe('pluginUtils', () => {
       });
     });
 
-    // ── prerelease fallback ─────────────────────────────────────────────────────
     describe('prerelease fallback (string equality)', () => {
       it('returns 0 for identical prerelease strings', () => {
         expect(compareVersions('1.0.0-beta.1', '1.0.0-beta.1')).toBe(0);
@@ -74,12 +70,11 @@ describe('pluginUtils', () => {
       });
 
       it('falls back to string equality even when one is numerically "larger"', () => {
-        // '2.0.0-rc1' contains a non-digit segment so the prerelease path is taken
+
         expect(compareVersions('2.0.0-rc1', '1.0.0')).not.toBe(0);
       });
     });
 
-    // ── null / undefined guards ─────────────────────────────────────────────────
     describe('null / undefined guards', () => {
       it('returns 0 when a is null', () => {
         expect(compareVersions(null, '1.0.0')).toBe(0);
@@ -169,9 +164,6 @@ describe('pluginUtils', () => {
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // buildCompatibilityTooltip
-  // ───────────────────────────────────────────────────────────────────────────
   describe('buildCompatibilityTooltip', () => {
     const vd = {
       min_dispatcharr_version: '2.0.0',
@@ -207,11 +199,8 @@ describe('pluginUtils', () => {
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // buildVersionSelectItems
-  // ───────────────────────────────────────────────────────────────────────────
   describe('buildVersionSelectItems', () => {
-    // ── basic label building ────────────────────────────────────────────────────
+
     describe('label building', () => {
       it('prefixes every version value with "v" in the label', () => {
         const items = buildVersionSelectItems(
@@ -325,7 +314,6 @@ describe('pluginUtils', () => {
       });
     });
 
-    // ── sort order (installedVersionIsPrerelease flag) ──────────────────────────
     describe('sort order', () => {
       const versions = [
         { version: '2.0.0', prerelease: false },
@@ -356,7 +344,6 @@ describe('pluginUtils', () => {
       });
     });
 
-    // ── ghost item (installed version missing from manifest) ───────────────────
     describe('ghost item for missing installed version', () => {
       it('inserts a disabled ghost item when installed version is absent from manifest', () => {
         const items = buildVersionSelectItems(
@@ -443,7 +430,6 @@ describe('pluginUtils', () => {
       });
     });
 
-    // ── edge cases ──────────────────────────────────────────────────────────────
     describe('edge cases', () => {
       it('keeps the first entry when version strings are duplicated', () => {
         const items = buildVersionSelectItems(
@@ -523,9 +509,6 @@ describe('pluginUtils', () => {
     });
   });
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // getInstallInfo
-  // ───────────────────────────────────────────────────────────────────────────
   describe('getInstallInfo', () => {
     it('returns isDowngrade true when pendingInstall is lower than installed_version', () => {
       const pendingInstall = { version: '1.0.0' };

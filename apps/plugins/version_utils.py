@@ -64,10 +64,6 @@ def get_plugin_status(
         return "up_to_date"
     if installed_version == latest_version:
         return "up_to_date"
-    # compare_versions can only give a meaningful direction when both sides
-    # are plain numeric dot-versions; for anything else (e.g. a "-beta1"
-    # suffix) it just signals "different", so any difference is treated as
-    # an update rather than guessed at as a downgrade.
     if not (_is_purely_numeric(installed_version) and _is_purely_numeric(latest_version)):
         return "update_available"
     cmp = compare_versions(installed_version, latest_version)

@@ -97,12 +97,10 @@ class StopEndpointTests(TestCase):
             mock_thread.return_value.start = MagicMock()
             self._stop(rec)
 
-        # Verify a daemon thread was spawned
         mock_thread.assert_called_once()
         thread_kwargs = mock_thread.call_args[1]
         self.assertTrue(thread_kwargs.get("daemon"), "Thread must be daemon")
 
-        # Execute the captured target with DB connection close patched out
         target = thread_kwargs["target"]
         with patch("apps.channels.api_views._stop_dvr_clients", return_value=1) as mock_stop2, \
              patch("apps.channels.signals.revoke_task", side_effect=Exception("skip")), \
@@ -193,7 +191,6 @@ class DestroyStopsOnlyOwnDvrClientTests(TestCase):
         )
 
     def _mock_redis(self, ua_map):
-        # The proxy's Redis client decodes responses, so IDs and user agents are str
         r = MagicMock()
         r.smembers.return_value = set(ua_map)
         r.hget.side_effect = lambda key, field: next(
@@ -514,9 +511,6 @@ class RunRecordingDeletedMidRecordingTests(TestCase):
         seeded = []
 
         def sleep(_seconds):
-            # Poll-loop sleeps. Optionally drop a segment first so the stream is
-            # confirmed, then do what destroy() does: delete the row and remove
-            # the HLS directory.
             if not procs or deleted:
                 return
             hls_dir = Recording.objects.get(id=self.rec.id).custom_properties["_hls_dir"]
@@ -646,5 +640,4 @@ class RunRecordingDeletedMidRecordingTests(TestCase):
             call.args[1].get("data", {}).get("type")
             for call in layer.group_send.call_args_list
         ]
-        # Finalize still notifies once; the zero-byte path must not have fired first.
         self.assertEqual(sent_types.count("recording_ended"), 1)

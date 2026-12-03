@@ -1,4 +1,4 @@
-// src/api.js (updated)
+
 import useAuthStore from './store/auth';
 import useChannelsStore from './store/channels';
 import useLogosStore from './store/logos';
@@ -17,7 +17,6 @@ import useUsersStore from './store/users';
 import useConnectStore from './store/connect';
 import Limiter, { formatApiError } from './utils';
 
-// If needed, you can set a base host or keep it empty if relative requests
 const host = import.meta.env.DEV
   ? `http://${window.location.hostname}:5656`
   : '';
@@ -43,8 +42,6 @@ const hasChannelGroupChange = (update) =>
     'channel_group_id'
   );
 
-// FormData cannot encode null. Empty string clears hash_key so the account
-// inherits the global M3U Hash Key (same as JSON body sending null).
 const appendPlaylistFormData = (body, values) => {
   for (const prop in values) {
     const value = values[prop];
@@ -89,7 +86,7 @@ const request = async (url, options = {}) => {
     try {
       errorBody = JSON.parse(errorBody);
     } catch (e) {
-      // If parsing fails, leave errorBody as the raw text
+
     }
 
     error.status = response.status;
@@ -99,13 +96,10 @@ const request = async (url, options = {}) => {
     throw error;
   }
 
-  // { raw: true } hands back the Response for a caller that wants a blob.
   if (options.raw) {
     return response;
   }
 
-  // 204 / empty bodies are success with no payload. Return null, not '',
-  // so callers that destructure the result don't silently get undefined fields.
   const text = await response.text();
   if (!text) {
     return null;
@@ -123,25 +117,13 @@ const request = async (url, options = {}) => {
 
 export default class API {
   static lastQueryParams = new URLSearchParams();
-  // Shared by queryChannels/requeryChannels to drop stale, out-of-order responses.
+
   static channelsRequestVersion = 0;
 
-  /**
-   * A static method so we can do:  await API.getAuthToken()
-   */
   static async getAuthToken() {
     return await useAuthStore.getState().getToken();
   }
 
-  /**
-   * Fetch all pages for a paginated endpoint when you already know totalCount.
-   * Builds page calls from totalCount and pageSize and aggregates all results.
-   * - endpoint: path like "/api/channels/channels/"
-   * - params: URLSearchParams for filters (will not be mutated)
-   * - totalCount: total number of matching items
-   * - pageSize: items per page
-   * Returns a flat array of results. Supports both array and {results, next} responses.
-   */
   static async fetchAllByCount(endpoint, params, totalCount, pageSize = 200) {
     const total = Number(totalCount) || 0;
     const size = Number(pageSize) || 200;
@@ -197,7 +179,7 @@ export default class API {
 
       return response ?? true;
     } catch (e) {
-      // Setup IP policy blocks are explained inline on SuperuserForm.
+
       if (e?.status === 403 && e?.body?.setup_allowed === false) {
         throw e;
       }
@@ -239,11 +221,11 @@ export default class API {
         body: { refresh },
       });
     } catch (error) {
-      // If user does not exist or token is invalid, clear tokens
+
       if (error.status === 401 || error.message?.includes('does not exist')) {
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
-        window.location.href = '/login'; // Redirect to login
+        window.location.href = '/login';
       }
       throw error;
     }
@@ -251,23 +233,21 @@ export default class API {
 
   static async logout() {
     return await request(`${host}/api/accounts/auth/logout/`, {
-      auth: true, // Send JWT token so backend can identify the user
+      auth: true,
       method: 'POST',
     });
   }
 
   static async getChannels() {
     try {
-      // Paginate through channels to avoid heavy single response
+
       const pageSize = 200;
       const allChannels = [];
 
-      // Get first page to get total results count
       const data = await request(
         `${host}/api/channels/channels/?page=1&page_size=${pageSize}`
       );
 
-      // Backward compatibility: if endpoint returns an array (legacy), just return it
       if (Array.isArray(data)) {
         return data;
       }
@@ -298,11 +278,6 @@ export default class API {
     }
   }
 
-  /**
-   * Retrieve a lightweight summary of channels (id, name, logo_id,
-   * channel_number, uuid, epg_data_id, channel_group_id).
-   * Designed for the TV Guide where full channel data is not needed.
-   */
   static async getChannelsSummary(params = new URLSearchParams()) {
     try {
       const url = `${host}/api/channels/channels/summary/?${params.toString()}`;
@@ -314,9 +289,6 @@ export default class API {
     }
   }
 
-  // Repack visible auto-created channels into [start, end]; override
-  // pins are reservations and hidden non-pinned channels release their
-  // number.
   static async repackGroupChannels(accountId, channelGroupId) {
     try {
       const params = new URLSearchParams({
@@ -330,9 +302,6 @@ export default class API {
     }
   }
 
-  // Returns occupants whose effective channel_number falls in [start, end].
-  // Pass `signal` from an AbortController on per-keystroke calls so an
-  // out-of-order response cannot overwrite newer state.
   static async getChannelsInRange(start, end, { signal } = {}) {
     try {
       const params = new URLSearchParams({ start: String(start) });
@@ -345,18 +314,11 @@ export default class API {
       if (e?.name === 'AbortError') {
         throw e;
       }
-      // Silent failure is correct here: the warning is purely advisory and
-      // should not block the user from saving when the server is flaky.
+
       return { occupants: [] };
     }
   }
 
-  // Server-side regex preview for a group's streams. Returns find_matches,
-  // filter_matches, and exclude_matches plus accurate counts across the
-  // whole group (capped at 5000 scanned streams server-side). Used by the
-  // auto-sync gear modal so the user sees real matches and totals rather
-  // than a small client-side sample. The three patterns are independent;
-  // any combination can be supplied per call.
   static async getStreamsRegexPreview(
     channelGroupName,
     { find, replace, match, exclude, limit = 10, signal, m3uAccountId } = {}
@@ -385,11 +347,6 @@ export default class API {
     }
   }
 
-  /**
-   * ChannelPagination returns a bare array when neither page nor page_size is
-   * present. Table queries must always send both so the store receives
-   * { results, count } instead of an array that would wipe channels to undefined.
-   */
   static ensureChannelsTableParams(params) {
     const next = new URLSearchParams(params || undefined);
     if (!next.get('page')) {
@@ -406,10 +363,6 @@ export default class API {
     return next;
   }
 
-  /**
-   * Accept only a paginated channels payload for the table store. A bare array
-   * (legacy / unpaginated) must not be destructured as { results }.
-   */
   static applyChannelsTableResponse(response, params) {
     if (!response || !Array.isArray(response.results)) {
       console.warn(
@@ -442,19 +395,16 @@ export default class API {
         return;
       }
 
-      // Handle invalid page error by resetting to page 1 and retrying
       if (e.body?.detail === 'Invalid page.') {
         const currentPagination = useChannelsTableStore.getState().pagination;
 
-        // Only retry if we're not already on page 1
         if (currentPagination.pageIndex > 0) {
-          // Reset to page 1
+
           useChannelsTableStore.getState().setPagination({
             ...currentPagination,
             pageIndex: 0,
           });
 
-          // Update params to page 1 and retry
           const newParams = API.ensureChannelsTableParams(params);
           newParams.set('page', '1');
           API.lastQueryParams = newParams;
@@ -474,10 +424,6 @@ export default class API {
     }
   }
 
-  /**
-   * Retrieve channels matching the provided query params, paging until complete.
-   * Does NOT touch any table/store state; returns a plain array.
-   */
   static async getChannelsForParams(params) {
     try {
       const pageSize = 200;
@@ -492,7 +438,7 @@ export default class API {
         const data = await request(url);
 
         if (Array.isArray(data)) {
-          // Legacy array response
+
           all = data;
           break;
         }
@@ -515,9 +461,7 @@ export default class API {
   static async requeryChannels() {
     const requestVersion = ++API.channelsRequestVersion;
     try {
-      // lastQueryParams may still be empty if a WebSocket refresh races the
-      // first ChannelsTable fetch (common after restore/reload). Always send
-      // page + page_size so ChannelPagination does not return a bare array.
+
       const queryParams = API.ensureChannelsTableParams(API.lastQueryParams);
       API.lastQueryParams = queryParams;
 
@@ -537,19 +481,16 @@ export default class API {
         return;
       }
 
-      // Handle invalid page error by resetting to page 1 and retrying
       if (e.body?.detail === 'Invalid page.') {
         const currentPagination = useChannelsTableStore.getState().pagination;
 
-        // Only retry if we're not already on page 1
         if (currentPagination.pageIndex > 0) {
-          // Reset to page 1
+
           useChannelsTableStore.getState().setPagination({
             ...currentPagination,
             pageIndex: 0,
           });
 
-          // Update params to page 1 and retry
           const newParams = API.ensureChannelsTableParams(API.lastQueryParams);
           newParams.set('page', '1');
           API.lastQueryParams = newParams;
@@ -604,7 +545,7 @@ export default class API {
       });
 
       if (response.id) {
-        // Add association flags for new groups
+
         const processedGroup = {
           ...response,
           hasChannels: false,
@@ -613,7 +554,7 @@ export default class API {
           canDelete: true,
         };
         useChannelsStore.getState().addChannelGroup(processedGroup);
-        // Refresh channel groups to update the UI
+
         useChannelsStore.getState().fetchChannelGroups();
       }
 
@@ -665,7 +606,6 @@ export default class API {
         method: 'DELETE',
       });
 
-      // DELETE returns 204 with no response body, so remove it directly.
       useChannelsStore.getState().removeChannelGroup(id);
 
       return response ?? true;
@@ -696,7 +636,6 @@ export default class API {
         body: { include_custom: includeCustom },
       });
 
-      // Refresh channel groups to update the UI
       useChannelsStore.getState().fetchChannelGroups();
 
       return response;
@@ -726,10 +665,9 @@ export default class API {
   static async addChannel(channel) {
     try {
       let body = null;
-      // Prepare a copy to safely mutate
+
       const channelData = { ...channel };
 
-      // Remove channel_number if empty, null, or not a valid number
       if (
         channelData.channel_number === '' ||
         channelData.channel_number === null ||
@@ -740,17 +678,14 @@ export default class API {
         delete channelData.channel_number;
       }
 
-      // Add channel profile IDs based on current selection
       const selectedProfileId = useChannelsStore.getState().selectedProfileId;
       if (selectedProfileId && selectedProfileId !== '0') {
-        // Specific profile selected - add only to that profile
+
         channelData.channel_profile_ids = [parseInt(selectedProfileId)];
       }
-      // If selectedProfileId is '0' or not set, don't include channel_profile_ids
-      // which will trigger the backend's default behavior of adding to all profiles
 
       if (channel.logo_file) {
-        // Must send FormData for file upload
+
         body = new FormData();
         for (const prop in channelData) {
           body.append(prop, channelData[prop]);
@@ -798,7 +733,6 @@ export default class API {
     }
   }
 
-  // @TODO: the bulk delete endpoint is currently broken
   static async deleteChannels(channel_ids, { stopStream = false } = {}) {
     try {
       await request(`${host}/api/channels/channels/bulk-delete/`, {
@@ -815,10 +749,9 @@ export default class API {
 
   static async updateChannel(values) {
     try {
-      // Clean up values before sending to API
+
       const payload = { ...values };
 
-      // Handle special values
       if (
         payload.stream_profile_id === '0' ||
         payload.stream_profile_id === 0
@@ -826,29 +759,25 @@ export default class API {
         payload.stream_profile_id = null;
       }
 
-      // Handle logo_id properly (0 means "no logo")
       if (payload.logo_id === '0' || payload.logo_id === 0) {
         payload.logo_id = null;
       }
 
-      // Ensure tvg_id is included properly (not as empty string)
       if (payload.tvg_id === '') {
         payload.tvg_id = null;
       }
 
-      // Ensure tvc_guide_stationid is included properly (not as empty string)
       if (payload.tvc_guide_stationid === '') {
         payload.tvc_guide_stationid = null;
       }
 
-      // Handle channel_number properly
       if (payload.channel_number === '') {
         payload.channel_number = null;
       } else if (
         payload.channel_number !== null &&
         payload.channel_number !== undefined
       ) {
-        // Ensure channel_number is explicitly treated as a float
+
         payload.channel_number = parseFloat(payload.channel_number);
       }
 
@@ -873,22 +802,17 @@ export default class API {
     }
   }
 
-  /**
-   * PATCHes only the stream order for a channel
-   * without triggering requeryStreams or requeryChannels. The caller is
-   * responsible for optimistic UI updates.
-   */
   static async reorderChannelStreams(channelId, streamIds) {
     try {
       await request(`${host}/api/channels/channels/${channelId}/`, {
         method: 'PATCH',
         body: { id: channelId, streams: streamIds },
       });
-      // Update the channelsTable store in-place with the new stream order
+
       const store = useChannelsTableStore.getState();
       const channel = store.channels.find((c) => c.id === channelId);
       if (channel) {
-        // Reorder the existing stream objects to match streamIds
+
         const streamMap = new Map(channel.streams.map((s) => [s.id, s]));
         const reorderedStreams = streamIds
           .map((id) => streamMap.get(id))
@@ -897,26 +821,15 @@ export default class API {
       }
     } catch (e) {
       errorNotification('Failed to reorder streams', e);
-      // On failure, requery to restore correct state
+
       await API.requeryChannels();
     }
   }
 
-  /**
-   * PATCHes the channel with the
-   * combined stream list and updates the channelsTable store in-place
-   * using the stream objects the caller already has. Skips requeryStreams
-   * (stream data doesn't change) and requeryChannels (we build the
-   * result locally).
-   *
-   * @param {number} channelId
-   * @param {Array} existingStreams - current channel.streams (full objects)
-   * @param {Array} newStreams      - stream objects to append
-   */
   static async addStreamsToChannel(channelId, existingStreams, newStreams) {
     try {
       const existing = existingStreams || [];
-      // Deduplicate by ID, preserving order (existing first, new appended)
+
       const seen = new Set(existing.map((s) => s.id));
       const merged = [...existing];
       for (const s of newStreams) {
@@ -931,7 +844,6 @@ export default class API {
         body: { id: channelId, streams: merged.map((s) => s.id) },
       });
 
-      // Update the channelsTable store in-place with the merged streams
       const store = useChannelsTableStore.getState();
       const channel = store.channels.find((c) => c.id === channelId);
       if (channel) {
@@ -939,7 +851,7 @@ export default class API {
       }
     } catch (e) {
       errorNotification('Failed to add streams to channel', e);
-      // On failure, requery to restore correct state
+
       await API.requeryChannels();
     }
   }
@@ -962,7 +874,6 @@ export default class API {
         }
       );
 
-      // Show success notification
       if (response.message) {
         notifications.show({
           title: 'Channels Updated',
@@ -982,7 +893,6 @@ export default class API {
     }
   }
 
-  // Bulk update with per-channel payloads (e.g., regex renames)
   static async bulkUpdateChannels(updates) {
     try {
       const response = await request(
@@ -1003,7 +913,6 @@ export default class API {
     }
   }
 
-  // Server-side regex rename of channel names for selected IDs
   static async bulkRegexRenameChannels(
     channelIds,
     find,
@@ -1024,7 +933,6 @@ export default class API {
         }
       );
 
-      // Optional success notification
       if (response?.success) {
         notifications.show({
           title: 'Channel Names Updated',
@@ -1068,12 +976,10 @@ export default class API {
         }
       );
 
-      // Update the channel in the store with the refreshed data
       if (response.channel) {
         useChannelsStore.getState().updateChannel(response.channel);
       }
 
-      // Show notification about task status
       if (response.task_status) {
         notifications.show({
           title: 'EPG Status',
@@ -1251,10 +1157,6 @@ export default class API {
     }
   }
 
-  /**
-   * Fetches a stats delta for a channel's streams. Errors are swallowed
-   * since this is a background refresh.
-   */
   static async getChannelStreamStats(channelId, since, ids) {
     try {
       const params = new URLSearchParams();
@@ -1355,7 +1257,7 @@ export default class API {
       return response;
     } catch (e) {
       errorNotification('Failed to retrieve filter options', e);
-      // Return safe defaults to prevent crashes during container startup
+
       return { groups: [], m3u_accounts: [] };
     }
   }
@@ -1566,7 +1468,7 @@ export default class API {
           },
         }
       );
-      // Fetch the updated playlist and update the store
+
       const updatedPlaylist = await API.getPlaylist(playlistId);
       usePlaylistsStore.getState().updatePlaylist(updatedPlaylist);
       return response;
@@ -1635,8 +1537,7 @@ export default class API {
   }
 
   static async deletePlaylist(id) {
-    // Cascade-deletes auto-created channels owned by the account; the
-    // response includes the deleted count for the confirmation toast.
+
     try {
       const response = await request(`${host}/api/m3u/accounts/${id}/`, {
         method: 'DELETE',
@@ -1649,8 +1550,6 @@ export default class API {
     }
   }
 
-  // Used by the Delete Playlist confirmation dialog to render an accurate
-  // "Also delete N auto-created channels?" option before the user commits.
   static async getPlaylistAutoCreatedChannelsCount(id) {
     try {
       const response = await request(
@@ -1670,7 +1569,7 @@ export default class API {
     const { id, ...payload } = values;
 
     try {
-      // If this is just toggling the active state, make a simpler request
+
       if (
         isToggle &&
         'is_active' in payload &&
@@ -1685,7 +1584,6 @@ export default class API {
         return response;
       }
 
-      // Original implementation for full updates
       let body = null;
       if (payload.file) {
         delete payload.server_url;
@@ -1763,9 +1661,6 @@ export default class API {
     return null;
   }
 
-  // Notice there's a duplicated "refreshPlaylist" method above;
-  // you might want to rename or remove one if it's not needed.
-
   static async addEPG(values) {
     try {
       let body = null;
@@ -1793,7 +1688,7 @@ export default class API {
   }
 
   static async updateEPG(values, isToggle = false) {
-    // Validate that values is an object
+
     if (!values || typeof values !== 'object') {
       console.error('updateEPG called with invalid values:', values);
       return;
@@ -1801,14 +1696,13 @@ export default class API {
 
     const { id, ...payload } = values;
 
-    // Validate that we have an ID and payload is an object
     if (!id || typeof payload !== 'object') {
       console.error('updateEPG: invalid id or payload', { id, payload });
       return;
     }
 
     try {
-      // If this is just toggling the active state, make a simpler request
+
       if (
         isToggle &&
         'is_active' in payload &&
@@ -1823,7 +1717,6 @@ export default class API {
         return response;
       }
 
-      // Original implementation for full updates
       let body = null;
       if (payload.files) {
         body = new FormData();
@@ -1885,7 +1778,7 @@ export default class API {
       return response;
     } catch (e) {
       errorNotification('Failed to retrieve timezones', e);
-      // Return fallback data instead of throwing
+
       return {
         timezones: [
           'UTC',
@@ -2035,7 +1928,6 @@ export default class API {
         }
       );
 
-      // Refresh the playlist
       const playlist = await API.getPlaylist(accountId);
       usePlaylistsStore
         .getState()
@@ -2086,7 +1978,7 @@ export default class API {
       );
       return response;
     } catch (e) {
-      // If it's a structured error response, return it instead of throwing
+
       if (e.body && typeof e.body === 'object') {
         return e.body;
       }
@@ -2160,7 +2052,6 @@ export default class API {
     }
   }
 
-  // Backup API (async with Celery task polling)
   static async listBackups() {
     try {
       const response = await request(`${host}/api/backups/`);
@@ -2185,8 +2076,8 @@ export default class API {
   }
 
   static async waitForBackupTask(taskId, onProgress, token = null) {
-    const pollInterval = 2000; // Poll every 2 seconds
-    const maxAttempts = 300; // Max 10 minutes (300 * 2s)
+    const pollInterval = 2000;
+    const maxAttempts = 300;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
@@ -2205,7 +2096,6 @@ export default class API {
         throw e;
       }
 
-      // Wait before next poll
       await new Promise((resolve) => setTimeout(resolve, pollInterval));
     }
 
@@ -2214,12 +2104,11 @@ export default class API {
 
   static async createBackup(onProgress) {
     try {
-      // Start the backup task
+
       const response = await request(`${host}/api/backups/create/`, {
         method: 'POST',
       });
 
-      // Wait for the task to complete using token for auth
       const result = await API.waitForBackupTask(
         response.task_id,
         onProgress,
@@ -2261,7 +2150,7 @@ export default class API {
   }
 
   static async getDownloadToken(filename) {
-    // Get a download token from the server
+
     try {
       const response = await request(
         `${host}/api/backups/${encodeURIComponent(filename)}/download-token/`
@@ -2274,14 +2163,12 @@ export default class API {
 
   static async downloadBackup(filename) {
     try {
-      // Get a download token first (requires auth)
+
       const token = await API.getDownloadToken(filename);
       const encodedFilename = encodeURIComponent(filename);
 
-      // Build the download URL with token
       const downloadUrl = `${host}/api/backups/${encodedFilename}/download/?token=${encodeURIComponent(token)}`;
 
-      // Use direct browser navigation instead of fetch to avoid CORS issues
       const link = document.createElement('a');
       link.href = downloadUrl;
       link.download = filename;
@@ -2298,7 +2185,7 @@ export default class API {
 
   static async restoreBackup(filename, onProgress) {
     try {
-      // Start the restore task
+
       const encodedFilename = encodeURIComponent(filename);
       const response = await request(
         `${host}/api/backups/${encodedFilename}/restore/`,
@@ -2307,8 +2194,6 @@ export default class API {
         }
       );
 
-      // Wait for the task to complete using token for auth
-      // Token-based auth allows status polling even after DB restore invalidates user sessions
       const result = await API.waitForBackupTask(
         response.task_id,
         onProgress,
@@ -2356,7 +2241,6 @@ export default class API {
     }
   }
 
-  // Plugins API
   static async getPlugins() {
     try {
       const response = await request(`${host}/api/plugins/plugins/`);
@@ -2467,9 +2351,6 @@ export default class API {
     }
   }
 
-  // Response is either {success, result} (synchronous) or
-  // {success, status: 'started', task_id} (async; see plugin_task_progress/
-  // plugin_task_complete in WebSocket.jsx).
   static async runPluginAction(key, action, params = {}) {
     try {
       const response = await request(
@@ -2487,9 +2368,6 @@ export default class API {
     }
   }
 
-  // Bounded, best-effort history of past async task runs for this plugin
-  // (see apps/plugins/task_history.py), used to rehydrate the Tasks panel
-  // on page load / in a second tab, not just tasks started in this session.
   static async getPluginTaskHistory(key) {
     try {
       const response = await request(`${host}/api/plugins/plugins/${key}/tasks/`);
@@ -2514,7 +2392,6 @@ export default class API {
     }
   }
 
-  // Plugin Repos API
   static async getPluginRepos() {
     try {
       return await request(`${host}/api/plugins/repos/`);
@@ -2842,7 +2719,6 @@ export default class API {
         }
       );
 
-      // Update the channel in the store with the refreshed data if provided
       if (response.channel) {
         useChannelsStore.getState().updateChannel(response.channel);
       }
@@ -2882,7 +2758,7 @@ export default class API {
 
       const params = new URLSearchParams();
       logoIds.forEach((id) => params.append('ids', id));
-      // Disable pagination for ID-based queries to get all matching logos
+
       params.append('no_pagination', 'true');
 
       const response = await request(
@@ -2929,7 +2805,6 @@ export default class API {
       const formData = new FormData();
       formData.append('file', file);
 
-      // Add custom name if provided
       if (name && name.trim()) {
         formData.append('name', name.trim());
       }
@@ -2938,9 +2813,8 @@ export default class API {
         formData.append('overwrite', 'true');
       }
 
-      // Add timeout handling for file uploads
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
 
       const response = await fetch(`${host}/api/channels/logos/upload/`, {
         method: 'POST',
@@ -2960,7 +2834,7 @@ export default class API {
         try {
           errorBody = JSON.parse(errorBody);
         } catch (e) {
-          // If parsing fails, leave errorBody as the raw text
+
         }
 
         error.status = response.status;
@@ -2978,8 +2852,7 @@ export default class API {
         timeoutError.code = 'NETWORK_ERROR';
         throw timeoutError;
       }
-      // Skip the generic toast for an already-exists conflict — the caller
-      // handles that case with its own overwrite-confirmation prompt.
+
       if (e.status !== 409 || !e.body?.already_exists) {
         errorNotification('Failed to upload logo', e);
       }
@@ -2989,7 +2862,7 @@ export default class API {
 
   static async createLogo(values) {
     try {
-      // Use FormData for logo creation to match backend expectations
+
       const formData = new FormData();
       for (const [key, value] of Object.entries(values)) {
         if (value !== null && value !== undefined) {
@@ -3014,7 +2887,7 @@ export default class API {
     try {
       const response = await request(`${host}/api/channels/logos/${id}/`, {
         method: 'PUT',
-        body: values, // This will be converted to JSON in the request function
+        body: values,
       });
 
       useLogosStore.getState().updateLogo(response);
@@ -3057,7 +2930,6 @@ export default class API {
         body: body,
       });
 
-      // Remove multiple logos from store
       ids.forEach((id) => {
         useLogosStore.getState().removeLogo(id);
       });
@@ -3087,10 +2959,9 @@ export default class API {
     }
   }
 
-  // VOD Logo Methods
   static async getVODLogos(params = {}) {
     try {
-      // Transform usage filter to match backend expectations
+
       const apiParams = { ...params };
       if (apiParams.usage === 'used') {
         apiParams.used = 'true';
@@ -3384,7 +3255,7 @@ export default class API {
       await request(`${host}/api/channels/recordings/${id}/`, {
         method: 'DELETE',
       });
-      // Optimistically remove locally for instant UI update
+
       try {
         useChannelsStore.getState().removeRecording(id);
       } catch {}
@@ -3453,8 +3324,7 @@ export default class API {
           method: 'POST',
         }
       );
-      // Refresh recordings list to reflect comskip status when done later
-      // This endpoint just queues the task; the websocket/refresh will update eventually
+
       return resp;
     } catch (e) {
       errorNotification('Failed to run comskip', e);
@@ -3462,7 +3332,6 @@ export default class API {
     }
   }
 
-  // DVR Series Rules
   static async listSeriesRules() {
     try {
       const resp = await request(`${host}/api/channels/series-rules/`);
@@ -3532,7 +3401,7 @@ export default class API {
   }
 
   static async previewSeriesRule(values, { signal } = {}) {
-    // Throws on error so callers can ignore aborted requests vs real failures.
+
     return request(`${host}/api/channels/series-rules/preview/`, {
       method: 'POST',
       body: values,
@@ -3611,9 +3480,8 @@ export default class API {
         }
       );
 
-      // If successful, requery channels to update UI
       if (response.success) {
-        // Build message based on whether EPG sources need refreshing
+
         let message = `Updated ${response.channels_updated} channel${response.channels_updated !== 1 ? 's' : ''}`;
         if (response.programs_refreshed > 0) {
           message += `, refreshing ${response.programs_refreshed} EPG source${response.programs_refreshed !== 1 ? 's' : ''}`;
@@ -3625,7 +3493,6 @@ export default class API {
           color: 'blue',
         });
 
-        // Then refresh the current table view
         this.requeryChannels();
       }
 
@@ -3733,13 +3600,12 @@ export default class API {
         }
       );
 
-      // If the backend returned an updated user, refresh the users store
       try {
         if (response && response.user) {
           useUsersStore.getState().updateUser(response.user);
         }
       } catch (e) {
-        // ignore store update errors
+
       }
 
       return response;
@@ -3760,13 +3626,12 @@ export default class API {
         body,
       });
 
-      // If the backend returned an updated user, refresh the users store
       try {
         if (response && response.user) {
           useUsersStore.getState().updateUser(response.user);
         }
       } catch (e) {
-        // ignore store update errors
+
       }
 
       return response;
@@ -3819,7 +3684,7 @@ export default class API {
 
   static async getStreamsByIds(ids) {
     try {
-      // Use POST for large ID lists to avoid URL length limitations
+
       if (ids.length > 50) {
         const response = await request(`${host}/api/channels/streams/by-ids/`, {
           method: 'POST',
@@ -3827,7 +3692,7 @@ export default class API {
         });
         return response;
       } else {
-        // Use GET for small ID lists for backward compatibility
+
         const params = new URLSearchParams();
         params.append('ids', ids.join(','));
         const response = await request(
@@ -3837,13 +3702,13 @@ export default class API {
       }
     } catch (e) {
       errorNotification('Failed to retrieve streams by IDs', e);
-      throw e; // Re-throw to allow proper error handling in calling code
+      throw e;
     }
   }
 
   static async getChannelsByUUIDs(uuids) {
     try {
-      // Use POST for large lists
+
       const response = await request(
         `${host}/api/channels/channels/by-uuids/`,
         {
@@ -3858,7 +3723,6 @@ export default class API {
     }
   }
 
-  // VOD Methods
   static async getMovies(params = new URLSearchParams()) {
     try {
       const response = await request(
@@ -3866,7 +3730,7 @@ export default class API {
       );
       return response;
     } catch (e) {
-      // Don't show error notification for "Invalid page" errors as they're handled gracefully
+
       const isInvalidPage =
         e.body?.detail?.includes('Invalid page') ||
         e.message?.includes('Invalid page');
@@ -3885,7 +3749,7 @@ export default class API {
       );
       return response;
     } catch (e) {
-      // Don't show error notification for "Invalid page" errors as they're handled gracefully
+
       const isInvalidPage =
         e.body?.detail?.includes('Invalid page') ||
         e.message?.includes('Invalid page');
@@ -3914,7 +3778,6 @@ export default class API {
       console.error('Error body:', e.body);
       console.error('Error message:', e.message);
 
-      // Don't show error notification for "Invalid page" errors as they're handled gracefully
       const isInvalidPage =
         e.body?.detail?.includes('Invalid page') ||
         e.message?.includes('Invalid page');
@@ -3999,7 +3862,6 @@ export default class API {
     }
   }
 
-  // silent drops the toast for background polls; a cursor asks only for new bytes.
   static async getLogFile(name, { silent = false, cursor = null } = {}) {
     try {
       const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
@@ -4049,14 +3911,6 @@ export default class API {
     }
   }
 
-  // ─────────────────────────────
-  // System Notifications
-  // ─────────────────────────────
-
-  /**
-   * Get all active notifications for the current user
-   * @param {boolean} includeDismissed - Whether to include already dismissed notifications
-   */
   static async getNotifications(includeDismissed = false) {
     try {
       const params = new URLSearchParams();
@@ -4067,7 +3921,6 @@ export default class API {
         `${host}/api/core/notifications/?${params.toString()}`
       );
 
-      // Update the store with fetched notifications
       const { default: useNotificationsStore } =
         await import('./store/notifications');
       useNotificationsStore.getState().setNotifications(response.notifications);
@@ -4078,29 +3931,22 @@ export default class API {
     }
   }
 
-  // Get unread notification count
   static async getNotificationCount() {
     try {
       const response = await request(`${host}/api/core/notifications/count/`);
 
-      // Update the store with the count
       const { default: useNotificationsStore } =
         await import('./store/notifications');
       useNotificationsStore.getState().setUnreadCount(response.unread_count);
 
       return response;
     } catch (e) {
-      // Silent fail for count - not critical
+
       console.error('Failed to get notification count:', e);
       return { unread_count: 0 };
     }
   }
 
-  /**
-   * Dismiss a specific notification
-   * @param {number} notificationId - The notification ID to dismiss
-   * @param {string} actionTaken - Optional action taken (e.g., 'applied', 'ignored')
-   */
   static async dismissNotification(notificationId, actionTaken = null) {
     try {
       const body = {};
@@ -4116,7 +3962,6 @@ export default class API {
         }
       );
 
-      // Update the store
       const { default: useNotificationsStore } =
         await import('./store/notifications');
       useNotificationsStore
@@ -4129,7 +3974,6 @@ export default class API {
     }
   }
 
-  // Dismiss all notifications
   static async dismissAllNotifications() {
     try {
       const response = await request(
@@ -4139,7 +3983,6 @@ export default class API {
         }
       );
 
-      // Update the store
       const { default: useNotificationsStore } =
         await import('./store/notifications');
       useNotificationsStore.getState().dismissAllNotifications();
@@ -4232,7 +4075,7 @@ export default class API {
   }
 
   static async setConnectSubscriptions(integrationId, subscriptions) {
-    // subscriptions: [{ event, enabled, payload_template }]
+
     console.log(subscriptions);
     try {
       const response = await request(
@@ -4313,7 +4156,7 @@ export default class API {
 
   static async updateEpgSourceSettings(sourceId, settings) {
     try {
-      // Read current custom_properties from the store to merge, not replace
+
       const epgs = useEPGsStore.getState().epgs;
       const source = epgs[sourceId];
       const cp = { ...(source?.custom_properties || {}), ...settings };

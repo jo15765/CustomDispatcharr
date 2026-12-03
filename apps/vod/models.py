@@ -24,8 +24,6 @@ def _clamp_vod_char_field(obj, field_name, *, label):
 
 class VODLogoQuerySet(models.QuerySet):
     def bulk_create(self, objs, *args, **kwargs):
-        # bulk_create bypasses Model.save(); clamp names here so provider
-        # movie/series titles longer than varchar(255) cannot abort VOD ingest.
         for obj in objs:
             _clamp_vod_char_field(obj, "name", label="Logo name")
         return super().bulk_create(objs, *args, **kwargs)
@@ -76,11 +74,8 @@ class VODCategory(models.Model):
 
     @classmethod
     def bulk_create_and_fetch(cls, objects, ignore_conflicts=False):
-        # Perform the bulk create operation
         cls.objects.bulk_create(objects, ignore_conflicts=ignore_conflicts)
 
-        # Use the unique fields to fetch the created objects
-        # Since we have unique_together on ('name', 'category_type'), we need both fields
         filter_conditions = []
         for obj in objects:
             filter_conditions.append(
@@ -88,7 +83,6 @@ class VODCategory(models.Model):
             )
 
         if filter_conditions:
-            # Combine all conditions with OR
             combined_condition = filter_conditions[0]
             for condition in filter_conditions[1:]:
                 combined_condition |= condition
@@ -139,10 +133,8 @@ class Series(models.Model):
     genre = models.CharField(max_length=255, blank=True, null=True)
     logo = models.ForeignKey(VODLogo, on_delete=models.SET_NULL, null=True, blank=True, related_name='series')
 
-    # Metadata IDs for deduplication - unique per language when present
     tmdb_id = models.CharField(max_length=50, blank=True, null=True, db_index=True, help_text="TMDB ID for metadata")
     imdb_id = models.CharField(max_length=50, blank=True, null=True, db_index=True, help_text="IMDB ID for metadata")
-    # '' rather than NULL so untagged rows collide in the unique constraints
     language = models.CharField(
         max_length=2,
         blank=True,
@@ -150,7 +142,6 @@ class Series(models.Model):
         help_text="ISO 639-1 language assigned by the source category; empty when untagged",
     )
 
-    # Additional metadata and properties
     custom_properties = models.JSONField(blank=True, null=True, help_text='Additional metadata and properties for the series')
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -162,8 +153,6 @@ class Series(models.Model):
         verbose_name = 'Series'
         verbose_name_plural = 'Series'
         ordering = ['name']
-        # Identity is (external ID, language), falling back to
-        # (name, year, language) when no external IDs are present
         constraints = [
             models.UniqueConstraint(
                 fields=['tmdb_id', 'language'],
@@ -203,10 +192,8 @@ class Movie(models.Model):
     duration_secs = models.IntegerField(blank=True, null=True, help_text="Duration in seconds")
     logo = models.ForeignKey(VODLogo, on_delete=models.SET_NULL, null=True, blank=True, related_name='movie')
 
-    # Metadata IDs for deduplication - unique per language when present
     tmdb_id = models.CharField(max_length=50, blank=True, null=True, db_index=True, help_text="TMDB ID for metadata")
     imdb_id = models.CharField(max_length=50, blank=True, null=True, db_index=True, help_text="IMDB ID for metadata")
-    # '' rather than NULL so untagged rows collide in the unique constraints
     language = models.CharField(
         max_length=2,
         blank=True,
@@ -220,7 +207,6 @@ class Movie(models.Model):
         help_text="Whether this movie contains adult content",
     )
 
-    # Additional metadata and properties
     custom_properties = models.JSONField(blank=True, null=True, help_text='Additional metadata and properties for the movie')
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -232,8 +218,6 @@ class Movie(models.Model):
         verbose_name = 'Movie'
         verbose_name_plural = 'Movies'
         ordering = ['name']
-        # Identity is (external ID, language), falling back to
-        # (name, year, language) when no external IDs are present
         constraints = [
             models.UniqueConstraint(
                 fields=['tmdb_id', 'language'],
@@ -271,16 +255,13 @@ class Episode(models.Model):
     rating = models.CharField(max_length=10, blank=True, null=True)
     duration_secs = models.IntegerField(blank=True, null=True, help_text="Duration in seconds")
 
-    # Episode specific fields
     series = models.ForeignKey(Series, on_delete=models.CASCADE, related_name='episodes')
     season_number = models.IntegerField(blank=True, null=True)
     episode_number = models.IntegerField(blank=True, null=True)
 
-    # Metadata IDs
     tmdb_id = models.CharField(max_length=50, blank=True, null=True, help_text="TMDB ID for metadata", db_index=True)
     imdb_id = models.CharField(max_length=50, blank=True, null=True, help_text="IMDB ID for metadata", db_index=True)
 
-    # Custom properties for episode
     custom_properties = models.JSONField(blank=True, null=True, help_text="Custom properties for this episode")
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -299,7 +280,6 @@ class Episode(models.Model):
         return f"{self.series.name} - {season_ep} - {self.name}"
 
 
-# New relation models to link M3U accounts with VOD content
 
 class M3USeriesRelation(models.Model):
     """Links M3U accounts to Series with provider-specific information"""
@@ -307,11 +287,9 @@ class M3USeriesRelation(models.Model):
     series = models.ForeignKey(Series, on_delete=models.CASCADE, related_name='m3u_relations')
     category = models.ForeignKey(VODCategory, on_delete=models.SET_NULL, null=True, blank=True)
 
-    # Provider-specific fields - renamed to avoid clash with series ForeignKey
     external_series_id = models.CharField(max_length=255, help_text="External series ID from M3U provider")
     custom_properties = models.JSONField(blank=True, null=True, help_text="Provider-specific data")
 
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_episode_refresh = models.DateTimeField(blank=True, null=True, help_text="Last time episodes were refreshed")
@@ -332,14 +310,11 @@ class M3UMovieRelation(models.Model):
     movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name='m3u_relations')
     category = models.ForeignKey(VODCategory, on_delete=models.SET_NULL, null=True, blank=True)
 
-    # Streaming information (provider-specific)
     stream_id = models.CharField(max_length=255, help_text="External stream ID from M3U provider")
     container_extension = models.CharField(max_length=10, blank=True, null=True)
 
-    # Provider-specific data
     custom_properties = models.JSONField(blank=True, null=True, help_text="Provider-specific data like quality, language, etc.")
 
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_advanced_refresh = models.DateTimeField(blank=True, null=True, help_text="Last time advanced data was fetched from provider")
@@ -397,14 +372,11 @@ class M3UEpisodeRelation(models.Model):
         help_text="The series relation this episode relation belongs to. CASCADE ensures cleanup when the series relation is removed."
     )
 
-    # Streaming information (provider-specific)
     stream_id = models.CharField(max_length=255, help_text="External stream ID from M3U provider")
     container_extension = models.CharField(max_length=10, blank=True, null=True)
 
-    # Provider-specific data
     custom_properties = models.JSONField(blank=True, null=True, help_text="Provider-specific data like quality, language, etc.")
 
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_seen = models.DateTimeField(default=timezone.now, help_text="Last time this relation was seen during VOD scan")
@@ -458,7 +430,6 @@ class M3UVODCategoryRelation(models.Model):
 
     custom_properties = models.JSONField(blank=True, null=True, help_text="Provider-specific data like quality, language, etc.")
 
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -2,10 +2,8 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ConnectionSecurityPanel from '../ConnectionSecurityPanel';
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Badge: ({ children, color, variant, size }) => (
     <span
@@ -47,38 +45,28 @@ vi.mock('@mantine/core', () => ({
 
 import useSettingsStore from '../../../../store/settings.jsx';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
 const setupStore = (environment = {}) => {
   vi.mocked(useSettingsStore).mockImplementation((sel) => sel({ environment }));
 };
 
-/** Find the service card (Paper) whose subtree contains a Text matching `name` */
 const getServiceCard = (name) => {
   const papers = screen.getAllByTestId('paper');
   return papers.find((p) => within(p).queryByText(name));
 };
 
-/** Get all badges within a named service card */
 const getBadgesIn = (serviceName) =>
   within(getServiceCard(serviceName)).getAllByTestId('badge');
 
-/** Get all tooltips within a named service card */
 const getTooltipsIn = (serviceName) =>
   within(getServiceCard(serviceName)).getAllByTestId('tooltip');
 
-/** Find a badge by its exact text content within a service card */
 const getBadgeByText = (serviceName, text) =>
   getBadgesIn(serviceName).find((b) => b.textContent === text);
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('ConnectionSecurityPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Top-level rendering ──────────────────────────────────────────────────────
 
   describe('top-level rendering', () => {
     it('renders the introductory description text', () => {
@@ -98,8 +86,6 @@ describe('ConnectionSecurityPanel', () => {
       expect(getServiceCard('PostgreSQL')).toBeTruthy();
     });
   });
-
-  // ── RedisStatus — TLS disabled ───────────────────────────────────────────────
 
   describe('RedisStatus — TLS disabled (default)', () => {
     beforeEach(() => {
@@ -163,8 +149,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── RedisStatus — TLS enabled, verify=true, mtls=false ──────────────────────
-
   describe('RedisStatus — TLS enabled, verify=true, mtls=false', () => {
     beforeEach(() => {
       setupStore({ redis_tls: { enabled: true, verify: true, mtls: false } });
@@ -211,8 +195,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── RedisStatus — TLS enabled, verify=false ──────────────────────────────────
-
   describe('RedisStatus — TLS enabled, verify=false', () => {
     beforeEach(() => {
       setupStore({ redis_tls: { enabled: true, verify: false, mtls: false } });
@@ -238,8 +220,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── RedisStatus — TLS enabled, mtls=true ─────────────────────────────────────
-
   describe('RedisStatus — TLS enabled, mtls=true', () => {
     beforeEach(() => {
       setupStore({ redis_tls: { enabled: true, verify: true, mtls: true } });
@@ -264,8 +244,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── RedisStatus — redis_tls undefined ────────────────────────────────────────
-
   describe('RedisStatus — redis_tls undefined', () => {
     it('falls back to defaults (Disabled/Off/Inactive, all gray)', () => {
       setupStore({});
@@ -279,8 +257,6 @@ describe('ConnectionSecurityPanel', () => {
       expect(getBadgeByText('Redis', 'Inactive').dataset.color).toBe('gray');
     });
   });
-
-  // ── PostgresStatus — TLS disabled ───────────────────────────────────────────
 
   describe('PostgresStatus — TLS disabled (default)', () => {
     beforeEach(() => {
@@ -326,8 +302,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── PostgresStatus — ssl_mode=verify-full ───────────────────────────────────
-
   describe('PostgresStatus — ssl_mode=verify-full', () => {
     beforeEach(() => {
       setupStore({
@@ -354,8 +328,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── PostgresStatus — ssl_mode=verify-ca ─────────────────────────────────────
-
   describe('PostgresStatus — ssl_mode=verify-ca', () => {
     beforeEach(() => {
       setupStore({
@@ -379,8 +351,6 @@ describe('ConnectionSecurityPanel', () => {
       ).toBeTruthy();
     });
   });
-
-  // ── PostgresStatus — ssl_mode=require (other/fallback) ──────────────────────
 
   describe('PostgresStatus — ssl_mode=require (other)', () => {
     beforeEach(() => {
@@ -406,8 +376,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── PostgresStatus — TLS enabled, ssl_mode absent ───────────────────────────
-
   describe('PostgresStatus — TLS enabled, ssl_mode absent', () => {
     it('shows Verification Mode badge as "Off" with gray color', () => {
       setupStore({ postgres_tls: { enabled: true, mtls: false } });
@@ -420,8 +388,6 @@ describe('ConnectionSecurityPanel', () => {
       expect(offBadge.dataset.color).toBe('gray');
     });
   });
-
-  // ── PostgresStatus — mtls=true ───────────────────────────────────────────────
 
   describe('PostgresStatus — mtls=true', () => {
     beforeEach(() => {
@@ -449,8 +415,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── PostgresStatus — mtls=false while TLS enabled ───────────────────────────
-
   describe('PostgresStatus — mtls=false while TLS enabled', () => {
     it('shows Mutual TLS badge as "Inactive" with gray color', () => {
       setupStore({
@@ -476,8 +440,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── PostgresStatus — postgres_tls undefined ──────────────────────────────────
-
   describe('PostgresStatus — postgres_tls undefined', () => {
     it('falls back to all defaults (Disabled/Off/Inactive, all gray)', () => {
       setupStore({});
@@ -496,8 +458,6 @@ describe('ConnectionSecurityPanel', () => {
     });
   });
 
-  // ── Both services — independent state ────────────────────────────────────────
-
   describe('both services — independent badge state', () => {
     it('Redis and PostgreSQL badges reflect their own configs independently', () => {
       setupStore({
@@ -506,7 +466,6 @@ describe('ConnectionSecurityPanel', () => {
       });
       render(<ConnectionSecurityPanel />);
 
-      // Redis: enabled → green Enabled, verify=false → yellow Off, mtls=true → green Active
       expect(getBadgeByText('Redis', 'Enabled').dataset.color).toBe('green');
       expect(
         within(getServiceCard('Redis'))
@@ -515,7 +474,6 @@ describe('ConnectionSecurityPanel', () => {
       ).toBe('yellow');
       expect(getBadgeByText('Redis', 'Active').dataset.color).toBe('green');
 
-      // Postgres: disabled → all gray/Off/Inactive
       expect(getBadgeByText('PostgreSQL', 'Disabled').dataset.color).toBe(
         'gray'
       );
@@ -529,8 +487,6 @@ describe('ConnectionSecurityPanel', () => {
       );
     });
   });
-
-  // ── TlsOption description text ────────────────────────────────────────────────
 
   describe('TlsOption description text', () => {
     beforeEach(() => {

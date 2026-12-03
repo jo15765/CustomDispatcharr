@@ -67,8 +67,6 @@ def get_group_relation_for_channel(channel):
     except ChannelGroupM3UAccount.DoesNotExist:
         pass
 
-    # group_override may be stored as int or str; compare as strings so
-    # the match is type-agnostic.
     target = str(channel.channel_group_id)
     for rel in ChannelGroupM3UAccount.objects.filter(
         m3u_account_id=channel.auto_created_by_id
@@ -149,9 +147,6 @@ def assign_compact_numbers_for_channels(channel_ids):
     if not channels:
         return {}
 
-    # Group channels by (account_id, group_id) so each unique pair's
-    # ChannelGroupM3UAccount is resolved with a single SELECT rather than
-    # one per channel.
     by_pair = {}
     for ch in channels:
         if _channel_has_number_override(ch):
@@ -170,10 +165,6 @@ def assign_compact_numbers_for_channels(channel_ids):
     for rel in relations_qs:
         relations_by_pair[(rel.m3u_account_id, rel.channel_group_id)] = rel
 
-    # Override fallback: pairs the direct lookup missed carry an override-
-    # target channel_group_id. Resolve them with one extra query over the
-    # unresolved accounts (not one per pair), so the common path keeps its
-    # single narrow query.
     unresolved = [k for k in pair_keys if k not in relations_by_pair]
     if unresolved:
         override_relations = {}
@@ -200,9 +191,6 @@ def assign_compact_numbers_for_channels(channel_ids):
             continue
         by_relation[rel.id] = (rel, group_channels)
 
-    # Group by account so writes share the `refresh_single_m3u_account`
-    # lock used by sync_auto_channels and the manual repack endpoint.
-    # If sync is in flight for an account, defer to it.
     by_account = {}
     for rel, group_channels in by_relation.values():
         by_account.setdefault(rel.m3u_account_id, []).append(
@@ -224,9 +212,6 @@ def assign_compact_numbers_for_channels(channel_ids):
                     results[ch.id] = None
             continue
 
-        # try/finally release: the Redis lock is not transactional, so a
-        # transaction.on_commit release would leak the lock when an
-        # outer atomic rolls back, blocking subsequent syncs until TTL.
         try:
             with transaction.atomic():
                 for rel, group_channels in account_pairs:
@@ -307,8 +292,6 @@ def _repack_inner(group_relation):
         else None
     )
 
-    # Match the override target group too: channels created under an
-    # override live under the target's id, not the source group's.
     group_ids = {group_id}
     override_group_id = cp.get("group_override")
     if override_group_id:
@@ -321,15 +304,6 @@ def _repack_inner(group_relation):
                 group_relation.id,
             )
 
-    # Known limitation: if two source groups on the same account override
-    # into the SAME target group, their channels are indistinguishable
-    # here (channels carry no source-group back-reference), so each repack
-    # renumbers the shared target's channels into its own range.
-    # order_by("id") makes the pack deterministic. Without it the query
-    # returns rows in unspecified physical order, which shifts after the
-    # renumber's own UPDATEs and autovacuum, so the default "provider" sort
-    # below would repack channels into different numbers on every sync.
-    # id order is creation order, which tracks the provider stream order.
     channels = list(
         Channel.objects.filter(
             auto_created=True,
@@ -349,10 +323,6 @@ def _repack_inner(group_relation):
         else:
             visible.append(ch)
 
-    # Sort the visible set by the group's configured channel_sort_order.
-    # Provider order (the default) keeps the id order from the query above.
-    # Each explicit sort carries c.id as a secondary key so equal values
-    # (e.g. blank tvg_id) break ties deterministically instead of churning.
     if sort_order == "name":
         visible.sort(
             key=lambda c: (natural_sort_key(c.name or ""), c.id),
@@ -369,9 +339,6 @@ def _repack_inner(group_relation):
             reverse=sort_reverse,
         )
 
-    # Exclude every channel in this group: the pinned channel's raw value
-    # is irrelevant (the override is reserved globally and cleared below).
-    # Scope to the group's range when bounded to keep the set small.
     affected_ids = [c.id for c in (visible + hidden + pinned)]
     reserved = build_reserved_set(
         exclude_channel_ids=affected_ids,
@@ -411,9 +378,6 @@ def _repack_inner(group_relation):
         )
         released_count = len(hidden_with_num)
 
-    # Pinned channels: clear raw channel_number. The override controls
-    # their effective number; leaving a stale raw value would pollute
-    # uniqueness checks and could resurrect on override clear.
     pinned_with_num = [c for c in pinned if c.channel_number is not None]
     if pinned_with_num:
         for c in pinned_with_num:

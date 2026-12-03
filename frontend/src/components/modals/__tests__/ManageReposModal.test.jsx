@@ -7,12 +7,10 @@ import {
 } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../store/plugins.jsx', () => ({
   usePluginStore: vi.fn(),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -23,7 +21,6 @@ vi.mock('../../../utils/pages/PluginsUtils.js', () => ({
   updatePluginRepoSettings: vi.fn(),
 }));
 
-// ── ConfirmationDialog mock ────────────────────────────────────────────────────
 vi.mock('../../ConfirmationDialog.jsx', () => ({
   default: ({ opened, onClose, onConfirm, title, confirmLabel }) =>
     opened ? (
@@ -39,7 +36,6 @@ vi.mock('../../ConfirmationDialog.jsx', () => ({
     ) : null,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   KeyRound: () => <svg data-testid="icon-key-round" />,
   GitBranch: () => <svg data-testid="icon-git-branch" />,
@@ -49,7 +45,6 @@ vi.mock('lucide-react', () => ({
   Trash2: () => <svg data-testid="icon-trash-2" />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, title, color, variant }) => (
     <button
@@ -139,7 +134,6 @@ vi.mock('@mantine/core', () => ({
   Tooltip: ({ children }) => children,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ManageReposModal from '../ManageReposModal';
 import { usePluginStore } from '../../../store/plugins.jsx';
 import { showNotification } from '../../../utils/notificationUtils.js';
@@ -149,7 +143,6 @@ import {
   updatePluginRepoSettings,
 } from '../../../utils/pages/PluginsUtils.js';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeRepo = (overrides = {}) => ({
   id: 1,
   name: 'Main Repo',
@@ -199,8 +192,6 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ManageReposModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -211,8 +202,6 @@ describe('ManageReposModal', () => {
     vi.mocked(updatePluginRepoSettings).mockResolvedValue(undefined);
     vi.mocked(previewPluginRepo).mockResolvedValue(null);
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -232,8 +221,6 @@ describe('ManageReposModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Settings load ──────────────────────────────────────────────────────────
 
   describe('settings load', () => {
     it('calls getPluginRepoSettings when opened', async () => {
@@ -258,8 +245,6 @@ describe('ManageReposModal', () => {
       });
     });
   });
-
-  // ── Repos list ─────────────────────────────────────────────────────────────
 
   describe('repos list', () => {
     it('fetches repositories each time the modal opens, but not while closed', () => {
@@ -335,14 +320,12 @@ describe('ManageReposModal', () => {
     });
   });
 
-  // ── Refresh interval ───────────────────────────────────────────────────────
-
   describe('refresh interval', () => {
     it('calls updatePluginRepoSettings (debounced) when interval changes', async () => {
       vi.useFakeTimers();
       render(<ManageReposModal {...defaultProps()} />);
       await act(async () => {
-        await vi.runAllTimersAsync(); // flush loadRepoSettings
+        await vi.runAllTimersAsync();
       });
 
       fireEvent.change(screen.getByTestId('refresh-interval-input'), {
@@ -377,8 +360,6 @@ describe('ManageReposModal', () => {
       vi.useRealTimers();
     });
   });
-
-  // ── Edit public key ────────────────────────────────────────────────────────
 
   describe('edit public key', () => {
     it('shows key editor when Edit button is clicked', () => {
@@ -468,8 +449,6 @@ describe('ManageReposModal', () => {
     });
   });
 
-  // ── Delete repo ────────────────────────────────────────────────────────────
-
   describe('delete repo', () => {
     it('opens ConfirmationDialog when delete button is clicked', () => {
       setupStore({ repos: [makeRepo({ id: 1 })] });
@@ -514,8 +493,6 @@ describe('ManageReposModal', () => {
       });
     });
   });
-
-  // ── Add repository ─────────────────────────────────────────────────────────
 
   describe('add repository', () => {
     it('shows "Add Repository" button initially', () => {

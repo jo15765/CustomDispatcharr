@@ -6,27 +6,22 @@ import { showNotification } from '../../../utils/notificationUtils.js';
 import { useForm } from '@mantine/form';
 import * as API from '../../../utils/forms/ChannelGroupUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/ChannelGroupUtils.js', () => ({
   addChannelGroup: vi.fn(),
   updateChannelGroup: vi.fn(),
 }));
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 
-// ── Notification util mock ─────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Mantine form mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   isNotEmpty: vi.fn(() => (value) => (value ? null : 'Specify a name')),
   useForm: vi.fn(),
 }));
 
-// ── Mantine core mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Modal: ({ children, opened, onClose, title }) =>
     opened ? (
@@ -66,19 +61,12 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
 const makeGroup = (overrides = {}) => ({
   id: 1,
   name: 'Sports',
   ...overrides,
 });
 
-/**
- * Build a minimal useForm mock.
- * @param {string} nameValue - current value of the name field
- * @param {object} overrides  - override any form property
- */
 const makeFormMock = (nameValue = 'Sports', overrides = {}) => {
   const submitHandlers = [];
 
@@ -90,7 +78,7 @@ const makeFormMock = (nameValue = 'Sports', overrides = {}) => {
     getInputProps: vi.fn(() => ({ value: nameValue, onChange: vi.fn() })),
     onSubmit: vi.fn((handler) => {
       submitHandlers.push(handler);
-      // Return the event handler that <form onSubmit={}> receives
+
       return (e) => {
         e?.preventDefault?.();
         handler();
@@ -116,16 +104,10 @@ const renderForm = (props = {}) => {
   return render(<ChannelGroup {...defaults} {...props} />);
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ChannelGroup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders nothing when isOpen is false', () => {
@@ -158,8 +140,6 @@ describe('ChannelGroup', () => {
       );
     });
   });
-
-  // ── Add new group ──────────────────────────────────────────────────────────
 
   describe('adding a new group', () => {
     it('renders the name input', () => {
@@ -245,8 +225,6 @@ describe('ChannelGroup', () => {
     });
   });
 
-  // ── Edit existing group ────────────────────────────────────────────────────
-
   describe('editing an existing group', () => {
     it('calls updateChannelGroup with the group id and form values on submit', async () => {
       setupMocks({ canEdit: true });
@@ -297,8 +275,6 @@ describe('ChannelGroup', () => {
       expect(screen.queryByTestId('alert')).not.toBeInTheDocument();
     });
   });
-
-  // ── Non-editable group ─────────────────────────────────────────────────────
 
   describe('non-editable group (M3U associations)', () => {
     it('shows the alert warning when group cannot be edited', () => {
@@ -381,8 +357,6 @@ describe('ChannelGroup', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
   });
-
-  // ── onClose passthrough ────────────────────────────────────────────────────
 
   describe('modal close', () => {
     it('calls onClose when the modal X button is clicked', () => {

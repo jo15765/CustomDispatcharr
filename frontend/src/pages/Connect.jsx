@@ -99,7 +99,7 @@ export default function ConnectPage() {
         />
       </Box>
 
-      {/* Logs Section - Fixed at bottom, like SystemEvents on the Stats page */}
+      {}
       <Box
         style={{
           zIndex: 100,

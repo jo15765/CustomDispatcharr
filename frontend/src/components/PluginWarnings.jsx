@@ -3,10 +3,6 @@ import { Box, Text } from '@mantine/core';
 import { AlertTriangle, Info, OctagonAlert } from 'lucide-react';
 import dispatcharrLogo from '../images/logo.png';
 
-// Shared chrome for every plugin note/warning box: colored background,
-// matching border, a top-aligned icon, and small colored text. Each
-// exported variant below is just this shell with a fixed tone/icon, so
-// adding a new tone never means copy-pasting the box styling again.
 const TONES = {
   danger: {
     background: 'rgba(239, 68, 68, 0.1)',
@@ -102,9 +98,6 @@ export const PluginInfoNote = ({ children }) => (
   </PluginWarningBox>
 );
 
-// Message defaults to the import-restart notice; pass children to describe
-// a different restart trigger (e.g. a newly granted plugin capability)
-// without duplicating the box styling.
 export const PluginRestartWarning = ({ children }) => (
   <PluginWarningBox tone="restart" icon={<AlertTriangle size={16} />}>
     {children || (

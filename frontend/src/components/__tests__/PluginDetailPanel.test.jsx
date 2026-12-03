@@ -2,7 +2,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import PluginDetailPanel from '../PluginDetailPanel';
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../utils/components/pluginUtils.js', () => ({
   appVersionMeetsMaximum: vi.fn(),
   appVersionMeetsMinimum: vi.fn(),
@@ -15,7 +14,6 @@ vi.mock('../../utils/networkUtils.js', () => ({
   formatKB: vi.fn((kb) => `${kb} KB`),
 }));
 
-// ── Icon mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../icons.jsx', () => ({
   DiscordIcon: ({ size }) => (
     <svg data-testid="discord-icon" data-size={size} />
@@ -48,7 +46,6 @@ vi.mock('lucide-react', () => ({
   User: ({ size }) => <svg data-testid="icon-user" data-size={size} />,
 }));
 
-// ── Mantine core mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   ActionIcon: ({ children, href, target, rel, color }) => (
     <a
@@ -149,9 +146,6 @@ vi.mock('@mantine/core', async () => ({
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import {
   appVersionMeetsMaximum,
   appVersionMeetsMinimum,
@@ -159,10 +153,6 @@ import {
   buildCompatibilityTooltip,
   buildVersionSelectItems,
 } from '../../utils/components/pluginUtils.js';
-
-// ──────────────────────────────────────────────────────────────────────────────
-// Factories & helpers
-// ──────────────────────────────────────────────────────────────────────────────
 
 const makeVersion = (version, overrides = {}) => ({
   version,
@@ -216,19 +206,15 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('PluginDetailPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // default: every compareVersions call returns 0 (versions equal) unless
-    // individual tests override it
+
     vi.mocked(appVersionMeetsMinimum).mockReturnValue(true);
     vi.mocked(appVersionMeetsMaximum).mockReturnValue(true);
     vi.mocked(compareVersions).mockReturnValue(0);
     vi.mocked(buildCompatibilityTooltip).mockReturnValue('1.0.0 or newer');
-    // default: buildVersionSelectItems returns two standard items so that
-    // any test rendering the version select has populated options
+
     vi.mocked(buildVersionSelectItems).mockReturnValue([
       { value: '2.0.0', label: 'v2.0.0 (latest)', disabled: false },
       { value: '1.0.0', label: 'v1.0.0', disabled: false },
@@ -258,8 +244,6 @@ describe('PluginDetailPanel', () => {
     expect(props.onInstall).toHaveBeenCalled();
     expect(props.onUninstall).not.toHaveBeenCalled();
   });
-
-  // ── Loading & error states ─────────────────────────────────────────────────
 
   describe('loading and error states', () => {
     it('shows a loader when detailLoading is true', () => {
@@ -291,8 +275,6 @@ describe('PluginDetailPanel', () => {
     });
   });
 
-  // ── Description ───────────────────────────────────────────────────────────
-
   describe('description', () => {
     it('renders manifest description', () => {
       render(<PluginDetailPanel {...defaultProps()} />);
@@ -315,8 +297,6 @@ describe('PluginDetailPanel', () => {
       expect(screen.queryByRole('link', { name: 'MIT' })).not.toBeInTheDocument();
     });
   });
-
-  // ── Author & license metadata ──────────────────────────────────────────────
 
   describe('author and license metadata', () => {
     it('renders author metadata without an information badge', () => {
@@ -351,8 +331,6 @@ describe('PluginDetailPanel', () => {
     });
   });
 
-  // ── Deprecated alert ───────────────────────────────────────────────────────
-
   describe('deprecated alert', () => {
     it('shows deprecated alert when deprecated is true', () => {
       render(
@@ -373,8 +351,6 @@ describe('PluginDetailPanel', () => {
     });
   });
 
-  // ── Version select ─────────────────────────────────────────────────────────
-
   describe('version select', () => {
     it('renders the version select when versions exist', () => {
       render(<PluginDetailPanel {...defaultProps()} />);
@@ -392,7 +368,7 @@ describe('PluginDetailPanel', () => {
 
     it('renders options from buildVersionSelectItems return value', () => {
       render(<PluginDetailPanel {...defaultProps()} />);
-      // default mock returns v2.0.0 (latest) and v1.0.0
+
       expect(screen.getByText('v2.0.0 (latest)')).toBeInTheDocument();
       expect(screen.getByText('v1.0.0')).toBeInTheDocument();
     });
@@ -487,8 +463,6 @@ describe('PluginDetailPanel', () => {
       expect(onVersionChange).toHaveBeenCalledWith('1.0.0');
     });
   });
-
-  // ── Install button ─────────────────────────────────────────────────────────
 
   describe('install button', () => {
     it('shows "Install" button when plugin is not installed', () => {
@@ -636,9 +610,9 @@ describe('PluginDetailPanel', () => {
     });
 
     it('shows "Incompatible" when version does not meet min requirement', () => {
-      // selMeetsMin=false: appVersion < min_dispatcharr_version
+
       vi.mocked(compareVersions).mockImplementation((a, b) => {
-        // appVersion (1.5.0) vs min (2.0.0): return negative
+
         if (a === '1.5.0' && b === '2.0.0') return -1;
         return 0;
       });
@@ -653,8 +627,6 @@ describe('PluginDetailPanel', () => {
       expect(screen.getByTestId('button')).toHaveTextContent('Incompatible');
     });
   });
-
-  // ── Compatibility warning ──────────────────────────────────────────────────
 
   describe('compatibility warning', () => {
     it('shows compatibility warning tooltip when version is incompatible and not same as installed', () => {
@@ -680,12 +652,10 @@ describe('PluginDetailPanel', () => {
     });
   });
 
-  // ── Version detail table ───────────────────────────────────────────────────
-
   describe('version detail table', () => {
     it('renders build timestamp', () => {
       render(<PluginDetailPanel {...defaultProps()} />);
-      // The date is locale-formatted; just check the "Built" label exists
+
       expect(screen.getByText('Built')).toBeInTheDocument();
     });
 
@@ -820,8 +790,6 @@ describe('PluginDetailPanel', () => {
     });
   });
 
-  // ── buildVersionSelectItems integration ───────────────────────────────────
-
   describe('buildVersionSelectItems integration', () => {
     it('passes manifest.latest.version to buildVersionSelectItems', () => {
       const detail = makeDetail({ latest: { version: '2.0.0' } });
@@ -829,8 +797,8 @@ describe('PluginDetailPanel', () => {
       expect(buildVersionSelectItems).toHaveBeenCalledWith(
         detail.manifest.versions,
         '2.0.0',
-        null, // installedVersion from defaultProps
-        false // installedVersionIsPrerelease from defaultProps
+        null,
+        false
       );
     });
 
@@ -840,8 +808,8 @@ describe('PluginDetailPanel', () => {
       expect(buildVersionSelectItems).toHaveBeenCalledWith(
         detail.manifest.versions,
         undefined,
-        null, // installedVersion from defaultProps
-        false // installedVersionIsPrerelease from defaultProps
+        null,
+        false
       );
     });
 

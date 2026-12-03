@@ -21,8 +21,6 @@ from .handlers.script import ScriptHandler
 class IntegrationViewSet(viewsets.ModelViewSet):
     queryset = Integration.objects.all()
     serializer_class = IntegrationSerializer
-    # Integrations expose webhook URLs / script paths in config; admin only.
-    # A class-level policy applies to every action, including ones added later.
     permission_classes = [IsAdmin]
 
     @action(detail=True, methods=["get"], url_path="subscriptions")
@@ -79,8 +77,6 @@ class IntegrationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Validate incoming items using serializer (without integration field)
-        # We'll attach the integration explicitly
         valid_events = set(evt for evt, _ in EventSubscription.EVENT_CHOICES)
         incoming = []
         for item in data:
@@ -95,7 +91,6 @@ class IntegrationViewSet(viewsets.ModelViewSet):
                     {"detail": f"Invalid event: {event}"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            # Only accept payload_template when the integration is a webhook
             payload_template = item.get("payload_template") if integration.type == "webhook" else None
             incoming.append(
                 {
@@ -107,12 +102,10 @@ class IntegrationViewSet(viewsets.ModelViewSet):
 
         incoming_events = {s["event"] for s in incoming}
 
-        # Delete subscriptions that are no longer present
         EventSubscription.objects.filter(integration=integration).exclude(
             event__in=incoming_events
         ).delete()
 
-        # Upsert incoming subscriptions
         updated = []
         for sub in incoming:
             obj, _created = EventSubscription.objects.update_or_create(
@@ -138,7 +131,6 @@ class IntegrationViewSet(viewsets.ModelViewSet):
         except Integration.DoesNotExist:
             return Response({"detail": "Integration not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        # Build a dummy payload similar to system events
         now = timezone.now().isoformat()
         dummy_payload = {
             "event": "test",
@@ -152,7 +144,6 @@ class IntegrationViewSet(viewsets.ModelViewSet):
             "test": True,
         }
 
-        # Choose handler based on saved type
         if integration.type == "webhook":
             handler = WebhookHandler(integration, None, dummy_payload)
         elif integration.type == "script":
@@ -196,7 +187,6 @@ class DeliveryLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = DeliveryLogSerializer
     filter_backends = [DjangoFilterBackend]
 
-    # Support server-side pagination with page_size query param
     class ConnectLogsPagination(PageNumberPagination):
         page_size = 50
         page_size_query_param = "page_size"
@@ -207,7 +197,6 @@ class DeliveryLogViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
 
-        # Optional filters: integration id and type
         integration_id = self.request.query_params.get("integration")
         if integration_id:
             qs = qs.filter(subscription__integration_id=integration_id)

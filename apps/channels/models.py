@@ -20,7 +20,6 @@ from apps.accounts.models import User
 
 logger = logging.getLogger(__name__)
 
-# If you have an M3UAccount model in apps.m3u, you can still import it:
 from apps.m3u.models import M3UAccount
 from apps.m3u.connection_pool import (
     pool_has_capacity_for_profile,
@@ -29,7 +28,6 @@ from apps.m3u.connection_pool import (
 )
 
 
-# Add fallback functions if Redis isn't available
 def get_total_viewers(channel_id):
     """Get viewer count from Redis or return 0 if Redis isn't available"""
     redis_client = RedisClient.get_client()
@@ -84,7 +82,6 @@ class ChannelGroup(models.Model):
         )
 
     def related_channels(self):
-        # local import if needed to avoid cyc. Usually fine in a single file though
         return Channel.objects.filter(channel_group=self)
 
     def __str__(self):
@@ -160,7 +157,6 @@ class Stream(models.Model):
         help_text="Provider channel number (XC num or M3U tvg-chno) for ordering - supports decimals like 2.1"
     )
 
-    # Stream statistics fields
     stream_stats = models.JSONField(
         null=True,
         blank=True,
@@ -173,7 +169,6 @@ class Stream(models.Model):
         db_index=True
     )
 
-    # Populated at import from tv_archive / tv_archive_duration.
     is_catchup = models.BooleanField(
         default=False,
         db_index=True,
@@ -191,7 +186,6 @@ class Stream(models.Model):
     )
 
     class Meta:
-        # If you use m3u_account, you might do unique_together = ('name','url','m3u_account')
         verbose_name = "Stream"
         verbose_name_plural = "Streams"
         ordering = ["-updated_at"]
@@ -213,8 +207,6 @@ class Stream(models.Model):
         if keys is None:
             keys = parse_m3u_hash_keys(CoreSettings.get_m3u_hash_key())
 
-        # For XC accounts, use stream_id instead of url when 'url' is in the hash keys
-        # This ensures credential/URL changes don't break stream identity
         effective_url = url
         use_stream_id = account_type == 'XC' and stream_id and 'url' in keys
         if use_stream_id:
@@ -224,35 +216,29 @@ class Stream(models.Model):
 
         hash_parts = {key: stream_parts[key] for key in keys if key in stream_parts}
 
-        # When using stream_id instead of URL, we MUST include m3u_id to prevent
-        # collisions across different XC accounts (stream_id is only unique per account)
         if use_stream_id and 'm3u_id' not in hash_parts:
             hash_parts['m3u_id'] = m3u_id
 
-        # Serialize and hash the dictionary
         serialized_obj = json.dumps(
             hash_parts, sort_keys=True
-        )  # sort_keys ensures consistent ordering
+        )
         hash_object = hashlib.sha256(serialized_obj.encode())
         return hash_object.hexdigest()
 
     @classmethod
     def update_or_create_by_hash(cls, hash_value, **fields_to_update):
         try:
-            # Try to find the Stream object with the given hash
             stream = cls.objects.get(stream_hash=hash_value)
-            # If it exists, update the fields
             for field, value in fields_to_update.items():
                 setattr(stream, field, value)
-            stream.save()  # Save the updated object
-            return stream, False  # False means it was updated, not created
+            stream.save()
+            return stream, False
         except cls.DoesNotExist:
-            # If it doesn't exist, create a new object with the given hash
             fields_to_update["stream_hash"] = (
-                hash_value  # Make sure the hash field is set
+                hash_value
             )
             stream = cls.objects.create(**fields_to_update)
-            return stream, True  # True means it was created
+            return stream, True
 
     def get_stream_profile(self):
         """
@@ -315,8 +301,6 @@ class Stream(models.Model):
                     self.id,
                     preferred_profile_id,
                 )
-                # Same claim as release_stream: GETDEL the key, then only the
-                # caller that removes m3u_profile decrements the slot.
                 worker_id = (
                     f"{self.stream_hash}.p{preferred_profile_id}"
                     if self.stream_hash
@@ -381,7 +365,6 @@ class Stream(models.Model):
                     log_label=f"Stream {self.id}",
                 )
 
-        # Retrieve the M3U account associated with the stream.
         m3u_account = self.m3u_account
         m3u_profiles = m3u_account.profiles.all()
         default_profile = next((obj for obj in m3u_profiles if obj.is_default), None)
@@ -391,18 +374,14 @@ class Stream(models.Model):
 
         for profile in profiles:
             logger.debug("Evaluating profile %s for stream %s", profile.id, self.id)
-            # Skip inactive profiles
             if profile.is_active == False:
                 continue
 
-            # Atomic slot reservation via shared connection pool helper
             reserved, _count, _failure_reason = reserve_profile_slot(
                 profile, redis_client
             )
 
             if reserved:
-                # Preview-owned key only. Never write channel_stream or the bare
-                # stream_profile key used by live channel assignments.
                 redis_client.set(preview_key, profile.id)
                 return self.id, profile.id, None, True
 
@@ -548,7 +527,6 @@ class Channel(models.Model):
         related_name="channels",
     )
 
-    # M2M to Stream now in the same file
     streams = models.ManyToManyField(
         Stream, blank=True, through="ChannelStream", related_name="channels"
     )
@@ -605,7 +583,6 @@ class Channel(models.Model):
         help_text="The M3U account that auto-created this channel"
     )
 
-    # Populated at import; rolled up via ChannelStream signal / m3u refresh.
     is_catchup = models.BooleanField(
         default=False,
         db_index=True,
@@ -616,18 +593,11 @@ class Channel(models.Model):
         help_text="Max catch-up archive days across all streams on this channel",
     )
 
-    # Copied from the source stream at creation and on auto-sync, like name
-    # and logo. Not rolled up across streams like is_catchup: radio is a
-    # classification, not a capability. ChannelOverride.is_radio wins when set.
     is_radio = models.BooleanField(
         default=False,
         help_text="Whether this channel is a radio channel, copied from its source stream",
     )
 
-    # Hidden channels are excluded from HDHR, M3U, EPG, and XC output queries.
-    # Auto-sync still recognizes them so they are not recreated when their
-    # underlying provider stream persists; this is an output-layer concern, not
-    # a sync-time flag.
     hidden_from_output = models.BooleanField(
         default=False,
         db_index=True,
@@ -646,7 +616,6 @@ class Channel(models.Model):
     objects = ChannelManager()
 
     def clean(self):
-        # Enforce unique channel_number within a given group
         existing = Channel.objects.filter(
             channel_number=self.channel_number, channel_group=self.channel_group
         ).exclude(id=self.id)
@@ -660,9 +629,6 @@ class Channel(models.Model):
 
     @classmethod
     def get_next_available_channel_number(cls, starting_from=1):
-        # Both raw and override channel numbers are reserved. Handing out a
-        # raw number currently masked by an override would create a deferred
-        # collision once the override is cleared.
         from apps.channels.compact_numbering import build_reserved_set
         from apps.m3u.tasks import _next_available_number
 
@@ -722,7 +688,6 @@ class Channel(models.Model):
     def effective_stream_profile_obj(self):
         return self._resolve_effective_fk("stream_profile")
 
-    # @TODO: honor stream's stream profile
     def get_stream_profile(self):
         stream_profile = self.effective_stream_profile_obj
         if not stream_profile:
@@ -747,21 +712,18 @@ class Channel(models.Model):
         exclude_channel_ids = set(exclude_channel_ids or [])
         candidates = []
 
-        # 1) Try to get active channel IDs for this profile from an index set if available
         ch_set_key = f"live:profile:{profile_id}:channels"
         try:
             ch_ids = { (int(x) if not isinstance(x, int) else x) for x in (redis_client.smembers(ch_set_key) or set()) }
         except Exception:
             ch_ids = set()
 
-        # 2) Fallback: scan metadata keys and filter by m3u_profile == profile_id
         if not ch_ids:
             cursor = 0
             pattern = "live:channel:*:metadata"
             while True:
                 cursor, keys = redis_client.scan(cursor=cursor, match=pattern, count=500)
                 if keys:
-                    # Prefer HGET m3u_profile if metadata is a hash
                     pipe = redis_client.pipeline()
                     for k in keys:
                         pipe.hget(k, "m3u_profile")
@@ -773,7 +735,7 @@ class Channel(models.Model):
                             pid = None
 
                         if pid == profile_id:
-                            parts = k.split(":")  # live:channel:{id}:metadata
+                            parts = k.split(":")
                             if len(parts) >= 4:
                                 try:
                                     ch_ids.add(int(parts[2]))
@@ -794,7 +756,6 @@ class Channel(models.Model):
             if ch_id in exclude_channel_ids:
                 continue
 
-            # Skip if recently preempted
             last_preempt_key = f"live:channel:{ch_id}:last_preempt"
             try:
                 last_preempt = float(redis_client.get(last_preempt_key) or 0.0)
@@ -803,7 +764,6 @@ class Channel(models.Model):
             if last_preempt and (time.time() - last_preempt) < cooldown_seconds:
                 continue
 
-            # Clients and their levels
             clients_key = f"live:channel:{ch_id}:clients"
             member_ids = list(redis_client.smembers(clients_key) or [])
             viewer_count = len(member_ids)
@@ -821,11 +781,9 @@ class Channel(models.Model):
                         levels.append(0)
                 max_viewer_level = max(levels or [0])
 
-            # Only preempt if requester strictly outranks this channel's viewers
             if requester_level <= max_viewer_level:
                 continue
 
-            # Metadata (protected/recording/started_at_ts)
             meta_key = f"live:channel:{ch_id}:metadata"
             try:
                 protected, recording, started_at_ts = redis_client.hmget(
@@ -844,9 +802,8 @@ class Channel(models.Model):
             except Exception:
                 started_at_ts = None
             if started_at_ts is None:
-                started_at_ts = time.time()  # treat unknown as newest
+                started_at_ts = time.time()
 
-            # Score: lower is safer to terminate
             has_viewers = 1 if viewer_count > 0 else 0
             score = (has_viewers, max_viewer_level, viewer_count, started_at_ts)
             candidates.append((score, ch_id))
@@ -860,7 +817,6 @@ class Channel(models.Model):
         candidates.sort(key=lambda x: x[0])
         victim_id = candidates[0][1]
 
-        # Mark preempt timestamp to avoid thrashing
         try:
             redis_client.set(f"live:channel:{victim_id}:last_preempt", str(time.time()), ex=3600)
         except Exception:
@@ -969,7 +925,6 @@ class Channel(models.Model):
         redis_client = RedisClient.get_client()
         error_reason = None
 
-        # Check if this channel has any streams
         if not self.streams.exists():
             error_reason = "No streams assigned to channel"
             return None, None, error_reason, False
@@ -981,8 +936,6 @@ class Channel(models.Model):
                 allowed_m3u_profiles = get_allowed_m3u_profiles(requester)
 
             if allowed_m3u_profiles is not None:
-                # Redirect URLs are issued to individual users, so do not create a
-                # channel-wide assignment that another viewer could reuse.
                 streams = list(self.streams.all().order_by("channelstream__order"))
                 for stream in streams:
                     for profile in allowed_m3u_profiles.get(stream.m3u_account_id, []):
@@ -990,9 +943,6 @@ class Channel(models.Model):
                             return stream.id, profile.id, None, False
                 return None, None, "No compatible active profile found for any assigned stream", False
 
-        # Reuse assignment only when this channel is still active in the proxy.
-        # Stale channel_stream keys after stop/disconnect skip INCR and break pool
-        # accounting, which lets a second stream reach the provider and fail validation.
         stream_id_bytes = redis_client.get(f"channel_stream:{self.id}")
         if stream_id_bytes:
             try:
@@ -1025,13 +975,10 @@ class Channel(models.Model):
                     )
                     self._release_stale_stream_assignment(redis_client, stream_id)
 
-        # No existing active stream, attempt to assign a new one
         has_streams_but_maxed_out = False
         has_active_profiles = False
 
-        # Iterate through channel streams and their profiles
         for stream in self.streams.all().order_by("channelstream__order"):
-            # Retrieve the M3U account associated with the stream.
             m3u_account = stream.m3u_account
             if not m3u_account:
                 logger.debug(f"Stream {stream.id} has no M3U account")
@@ -1056,13 +1003,11 @@ class Channel(models.Model):
             for profile in profiles:
                 has_active_profiles = True
 
-                # Atomically check and reserve a slot (INCR-first pattern)
                 reserved, current_count, failure_reason = reserve_profile_slot(
                     profile, redis_client
                 )
 
                 if reserved:
-                    # Slot reserved — assign stream to this channel
                     redis_client.set(f"channel_stream:{self.id}", stream.id)
                     redis_client.set(f"stream_profile:{stream.id}", profile.id)
                     logger.info(
@@ -1075,9 +1020,8 @@ class Channel(models.Model):
                         profile.id,
                         None,
                         True,
-                    )  # Return newly assigned stream and matched profile
+                    )
                 else:
-                    # At capacity: try to preempt a lower-impact channel on this profile
                     victim_channel_id = self._pick_channel_to_preempt(
                         profile_id=profile.id,
                         requester_level=requester.user_level if requester else 100,
@@ -1086,7 +1030,6 @@ class Channel(models.Model):
                     )
                     if victim_channel_id:
                         logger.info(f"Preempting channel {victim_channel_id} for new stream on profile {profile.id}")
-                        # return self.id, profile.id, victim_channel_id
 
                     has_streams_but_maxed_out = True
                     if failure_reason == "profile_full":
@@ -1104,7 +1047,6 @@ class Channel(models.Model):
                             f"{current_count}/{profile.max_streams}"
                         )
 
-        # No available streams - determine specific reason
         if has_streams_but_maxed_out:
             error_reason = "All active M3U profiles have reached maximum connection limits"
         elif has_active_profiles:
@@ -1127,9 +1069,6 @@ class Channel(models.Model):
 
         stream_id = redis_getdel(redis_client, f"channel_stream:{self.id}")
         if not stream_id:
-            # Primary key missing: try metadata hash fallback.
-            # The proxy may have already cleaned up channel_stream/stream_profile
-            # keys, but the metadata hash can still have the stream_id and profile.
             meta_stream_id = redis_client.hget(
                 metadata_key, ChannelMetadataField.STREAM_ID
             )
@@ -1144,7 +1083,6 @@ class Channel(models.Model):
                     f"Channel {self.uuid}: recovered stream_id={stream_id}, "
                     f"profile_id={profile_id} from metadata fallback"
                 )
-                # Clean up any remaining keys
                 redis_client.delete(f"channel_stream:{self.id}")
                 redis_client.delete(f"stream_profile:{stream_id}")
                 return claim_and_release_profile_slot(
@@ -1210,7 +1148,6 @@ class Channel(models.Model):
         """
         redis_client = RedisClient.get_client()
 
-        # Get current stream ID
         stream_id_bytes = redis_client.get(f"channel_stream:{self.id}")
         if not stream_id_bytes:
             logger.debug("No active stream found for channel")
@@ -1218,7 +1155,6 @@ class Channel(models.Model):
 
         stream_id = int(stream_id_bytes)
 
-        # Get current profile ID
         current_profile_id_bytes = redis_client.get(f"stream_profile:{stream_id}")
         if not current_profile_id_bytes:
             logger.debug("No profile found for current stream")
@@ -1226,7 +1162,6 @@ class Channel(models.Model):
 
         current_profile_id = int(current_profile_id_bytes)
 
-        # Don't do anything if the profile is already set to the requested one
         if current_profile_id == new_profile_id:
             return True
 
@@ -1252,7 +1187,6 @@ class Channel(models.Model):
             )
             return False
 
-        # Profile counters always move on switch; credential totals move only when login changes.
         old_profile_connections_key = profile_connections_key(current_profile_id)
         new_profile_connections_key = profile_connections_key(new_profile_id)
         old_count = int(redis_client.get(old_profile_connections_key) or 0)
@@ -1354,7 +1288,7 @@ class ChannelProfileMembership(models.Model):
     channel = models.ForeignKey(Channel, on_delete=models.CASCADE)
     enabled = models.BooleanField(
         default=True
-    )  # Track if the channel is enabled for this group
+    )
 
     class Meta:
         unique_together = ("channel_profile", "channel")
@@ -1363,10 +1297,10 @@ class ChannelProfileMembership(models.Model):
 class ChannelStream(models.Model):
     channel = models.ForeignKey(Channel, on_delete=models.CASCADE)
     stream = models.ForeignKey(Stream, on_delete=models.CASCADE)
-    order = models.PositiveIntegerField(default=0)  # Ordering field
+    order = models.PositiveIntegerField(default=0)
 
     class Meta:
-        ordering = ["order"]  # Ensure streams are retrieved in order
+        ordering = ["order"]
         constraints = [
             models.UniqueConstraint(
                 fields=["channel", "stream"], name="unique_channel_stream"
@@ -1392,7 +1326,6 @@ class ChannelGroupM3UAccount(models.Model):
         blank=True,
         help_text='Starting channel number for auto-created channels in this group'
     )
-    # Optional upper bound; out-of-range streams fail. NULL = unlimited.
     auto_sync_channel_end = models.FloatField(
         null=True,
         blank=True,
@@ -1425,8 +1358,6 @@ class ChannelGroupM3UAccount(models.Model):
 
 class LogoQuerySet(models.QuerySet):
     def bulk_create(self, objs, *args, **kwargs):
-        # bulk_create bypasses Model.save(); clamp names here so provider
-        # titles longer than varchar(255) cannot abort channel / EPG ingest.
         from core.utils import truncate_with_warning
 
         max_length = self.model._meta.get_field("name").max_length

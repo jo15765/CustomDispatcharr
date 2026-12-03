@@ -25,7 +25,6 @@ const PageContent = () => {
     [60, 40]
   );
 
-  // Only load logos when BOTH tables are ready
   const tryLoadLogos = useCallback(() => {
     if (
       channelsReady.current &&
@@ -33,8 +32,7 @@ const PageContent = () => {
       !logosTriggered.current
     ) {
       logosTriggered.current = true;
-      // Use requestAnimationFrame to defer logo loading until after browser paint
-      // This ensures EPG column is fully rendered before logos start loading
+
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           enableLogoRendering();

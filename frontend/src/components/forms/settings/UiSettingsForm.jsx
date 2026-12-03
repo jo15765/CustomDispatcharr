@@ -41,7 +41,6 @@ const UiSettingsForm = React.memo(() => {
     getDefaultTimeZone()
   );
 
-  // Use shared table preferences hook
   const { headerPinned, setHeaderPinned, tableSize, setTableSize } =
     useTablePreferences();
 
@@ -52,8 +51,6 @@ const UiSettingsForm = React.memo(() => {
 
   const timeZoneSyncedRef = useRef(false);
 
-  // system_settings.time_zone is a global CoreSettings field (admin-only write).
-  // Non-admins keep the preference in browser storage only.
   const persistTimeZoneSetting = useCallback(
     async (tzValue) => {
       if (!isAdmin) {

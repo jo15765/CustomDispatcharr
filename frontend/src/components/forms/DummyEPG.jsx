@@ -41,7 +41,6 @@ import {
   validateCustomTitlePattern,
 } from '../../utils/forms/DummyEpgUtils.js';
 
-// Helper component for labels with info popover
 const LabelWithInfo = ({ label, info, required }) => (
   <Group spacing={4} align="center">
     <Text size="sm" fw={500}>
@@ -66,17 +65,15 @@ const LabelWithInfo = ({ label, info, required }) => (
 );
 
 const DummyEPGForm = ({ epg, isOpen, onClose }) => {
-  // Get all EPGs from the store
+
   const epgs = useEPGsStore((state) => state.epgs);
 
-  // Filter for dummy EPG sources only
   const dummyEpgs = useMemo(() => {
     return Object.values(epgs)
       .filter((e) => e.source_type === 'dummy')
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [epgs]);
 
-  // Separate state for each field to prevent focus loss
   const [titlePattern, setTitlePattern] = useState('');
   const [timePattern, setTimePattern] = useState('');
   const [datePattern, setDatePattern] = useState('');
@@ -199,19 +196,17 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
       applyCustomState(custom);
     } else {
       form.reset();
-      applyCustomState(); // called with no args — all setters receive ''
+      applyCustomState();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [epg]);
 
-  // Fetch available timezones from the API
   useEffect(() => {
     const fetchTimezones = async () => {
       try {
         setLoadingTimezones(true);
         const response = await getTimezones();
 
-        // Convert timezone list to Select options format
         const options = response.timezones.map((tz) => ({
           value: tz,
           label: tz,
@@ -225,7 +220,7 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
           message: 'Failed to load timezone list. Using default options.',
           color: 'yellow',
         });
-        // Fallback to a minimal list
+
         setTimezoneOptions([
           { value: 'UTC', label: 'UTC' },
           { value: 'US/Eastern', label: 'US/Eastern' },
@@ -258,7 +253,6 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
     setProgramPosterUrl(custom.program_poster_url || '');
   };
 
-  // Function to import settings from an existing dummy EPG
   const handleImportFromTemplate = (templateId) => {
     const template = dummyEpgs.find((e) => e.id === parseInt(templateId));
     if (!template) return;
@@ -282,7 +276,7 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
   const handleSubmit = async (values) => {
     try {
       if (epg?.id) {
-        // Validate that we have a valid EPG object before updating
+
         if (!epg || typeof epg !== 'object' || !epg.id) {
           showNotification({
             title: 'Error',
@@ -325,7 +319,7 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
     >
       <form onSubmit={form.onSubmit(handleSubmit)}>
         <Stack spacing="md">
-          {/* Import from Existing - Only show when creating new */}
+          {}
           {!epg && dummyEpgs.length > 0 && (
             <Paper withBorder p="md" bg="dark.6">
               <Stack spacing="xs">
@@ -351,7 +345,7 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
             </Paper>
           )}
 
-          {/* Basic Settings */}
+          {}
           <TextInput
             label="Name"
             placeholder="My Sports EPG"
@@ -359,7 +353,7 @@ const DummyEPGForm = ({ epg, isOpen, onClose }) => {
             {...form.getInputProps('name')}
           />
 
-          {/* Accordion for organized sections */}
+          {}
           <Accordion defaultValue="patterns" variant="separated">
             <AccordionItem value="patterns">
               <AccordionControl>Pattern Configuration</AccordionControl>

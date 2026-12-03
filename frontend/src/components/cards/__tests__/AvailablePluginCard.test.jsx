@@ -2,13 +2,11 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AvailablePluginCard from '../AvailablePluginCard';
 
-// ── Router ─────────────────────────────────────────────────────────────────────
 vi.mock('react-router-dom', () => ({
   useNavigate: vi.fn(),
   useLocation: vi.fn(),
 }));
 
-// ── Plugin store ───────────────────────────────────────────────────────────────
 vi.mock('../../../store/plugins', () => {
   const mockUsePluginStore = vi.fn();
   mockUsePluginStore.getState = vi.fn();
@@ -22,7 +20,6 @@ vi.mock('../../../store/plugins', () => {
   };
 });
 
-// ── PluginWarnings ─────────────────────────────────────────────────────────────
 vi.mock('../../PluginWarnings.jsx', () => ({
   PluginDowngradeWarning: ({ children }) => (
     <div data-testid="downgrade-warning">{children}</div>
@@ -36,7 +33,6 @@ vi.mock('../../PluginWarnings.jsx', () => ({
   PluginSupportDisclaimer: () => <div data-testid="support-disclaimer" />,
 }));
 
-// ── PluginDetailPanel ──────────────────────────────────────────────────────────
 vi.mock('../../PluginDetailPanel.jsx', () => ({
   default: ({ detail, onInstall, onUninstall, metadataActions }) => (
     <div
@@ -84,7 +80,6 @@ vi.mock('../../PluginHeader.jsx', () => ({
     ) : null,
 }));
 
-// ── pluginUtils ────────────────────────────────────────────────────────────────
 vi.mock('../../../utils/components/pluginUtils.js', () => ({
   appVersionMeetsMaximum: vi.fn(),
   appVersionMeetsMinimum: vi.fn(),
@@ -93,14 +88,12 @@ vi.mock('../../../utils/components/pluginUtils.js', () => ({
   getInstallInfo: vi.fn(),
 }));
 
-// ── PluginsUtils ───────────────────────────────────────────────────────────────
 vi.mock('../../../utils/pages/PluginsUtils.js', () => ({
   deletePluginByKey: vi.fn(),
   getPluginDetailManifest: vi.fn(),
   setPluginEnabled: vi.fn(),
 }));
 
-// ── SizedInstallButton ─────────────────────────────────────────────────────────
 vi.mock('../../theme/SizedInstallButton.jsx', () => ({
   default: ({ children, onClick, disabled, loading, latest_size }) => (
     <button
@@ -114,7 +107,6 @@ vi.mock('../../theme/SizedInstallButton.jsx', () => ({
   ),
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Avatar: ({ children, src, alt }) => (
     <div data-testid="avatar" aria-label={alt}>
@@ -184,7 +176,6 @@ vi.mock('@mantine/core', () => ({
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   AlertTriangle: () => <svg data-testid="icon-alert-triangle" />,
   Ban: () => <svg data-testid="icon-ban" />,
@@ -202,9 +193,6 @@ vi.mock('lucide-react', () => ({
   User: () => <svg data-testid="icon-user" />,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import { useNavigate, useLocation } from 'react-router-dom';
 import { usePluginStore } from '../../../store/plugins';
 import {
@@ -216,9 +204,6 @@ import {
 } from '../../../utils/components/pluginUtils.js';
 import * as PluginsUtils from '../../../utils/pages/PluginsUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Factories
-// ──────────────────────────────────────────────────────────────────────────────
 const makePlugin = (overrides = {}) => ({
   slug: 'test-plugin',
   name: 'Test Plugin',
@@ -246,9 +231,6 @@ const makePlugin = (overrides = {}) => ({
 
 const APP_VERSION = '1.0.0';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Mock helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const setupMocks = ({ pathname = '/available-plugins' } = {}) => {
   const mockNavigate = vi.fn();
   vi.mocked(useNavigate).mockReturnValue(mockNavigate);
@@ -271,7 +253,6 @@ const setupMocks = ({ pathname = '/available-plugins' } = {}) => {
     requestEnableConfirmation: mockRequestEnableConfirmation,
   });
 
-  // Default: versions are compatible, no downgrade, no bad signature
   vi.mocked(appVersionMeetsMinimum).mockReturnValue(true);
   vi.mocked(appVersionMeetsMaximum).mockReturnValue(true);
   vi.mocked(compareVersions).mockReturnValue(0);
@@ -297,16 +278,10 @@ const setupMocks = ({ pathname = '/available-plugins' } = {}) => {
   };
 };
 
-/**
- * Finds the confirm/action button inside the modal (not the card's SizedInstallButton).
- * Both share the same text in many tests, so we check by data-testid absence.
- */
 const getModalActionButton = (text) =>
   screen
     .getAllByText(text)
     .find((el) => el.tagName === 'BUTTON' && !el.dataset.testid);
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('AvailablePluginCard', () => {
   beforeEach(() => {
@@ -342,8 +317,6 @@ describe('AvailablePluginCard', () => {
       );
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the plugin name', () => {
@@ -535,8 +508,7 @@ describe('AvailablePluginCard', () => {
 
     it('renders Downgrade button when backend reports downgrade_available', () => {
       setupMocks();
-      // isLatestDowngrade is now sourced directly from install_status, not
-      // computed client-side from compareVersions.
+
       render(
         <AvailablePluginCard
           plugin={makePlugin({
@@ -552,8 +524,6 @@ describe('AvailablePluginCard', () => {
       );
     });
   });
-
-  // ── Repository metadata ────────────────────────────────────────────────────
 
   describe('repository metadata', () => {
     it('shows the repository name inline when is_official_repo is true', () => {
@@ -606,8 +576,6 @@ describe('AvailablePluginCard', () => {
       expect(screen.queryByTestId('icon-shield-alert')).not.toBeInTheDocument();
     });
   });
-
-  // ── Install status indicator ───────────────────────────────────────────────
 
   describe('InstallStatusIndicator', () => {
     it('shows an installed indicator for an installed plugin', () => {
@@ -679,11 +647,9 @@ describe('AvailablePluginCard', () => {
     });
   });
 
-  // ── Compatibility ──────────────────────────────────────────────────────────
-
   describe('version compatibility', () => {
     it('shows compatibility warning when min version is not met', () => {
-      // compareVersions returns negative → appVersion < min → meetsMinVersion = false
+
       vi.mocked(compareVersions).mockReturnValue(-1);
       vi.mocked(appVersionMeetsMinimum).mockReturnValue(false);
       render(
@@ -720,8 +686,6 @@ describe('AvailablePluginCard', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── More Info modal ────────────────────────────────────────────────────────
 
   describe('More Info modal', () => {
     it('includes the latest changelog in a manifest-less detail fallback', () => {
@@ -860,8 +824,6 @@ describe('AvailablePluginCard', () => {
     });
   });
 
-  // ── autoOpenDetail ─────────────────────────────────────────────────────────
-
   describe('autoOpenDetail', () => {
     it('immediately opens detail modal when autoOpenDetail is true', () => {
       setupMocks();
@@ -875,8 +837,6 @@ describe('AvailablePluginCard', () => {
       expect(screen.getByTestId('plugin-detail-panel')).toBeInTheDocument();
     });
   });
-
-  // ── Install flow ───────────────────────────────────────────────────────────
 
   describe('install flow', () => {
     it('opens confirm modal when Install button is clicked', () => {
@@ -1045,8 +1005,6 @@ describe('AvailablePluginCard', () => {
     });
   });
 
-  // ── Enable now ─────────────────────────────────────────────────────────────
-
   describe('enable now (plugin installed as disabled)', () => {
     const installDisabledPlugin = async (mockInstallPlugin, overrides = {}) => {
       mockInstallPlugin.mockResolvedValue({
@@ -1086,7 +1044,7 @@ describe('AvailablePluginCard', () => {
     it('does not call setPluginEnabled when enable switch is left off', async () => {
       const { mockInstallPlugin } = setupMocks();
       await installDisabledPlugin(mockInstallPlugin);
-      // Do NOT toggle the switch
+
       fireEvent.click(screen.getByText('Done'));
       await waitFor(() => {
         expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
@@ -1137,8 +1095,6 @@ describe('AvailablePluginCard', () => {
       expect(mockNavigate).not.toHaveBeenCalled();
     });
   });
-
-  // ── Deprecated plugin ──────────────────────────────────────────────────────
 
   describe('deprecated plugin', () => {
     it('shows deprecation warning modal when Install is clicked', () => {
@@ -1215,8 +1171,6 @@ describe('AvailablePluginCard', () => {
     });
   });
 
-  // ── Downgrade / update confirm modal ──────────────────────────────────────
-
   describe('downgrade confirm modal', () => {
     const makeUpdatePlugin = () =>
       makePlugin({
@@ -1287,7 +1241,7 @@ describe('AvailablePluginCard', () => {
         isUpdate: false,
         isBadSig: false,
       });
-      // compareVersions < 0 so wasDowngrade = true in executeInstall
+
       vi.mocked(compareVersions).mockReturnValue(-1);
       render(
         <AvailablePluginCard
@@ -1311,7 +1265,7 @@ describe('AvailablePluginCard', () => {
         isUpdate: true,
         isBadSig: false,
       });
-      // installed_version set → wasInstalled = true, wasDowngrade = false (compareVersions = 0)
+
       render(
         <AvailablePluginCard
           plugin={makePlugin({
@@ -1331,8 +1285,6 @@ describe('AvailablePluginCard', () => {
       });
     });
   });
-
-  // ── Unmanaged / different_repo notes ──────────────────────────────────────
 
   describe('unmanaged and different_repo notes', () => {
     it('shows info note in confirm modal for unmanaged install', () => {
@@ -1362,8 +1314,6 @@ describe('AvailablePluginCard', () => {
       expect(screen.getByTestId('info-note')).toBeInTheDocument();
     });
   });
-
-  // ── Uninstall flow ─────────────────────────────────────────────────────────
 
   describe('uninstall flow', () => {
     const makeInstalled = () =>
@@ -1411,7 +1361,7 @@ describe('AvailablePluginCard', () => {
         />
       );
       fireEvent.click(screen.getByText('Uninstall'));
-      // Second "Uninstall" text = modal confirm button
+
       fireEvent.click(screen.getAllByText('Uninstall')[1]);
       await waitFor(() => {
         expect(PluginsUtils.deletePluginByKey).toHaveBeenCalledWith(

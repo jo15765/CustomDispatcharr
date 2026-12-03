@@ -58,8 +58,6 @@ class FetchM3uLinesXzUploadTests(TestCase):
         source, success = fetch_m3u_lines(account)
 
         self.assertTrue(success)
-        # Like the .gz path, .xz playlists are streamed rather than loaded
-        # into memory, so fetch_m3u_lines hands back the path itself.
         self.assertEqual(source, self.xz_path)
 
         with _open_m3u_text_source(source) as f:

@@ -16,9 +16,6 @@ class SetChannelsFromEpgTests(TestCase):
             source_type="xmltv",
             url="http://example.com/epg.xml",
         )
-        # Creating a dummy source auto-creates a shared EPGData row
-        # (apps/epg/signals.py: create_dummy_epg_data) whose tvg_id and name
-        # describe the source, not any one channel.
         dummy_source = EPGSource.objects.create(name="US Sports", source_type="dummy")
         self.shared_epg_data = EPGData.objects.get(epg_source=dummy_source)
 

@@ -54,38 +54,6 @@ const changelogLink = (changelog) => {
   return null;
 };
 
-/**
- * Shared plugin detail panel used in both PluginCard and AvailablePluginCard modals.
- *
- * Props:
- *  - detail          manifest detail object { manifest: { ... }, signature_verified }
- *  - detailLoading   boolean
- *  - selectedVersion string | null
- *  - onVersionChange (version) => void
- *  - installedVersion string | null   currently installed version
- *  - appVersion      string           current app version for compat checks
- *  - installing      boolean
- *  - uninstalling    boolean
- *  - onInstall       (params) => void  called with { version, url, sha256, min/max }
- *  - onUninstall     () => void        called when uninstall button clicked
- *  - installStatus   string | null     'unmanaged' | 'different_repo' | 'installed' | 'update_available' | 'not_installed'
- *  - installedSourceRepoName  string   for different_repo tooltip
- *  - installedVersionIsPrerelease  boolean
- *  - repoId          number
- *  - slug            string
- *  - hideMeta        boolean  skip the description text and metadata row;
- *                     set when the caller renders metadata in its header
- *  - hideMetadata    boolean  skip only the author/license metadata while
- *                     retaining the description
- *  - metadataActions optional elements placed beside the version action
- *  - compactVersionDetails  boolean  hide the release-details table behind a
- *                     "Details" popover button instead of showing it inline
- *                     (default: inline table, used by AvailablePluginCard's
- *                     "More Info" modal where there's no space pressure)
- *  - hideVersionLabel  boolean  omit the "Version" label above the version
- *                     Select (set when the caller's own section heading
- *                     already makes that context obvious)
- */
 const PluginDetailPanel = ({
   hideMeta = false,
   hideMetadata = false,

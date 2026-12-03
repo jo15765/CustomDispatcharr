@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as M3UsTableUtils from '../M3UsTableUtils';
 
-// ── Dependency mocks ────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     refreshPlaylist: vi.fn(),
@@ -27,7 +26,6 @@ import { formatSpeed } from '../../networkUtils.js';
 describe('M3UsTableUtils', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── API wrappers ────────────────────────────────────────────────────────────
   describe('refreshPlaylist', () => {
     it('calls API.refreshPlaylist with the correct id', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -84,7 +82,6 @@ describe('M3UsTableUtils', () => {
     });
   });
 
-  // ── formatStatusText ────────────────────────────────────────────────────────
   describe('formatStatusText', () => {
     it.each([
       ['idle', 'Idle'],
@@ -114,7 +111,6 @@ describe('M3UsTableUtils', () => {
     });
   });
 
-  // ── getStatusColor ──────────────────────────────────────────────────────────
   describe('getStatusColor', () => {
     it.each([
       ['idle', 'gray.5'],
@@ -136,7 +132,6 @@ describe('M3UsTableUtils', () => {
     });
   });
 
-  // ── getExpirationInfo ───────────────────────────────────────────────────────
   describe('getExpirationInfo', () => {
     it('returns red.7 and "Expired" when daysLeft < 0', () => {
       const result = M3UsTableUtils.getExpirationInfo(
@@ -191,7 +186,6 @@ describe('M3UsTableUtils', () => {
     });
   });
 
-  // ── getExpirationTooltip ────────────────────────────────────────────────────
   describe('getExpirationTooltip', () => {
     it('returns the fallback label when allExpirations is empty', () => {
       const result = M3UsTableUtils.getExpirationTooltip(
@@ -245,7 +239,6 @@ describe('M3UsTableUtils', () => {
     });
   });
 
-  // ── getSortedPlaylists ──────────────────────────────────────────────────────
   describe('getSortedPlaylists', () => {
     const playlists = [
       { id: 1, name: 'Zebra', locked: false, max_streams: 5 },
@@ -318,7 +311,6 @@ describe('M3UsTableUtils', () => {
     });
   });
 
-  // ── getStatusContent ────────────────────────────────────────────────────────
   describe('getStatusContent', () => {
     it('returns null when progress is 100', () => {
       expect(

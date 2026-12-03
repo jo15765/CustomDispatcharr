@@ -3,7 +3,6 @@
 set -euo pipefail
 IFS=$'\n\t'
 
-# Root check
 if [[ $EUID -ne 0 ]]; then
   echo "[ERROR] This script must be run as root." >&2
   exit 1
@@ -11,9 +10,6 @@ fi
 
 trap 'echo -e "\n[ERROR] Line $LINENO failed. Exiting." >&2; exit 1' ERR
 
-##############################################################################
-# 0) Locales & Warning / Disclaimer
-##############################################################################
 
 setup_locales() {
   echo ">>> Setting up locales..."
@@ -21,8 +17,6 @@ setup_locales() {
   apt-get install -y locales
   sed -i '/en_US.UTF-8 UTF-8/s/^# //g' /etc/locale.gen
   locale-gen
-  # Persist both LANG and LC_ALL so login shells and pam_env agree.
-  # uWSGI can use ascii filesystem encoding under a POSIX/C locale.
   update-locale LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
   export LANG=en_US.UTF-8
   export LC_ALL=en_US.UTF-8
@@ -52,9 +46,6 @@ show_disclaimer() {
   fi
 }
 
-##############################################################################
-# 1) Configuration
-##############################################################################
 
 configure_variables() {
   DISPATCH_USER="dispatcharr"
@@ -71,7 +62,6 @@ configure_variables() {
   SYSTEMD_DIR="/etc/systemd/system"
 }
 
-# Helper: pick the first candidate package that exists in apt repos
 pick_candidate() {
   local cand info candidate
   for cand in "$@"; do
@@ -85,8 +75,6 @@ pick_candidate() {
   return 1
 }
 
-# Resolve a list of package candidate entries into installable package names.
-# Each entry may contain alternatives separated by '|', e.g. 'libpcre3-dev|libpcre2-dev'
 resolve_packages() {
   local entry
   local alts
@@ -104,16 +92,11 @@ resolve_packages() {
   printf '%s\n' "${resolved[@]}"
 }
 
-##############################################################################
-# 2) Install System Packages
-##############################################################################
 
 install_packages() {
   echo ">>> Installing system packages..."
-  # Refresh package lists before probing availability
   apt-get update
 
-  # Candidate package groups (use '|' to separate alternatives)
   package_candidates=(
     'git'
     'curl'
@@ -135,7 +118,6 @@ install_packages() {
     'sudo'
   )
 
-  # Resolve candidates to actual installable package names
   mapfile -t packages < <(resolve_packages "${package_candidates[@]}")
 
   if [ "${#packages[@]}" -eq 0 ]; then
@@ -154,9 +136,6 @@ install_packages() {
   systemctl enable --now postgresql redis-server
 }
 
-##############################################################################
-# 3) Create User/Group
-##############################################################################
 
 create_dispatcharr_user() {
   if ! getent group "$DISPATCH_GROUP" >/dev/null; then
@@ -167,9 +146,6 @@ create_dispatcharr_user() {
   fi
 }
 
-##############################################################################
-# 4) PostgreSQL Setup
-##############################################################################
 
 setup_postgresql() {
   echo ">>> Waiting for PostgreSQL to accept connections..."
@@ -201,9 +177,6 @@ setup_postgresql() {
   sudo -u postgres psql -d "$POSTGRES_DB" -c "ALTER SCHEMA public OWNER TO $POSTGRES_USER;"
 }
 
-##############################################################################
-# 5) Clone Dispatcharr Repository
-##############################################################################
 
 clone_dispatcharr_repo() {
   echo ">>> Installing or updating Dispatcharr in ${APP_DIR} ..."
@@ -231,9 +204,6 @@ EOSU
   fi
 }
 
-##############################################################################
-# 6) Setup Python Environment
-##############################################################################
 
 setup_python_env() {
   echo ">>> Setting up Python virtual environment with UV (Python 3.13)..."
@@ -246,8 +216,6 @@ setup_python_env() {
   command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh
 
   rm -rf env
-  # uv creates the venv with a managed Python 3.13 (auto-downloads if missing),
-  # avoiding system Python version mismatches on Debian 12 / Ubuntu 24.04.
   uv venv --python 3.13 env
 
   export UV_PROJECT_ENVIRONMENT="$APP_DIR/env"
@@ -258,9 +226,6 @@ EOSU
 }
 
 
-##############################################################################
-# 6.1) Ensure Environment File
-##############################################################################
 
 ensure_env_file() {
   echo ">>> Ensuring DJANGO_SECRET_KEY exists in ${APP_DIR}/.env..."
@@ -281,9 +246,6 @@ EOSU
 }
 
 
-##############################################################################
-# 7) Build Frontend
-##############################################################################
 
 build_frontend() {
   echo ">>> Building frontend..."
@@ -294,9 +256,6 @@ npm run build
 EOSU
 }
 
-##############################################################################
-# 8) Create Directories
-##############################################################################
 
 create_directories() {
   mkdir -p /data/logos
@@ -308,7 +267,6 @@ create_directories() {
   mkdir -p /data/plugins
   mkdir -p /data/db
 
-  # Needs to own ALL of /data except db
   chown -R $DISPATCH_USER:$DISPATCH_GROUP /data
   chown -R postgres:postgres /data/db
   chmod +x /data
@@ -319,9 +277,6 @@ create_directories() {
   chown -R $DISPATCH_USER:$DISPATCH_GROUP "$APP_DIR"/media
 }
 
-##############################################################################
-# 9) Django Migrations & Static
-##############################################################################
 
 django_migrate_collectstatic() {
   echo ">>> Running Django migrations & collectstatic..."
@@ -341,14 +296,10 @@ EOSU
 }
 
 
-##############################################################################
-# 10) Configure Services & Nginx
-##############################################################################
 
 configure_services() {
   echo ">>> Creating systemd service files..."
 
-  # uWSGI config
   cat <<EOF >${APP_DIR}/uwsgi-debian.ini
 [uwsgi]
 chdir = ${APP_DIR}
@@ -367,14 +318,12 @@ lazy-apps = true
 buffer-size = 65536
 socket-timeout = 600
 thunder-lock = true
-# Keep UTF-8 filesystem encoding even when the process environment is minimal.
 env = LANG=en_US.UTF-8
 env = LC_ALL=en_US.UTF-8
 EOF
 
   chown ${DISPATCH_USER}:${DISPATCH_GROUP} ${APP_DIR}/uwsgi-debian.ini
 
-  # uWSGI
   cat <<EOF >${SYSTEMD_DIR}/dispatcharr.service
 [Unit]
 Description=uWSGI for Dispatcharr
@@ -405,7 +354,6 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 
-  # Celery
   cat <<EOF >${SYSTEMD_DIR}/dispatcharr-celery.service
 [Unit]
 Description=Celery Worker for Dispatcharr
@@ -435,7 +383,6 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 
-  # Celery Beat
   cat <<EOF >${SYSTEMD_DIR}/dispatcharr-celerybeat.service
 [Unit]
 Description=Celery Beat Scheduler for Dispatcharr
@@ -465,7 +412,6 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 
-  # Daphne
   cat <<EOF >${SYSTEMD_DIR}/dispatcharr-daphne.service
 [Unit]
 Description=Daphne for Dispatcharr (ASGI/WebSockets)
@@ -499,13 +445,6 @@ EOF
 server {
     listen ${NGINX_HTTP_PORT};
     client_max_body_size 0;
-    # Redirect stream profiles return the provider URL in a Location header.
-    # The response headers must fit in uwsgi_buffer_size or nginx answers 502
-    # (upstream sent too big header). The default is one memory page (4k on
-    # most hosts), too small for URLs near Stream.url's 8192-character max.
-    # 16k fits that Location plus the other headers. uwsgi_busy_buffers_size is
-    # set explicitly because its derived default (2 x buffer_size) fails nginx -t
-    # against the default body buffers on 4k-page hosts.
     uwsgi_buffer_size 16k;
     uwsgi_busy_buffers_size 16k;
 
@@ -543,9 +482,6 @@ EOF
   systemctl enable nginx
 }
 
-##############################################################################
-# 11) Start Services
-##############################################################################
 
 start_services() {
   echo ">>> Enabling and starting services..."
@@ -554,9 +490,6 @@ start_services() {
   systemctl enable --now dispatcharr dispatcharr-celery dispatcharr-celerybeat dispatcharr-daphne
 }
 
-##############################################################################
-# 12) Summary
-##############################################################################
 
 show_summary() {
   server_ip=$(ip route get 1 | awk '{print $7; exit}')
@@ -579,9 +512,6 @@ Visit the app at:
 EOF
 }
 
-##############################################################################
-# Run Everything
-##############################################################################
 
 main() {
   setup_locales

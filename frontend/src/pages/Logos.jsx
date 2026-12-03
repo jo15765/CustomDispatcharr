@@ -15,7 +15,7 @@ const LogosPage = () => {
 
   const loadChannelLogos = useCallback(async () => {
     try {
-      // Only fetch all logos if we haven't loaded them yet
+
       if (useLogosStore.getState().needsAllLogos()) {
         await useLogosStore.getState().fetchAllLogos();
       }
@@ -30,13 +30,13 @@ const LogosPage = () => {
   }, []);
 
   useEffect(() => {
-    // Always load channel logos on mount
+
     loadChannelLogos();
   }, [loadChannelLogos]);
 
   return (
     <Box>
-      {/* Header with title and tabs */}
+      {}
       <Box style={{ justifyContent: 'center' }} display={'flex'} p={'10px 0'}>
         <Flex
           style={{
@@ -73,7 +73,7 @@ const LogosPage = () => {
         </Flex>
       </Box>
 
-      {/* Content based on active tab */}
+      {}
       {activeTab === 'channel' && <LogosTable />}
       {activeTab === 'vod' && <VODLogosTable />}
     </Box>

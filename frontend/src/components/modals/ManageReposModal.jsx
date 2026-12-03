@@ -68,14 +68,13 @@ export default function ManageReposModal({ opened, onClose }) {
       try {
         await updatePluginRepoSettings({ refresh_interval_hours: hours });
       } catch {
-        // Error notification handled by API layer
+
       } finally {
         setSavingInterval(false);
       }
     }, 800);
   }, []);
 
-  // Debounced manifest preview
   const fetchPreview = useCallback((url, publicKey) => {
     if (previewTimer.current) clearTimeout(previewTimer.current);
     if (!url.trim() || !url.match(/^https?:\/\/.+/i)) {
@@ -110,7 +109,7 @@ export default function ManageReposModal({ opened, onClose }) {
         color: 'green',
       });
     } catch {
-      // Error notification handled by API layer
+
     } finally {
       setAddingRepo(false);
     }
@@ -166,7 +165,6 @@ export default function ManageReposModal({ opened, onClose }) {
     fetchAvailablePlugins,
   ]);
 
-  // Load repositories and settings when modal opens
   useEffect(() => {
     if (opened) {
       fetchRepos();
@@ -174,7 +172,6 @@ export default function ManageReposModal({ opened, onClose }) {
     }
   }, [opened, fetchRepos, loadRepoSettings]);
 
-  // Cleanup any pending timers on unmount
   useEffect(() => {
     return () => {
       if (previewTimer.current) clearTimeout(previewTimer.current);

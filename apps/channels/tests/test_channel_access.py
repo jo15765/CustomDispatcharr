@@ -125,8 +125,6 @@ class ChannelsQuerysetForUserTests(TestCase):
         self.assertFalse(user_can_access_channel(self.standard, self.high_level))
 
     def test_get_channel_for_user_is_one_query(self):
-        # Profile membership is folded into Exists subqueries so a single
-        # channel lookup does not need a separate channel_profiles.exists().
         with self.assertNumQueries(1):
             self.assertEqual(
                 get_channel_for_user(self.standard, id=self.allowed.id),

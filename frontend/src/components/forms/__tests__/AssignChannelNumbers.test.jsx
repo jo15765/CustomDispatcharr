@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AssignChannelNumbers from '../AssignChannelNumbers';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api', () => ({
   default: {
     assignChannelNumbers: vi.fn(),
@@ -10,12 +9,10 @@ vi.mock('../../../api', () => ({
   },
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   useForm: vi.fn(() => ({
     getValues: vi.fn(() => ({ starting_number: 1 })),
@@ -24,7 +21,6 @@ vi.mock('@mantine/form', () => ({
   })),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({
     children,
@@ -72,21 +68,14 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import API from '../../../api';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import { useForm } from '@mantine/form';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const defaultProps = (overrides = {}) => ({
   channelIds: ['ch-1', 'ch-2', 'ch-3'],
   isOpen: true,
@@ -107,15 +96,10 @@ const setupMocks = ({ startingNumber = 1, getValues } = {}) => {
   vi.mocked(API.requeryChannels).mockReturnValue(undefined);
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('AssignChannelNumbers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
@@ -138,8 +122,6 @@ describe('AssignChannelNumbers', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal title', () => {
@@ -166,8 +148,6 @@ describe('AssignChannelNumbers', () => {
       expect(screen.getByTestId('icon-list-ordered')).toBeInTheDocument();
     });
   });
-
-  // ── Form submission ────────────────────────────────────────────────────────
 
   describe('form submission', () => {
     it('calls assignChannelNumbers with channelIds and starting_number on submit', async () => {
@@ -222,8 +202,6 @@ describe('AssignChannelNumbers', () => {
       });
     });
   });
-
-  // ── Notifications ──────────────────────────────────────────────────────────
 
   describe('notifications', () => {
     it('shows success notification with API message on success', async () => {
@@ -285,8 +263,6 @@ describe('AssignChannelNumbers', () => {
     });
   });
 
-  // ── Error handling ─────────────────────────────────────────────────────────
-
   describe('error handling', () => {
     it('does not call requeryChannels when assignChannelNumbers throws', async () => {
       setupMocks();
@@ -318,8 +294,6 @@ describe('AssignChannelNumbers', () => {
       });
     });
   });
-
-  // ── channelIds prop ────────────────────────────────────────────────────────
 
   describe('channelIds prop', () => {
     it('passes a single channelId correctly', async () => {

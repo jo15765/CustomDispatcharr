@@ -72,7 +72,6 @@ def generate_epg(request, profile_name=None, user=None):
             'generator-info-url="https://github.com/Dispatcharr/Dispatcharr">\n'
         )
 
-        # Get channels based on user/profile
         if user is not None:
             base_qs = channels_queryset_for_user(
                 Channel.objects.all(),
@@ -93,8 +92,6 @@ def generate_epg(request, profile_name=None, user=None):
             else:
                 base_qs = Channel.objects.all().select_related('logo', 'epg_data__epg_source')
 
-        # Resolve effective values at SQL level and exclude hidden channels
-        # so output ordering/display honors user overrides.
         from apps.channels.managers import with_effective_values
         channels = list(
             with_effective_values(base_qs, select_related_fks=True)
@@ -105,16 +102,12 @@ def generate_epg(request, profile_name=None, user=None):
         prefetch_streams_for_stream_named_sources(channels)
         channel_count = len(channels)
 
-        # For dummy EPG, use either the specified value or default to 3 days
         dummy_days = num_days if num_days > 0 else 3
 
-        # Calculate cutoff dates for EPG data filtering
         now = django_timezone.now()
         cutoff_date = now + timedelta(days=num_days) if num_days > 0 else None
         lookback_cutoff = now - timedelta(days=prev_days)
 
-        # Build collision-free channel number mapping for XC clients (if user is authenticated)
-        # XC clients require integer channel numbers, so we need to ensure no conflicts
         channel_num_map = {}
         if user is not None:
             used_numbers = set()
@@ -138,7 +131,6 @@ def generate_epg(request, profile_name=None, user=None):
                 channel_num_map[channel_id] = candidate
                 used_numbers.add(candidate)
 
-        # Host/port/scheme are constant per request; precompute logo URL prefix once.
         _base_url = request_origin
         _sample_logo_path = reverse("api:channels:logo-cache", args=[0])
         _logo_prefix_raw, _, _logo_suffix_raw = _sample_logo_path.partition("/0/")
@@ -156,13 +148,11 @@ def generate_epg(request, profile_name=None, user=None):
             effective_logo = channel.effective_logo_obj
             effective_number = channel.effective_channel_number
 
-            # user is set only for XC clients, which require integer channel numbers
             if user is not None:
                 formatted_channel_number = channel_num_map[channel.id]
             else:
                 formatted_channel_number = format_channel_number(effective_number)
 
-            # Determine the channel ID based on the selected source
             if tvg_id_source == 'tvg_id' and channel.effective_tvg_id:
                 channel_id = channel.effective_tvg_id
             elif tvg_id_source == 'gracenote' and channel.effective_tvc_guide_stationid:
@@ -208,12 +198,10 @@ def generate_epg(request, profile_name=None, user=None):
                         "Failed to build channel logo URL for %s: %s", effective_name, e
                     )
 
-            # If no custom dummy logo, use regular logo logic
             if not tvg_logo and effective_logo:
                 if use_cached_logos:
                     tvg_logo = f"{_logo_url_prefix}{effective_logo.id}{_logo_url_suffix}"
                 else:
-                    # Use direct URL if available, otherwise fall back to cached version
                     direct_logo = effective_logo.url if effective_logo.url.startswith(('http://', 'https://')) else None
                     if direct_logo:
                         tvg_logo = direct_logo
@@ -257,10 +245,6 @@ def generate_epg(request, profile_name=None, user=None):
                     end_time__gte=lookback_cutoff,
                 )
 
-            # Paged by (epg_id, end_time, id) so each page can use the
-            # (epg, end_time) index and skip retained history before the
-            # lookback. Rows of one EPG stay together; flush_pending re-sorts
-            # them by start time before writing.
             programs_base_qs = programs_qs.order_by('epg_id', 'end_time', 'id').values(
                 'id', 'epg_id', 'start_time', 'end_time', 'title', 'sub_title',
                 'description', 'custom_properties',
@@ -325,9 +309,6 @@ def generate_epg(request, profile_name=None, user=None):
                         channel_ids_for_epg = real_epg_map[epg_id]
                         escaped_primary_cid = html.escape(channel_ids_for_epg[0])
 
-                    # DB datetimes are UTC (USE_TZ=True, TIME_ZONE=UTC); format
-                    # directly instead of strftime("%Y%m%d%H%M%S %z"), which is
-                    # ~10x slower and dominates XML build over 750k rows.
                     st = prog['start_time']
                     et = prog['end_time']
                     start_str = f"{st.year:04d}{st.month:02d}{st.day:02d}{st.hour:02d}{st.minute:02d}{st.second:02d} +0000"
@@ -353,22 +334,18 @@ def generate_epg(request, profile_name=None, user=None):
                             for keyword in custom_data["keywords"]:
                                 program_xml.append(f"    <keyword>{html.escape(keyword)}</keyword>")
 
-                        # onscreen_episode takes priority over episode for the onscreen system
                         if "onscreen_episode" in custom_data:
                             program_xml.append(f'    <episode-num system="onscreen">{html.escape(custom_data["onscreen_episode"])}</episode-num>')
                         elif "episode" in custom_data:
                             program_xml.append(f'    <episode-num system="onscreen">E{custom_data["episode"]}</episode-num>')
 
-                        # Handle dd_progid format
                         if 'dd_progid' in custom_data:
                             program_xml.append(f'    <episode-num system="dd_progid">{html.escape(custom_data["dd_progid"])}</episode-num>')
 
-                        # Handle external database IDs
                         for system in ['thetvdb.com', 'themoviedb.org', 'imdb.com']:
                             if f'{system}_id' in custom_data:
                                 program_xml.append(f'    <episode-num system="{system}">{html.escape(custom_data[f"{system}_id"])}</episode-num>')
 
-                        # Add season and episode numbers in xmltv_ns format if available
                         if "season" in custom_data and "episode" in custom_data:
                             season = (
                                 int(custom_data["season"]) - 1
@@ -453,7 +430,6 @@ def generate_epg(request, profile_name=None, user=None):
                                     attr_str = " " + " ".join(attrs) if attrs else ""
                                     program_xml.append(f'    <image{attr_str}>{html.escape(image["url"])}</image>')
 
-                        # Add enhanced credits handling
                         if "credits" in custom_data:
                             program_xml.append("    <credits>")
                             credits = custom_data["credits"]
@@ -467,7 +443,6 @@ def generate_epg(request, profile_name=None, user=None):
                                     else:
                                         program_xml.append(f"      <{role}>{html.escape(people)}</{role}>")
 
-                            # Handle actors separately to include role and guest attributes
                             if "actor" in credits:
                                 actors = credits["actor"]
                                 if isinstance(actors, list):
@@ -501,7 +476,6 @@ def generate_epg(request, profile_name=None, user=None):
                                 f'    <icon src="{html.escape(poster_src)}" />'
                             )
 
-                        # Add special flags as proper tags with enhanced handling
                         if custom_data.get("previously_shown", False):
                             prev_shown_details = custom_data.get("previously_shown_details", {})
                             attrs = []

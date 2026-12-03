@@ -12,7 +12,6 @@ import {
 } from '../CronBuilderUtils.js';
 
 describe('CronBuilderUtils', () => {
-  // ── PRESETS ────────────────────────────────────────────────────────────────────
 
   describe('PRESETS', () => {
     it('is a non-empty array', () => {
@@ -51,8 +50,6 @@ describe('CronBuilderUtils', () => {
     });
   });
 
-  // ── DAYS_OF_WEEK ───────────────────────────────────────────────────────────────
-
   describe('DAYS_OF_WEEK', () => {
     it('contains 8 entries (wildcard + 7 days)', () => {
       expect(DAYS_OF_WEEK).toHaveLength(8);
@@ -83,8 +80,6 @@ describe('CronBuilderUtils', () => {
     });
   });
 
-  // ── FREQUENCY_OPTIONS ──────────────────────────────────────────────────────────
-
   describe('FREQUENCY_OPTIONS', () => {
     it('contains exactly 4 options', () => {
       expect(FREQUENCY_OPTIONS).toHaveLength(4);
@@ -103,8 +98,6 @@ describe('CronBuilderUtils', () => {
     });
   });
 
-  // ── CRON_FIELDS ────────────────────────────────────────────────────────────────
-
   describe('CRON_FIELDS', () => {
     it('contains exactly 5 fields', () => {
       expect(CRON_FIELDS).toHaveLength(5);
@@ -122,8 +115,6 @@ describe('CronBuilderUtils', () => {
       });
     });
   });
-
-  // ── HOURLY_INTERVAL_OPTIONS ────────────────────────────────────────────────────
 
   describe('HOURLY_INTERVAL_OPTIONS', () => {
     it('includes every-hour wildcard and common step intervals', () => {
@@ -146,8 +137,6 @@ describe('CronBuilderUtils', () => {
     });
   });
 
-  // ── isHourlyHourPattern ────────────────────────────────────────────────────────
-
   describe('isHourlyHourPattern', () => {
     it('returns true for wildcard', () => {
       expect(isHourlyHourPattern('*')).toBe(true);
@@ -169,8 +158,6 @@ describe('CronBuilderUtils', () => {
       expect(isHourlyHourPattern('23')).toBe(false);
     });
   });
-
-  // ── buildCron ──────────────────────────────────────────────────────────────────
 
   describe('buildCron', () => {
     describe('hourly', () => {
@@ -256,8 +243,6 @@ describe('CronBuilderUtils', () => {
       });
     });
   });
-
-  // ── parseCronPreset ────────────────────────────────────────────────────────────
 
   describe('parseCronPreset', () => {
     describe('hourly detection', () => {
@@ -380,8 +365,6 @@ describe('CronBuilderUtils', () => {
       });
     });
   });
-
-  // ── updateCronPart ─────────────────────────────────────────────────────────────
 
   describe('updateCronPart', () => {
     describe('valid 5-part cron', () => {

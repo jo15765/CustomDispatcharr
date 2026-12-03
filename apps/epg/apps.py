@@ -6,5 +6,4 @@ class EpgConfig(AppConfig):
     verbose_name = "EPG Management"
 
     def ready(self):
-        # Import signals to ensure they get registered
         import apps.epg.signals

@@ -138,17 +138,14 @@ class BufferingEventAttributionTests(SimpleTestCase):
         ) as mock_log:
             mock_time.time.side_effect = lambda: clock[0]
 
-            # Stall persists past the timeout across several stats lines.
             sm._parse_ffmpeg_stats(STALLED_LINE)
             clock[0] = 11.0
             sm._parse_ffmpeg_stats(STALLED_LINE)
             clock[0] = 11.5
             sm._parse_ffmpeg_stats(STALLED_LINE)
             self.assertEqual(len(_calls_for(mock_log, "channel_error")), 1)
-            # The 11.5 line falls inside the retry window opened by the 11.0 attempt.
             self.assertEqual(try_next.call_count, 2)
 
-            # Speed recovers, then a new stall times out again.
             clock[0] = 12.0
             sm._parse_ffmpeg_stats(HEALTHY_LINE)
             self.assertFalse(sm.buffering)
@@ -181,9 +178,6 @@ class BufferingEventAttributionTests(SimpleTestCase):
             self.assertEqual(len(_calls_for(mock_log, "channel_error")), 1)
             self.assertEqual(sm.buffering_timeout_error_stream_id, 100)
 
-            # Stream changed during the stall (for example via update_url). The
-            # guard is keyed by stream id, so the new stream still gets an error
-            # even if the flag was not cleared.
             sm.current_stream_id = 200
             sm.buffering_start_time = 0.0
             clock[0] = 11.0

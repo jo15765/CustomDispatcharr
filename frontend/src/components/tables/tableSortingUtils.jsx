@@ -14,8 +14,7 @@ export const makeHeaderCellRenderer = (sorting, onSortingChange) => (header) => 
   }
 
   return (
-    // nowrap: default wrap drops the sort icon onto a second row when the
-    // column is only a pixel or two too narrow, doubling the header height.
+
     <Group gap="xs" wrap="nowrap">
       <Text size="sm" name={header.id}>
         {header.column.columnDef.header}
@@ -42,14 +41,13 @@ export const makeSortingChangeHandler =
       if (sortDirection === false) {
         newSorting[0] = { id: column, desc: true };
       }
-      // third click clears sort
+
     } else {
       newSorting[0] = { id: column, desc: false };
     }
 
     setSorting(newSorting);
-    // Optional: tables that keep rows in state re-sort here. Tables that
-    // derive rows from `sorting` omit the callback.
+
     if (onDataSort && newSorting.length > 0) {
       onDataSort(newSorting[0].id, newSorting[0].desc);
     }

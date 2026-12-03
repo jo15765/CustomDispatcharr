@@ -46,7 +46,6 @@ const RecordingModal = ({
   const fetchRecordings = useChannelsStore((s) => s.fetchRecordings);
   const fetchRecurringRules = useChannelsStore((s) => s.fetchRecurringRules);
 
-  // All channels loaded via lightweight summary API
   const [allChannels, setAllChannels] = useState([]);
   const [isChannelsLoading, setIsChannelsLoading] = useState(false);
 
@@ -80,10 +79,9 @@ const RecordingModal = ({
       recurringForm.setValues(getRecurringFormDefaults(channel));
       setMode('single');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [isOpen, recording, channel]);
 
-  // Load all channels via lightweight summary API when modal opens
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
@@ -313,7 +311,7 @@ const RecordingModal = ({
                     )}
                     onBlur={() => recurringForm.validateField('start_time')}
                     withSeconds={false}
-                    format="12" // shows 12-hour (so "00:00" renders "12:00 AM")
+                    format="12"
                     inputMode="numeric"
                     amLabel="AM"
                     pmLabel="PM"

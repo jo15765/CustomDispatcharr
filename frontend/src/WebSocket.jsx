@@ -19,8 +19,6 @@ import { refreshAfterPluginAction, usePluginStore } from './store/plugins.jsx';
 import { computeBackoffDelay } from './utils/backoff';
 import { WebsocketContext } from './WebSocketContext';
 
-// UI WebSocket reconnect: grow slowly, cap at 30s, half-jitter so many tabs
-// recovering together do not hammer DNS in lockstep.
 const WS_RECONNECT_BACKOFF = {
   initialMs: 1000,
   maxMs: 30000,
@@ -28,8 +26,6 @@ const WS_RECONNECT_BACKOFF = {
   jitter: 0.5,
 };
 
-// Debounce: coalesces rapid recording WS events into a single fetchRecordings()
-// call (400 ms window) to prevent redundant re-renders in the TV Guide.
 let _recordingFetchTimer = null;
 function scheduleRecordingFetch() {
   if (_recordingFetchTimer) clearTimeout(_recordingFetchTimer);
@@ -48,9 +44,7 @@ export const WebsocketProvider = ({ children }) => {
   const [val, setVal] = useState(null);
   const ws = useRef(null);
   const reconnectTimerRef = useRef(null);
-  // Attempt / ready / close intent live in refs so reconnect scheduling is not
-  // tied to React effect identity. Putting these in useCallback/effect deps
-  // previously cancelled backoff timers and reconnected in a tight loop.
+
   const reconnectAttemptsRef = useRef(0);
   const isReadyRef = useRef(false);
   const intentionalCloseRef = useRef(false);
@@ -80,12 +74,10 @@ export const WebsocketProvider = ({ children }) => {
     const token = accessTokenRef.current;
     const mode = envModeRef.current;
 
-    // In development mode, connect directly to the WebSocket server on port 8001
     if (mode === 'dev') {
       return `${protocol}//${host}:8001/ws/?token=${token}`;
     }
-    // In production mode, use the same port as the main application so nginx
-    // can forward the WebSocket upgrade.
+
     return appPort
       ? `${protocol}//${host}:${appPort}/ws/?token=${token}`
       : `${protocol}//${host}/ws/?token=${token}`;
@@ -93,14 +85,13 @@ export const WebsocketProvider = ({ children }) => {
 
   const scheduleReconnect = useCallback(() => {
     if (intentionalCloseRef.current) return;
-    // Only one pending retry; avoids stacking timers if close races fire twice.
+
     if (reconnectTimerRef.current) return;
 
     const attempt = reconnectAttemptsRef.current;
     const delay = computeBackoffDelay(attempt, WS_RECONNECT_BACKOFF);
     reconnectAttemptsRef.current = attempt + 1;
-    // Banner visibility only needs a non-zero attempts state once. Later
-    // retries update the message text, not this counter.
+
     if (attempt === 0) {
       setReconnectAttempts(reconnectAttemptsRef.current);
     }
@@ -114,32 +105,25 @@ export const WebsocketProvider = ({ children }) => {
 
     reconnectTimerRef.current = setTimeout(() => {
       reconnectTimerRef.current = null;
-      // Logout or unmount may have landed after this timer was queued.
+
       if (intentionalCloseRef.current) return;
       connectRef.current?.();
     }, delay);
   }, []);
 
   const connectWebSocket = useCallback(() => {
-    // Auth / unmount own intentionalCloseRef. Never clear it here: a logout
-    // can land between a timer's guard and this call, and clearing would
-    // open a socket after the user signed out.
+
     if (intentionalCloseRef.current) return;
 
-    // Clear any existing timers to avoid multiple reconnection attempts
     clearReconnectTimer();
 
-    // Drop ready before swapping sockets. Otherwise a token or env change
-    // replaces the socket while isReady stays true, and context keeps send()
-    // bound to the closed socket.
     if (isReadyRef.current) {
       isReadyRef.current = false;
       setIsReady(false);
     }
 
-    // Clear old websocket if exists
     if (ws.current) {
-      // Remove event handlers to prevent duplicate events
+
       ws.current.onclose = null;
       ws.current.onerror = null;
       ws.current.onopen = null;
@@ -175,15 +159,14 @@ export const WebsocketProvider = ({ children }) => {
 
       socket.onerror = (error) => {
         console.error('WebSocket connection error:', error);
-        // Close follows error and owns the banner. Setting it here only
-        // forces an extra render with a message that close immediately replaces.
+
         if (reconnectAttemptsRef.current === 0 && !isReadyRef.current) {
           console.log('Initial connection attempt failed, will retry...');
         }
       };
 
       socket.onclose = (event) => {
-        // Ignore a close from a socket this provider already replaced.
+
         if (ws.current !== socket) return;
 
         console.warn('WebSocket connection closed', event);
@@ -193,22 +176,19 @@ export const WebsocketProvider = ({ children }) => {
         scheduleReconnect();
       };
 
-      // Message handler
       socket.onmessage = async (event) => {
         try {
           const parsedEvent = JSON.parse(event.data);
 
-          // Handle connection_established event
           if (parsedEvent.type === 'connection_established') {
             console.log(
               'WebSocket connection established:',
               parsedEvent.data?.message
             );
-            // Don't need to do anything else for this event type
+
             return;
           }
 
-          // Handle standard message format for other event types
           switch (parsedEvent.data?.type) {
             case 'comskip_status': {
               const rid = parsedEvent.data.recording_id;
@@ -284,13 +264,11 @@ export const WebsocketProvider = ({ children }) => {
               break;
 
             case 'm3u_refresh':
-              // Update the store with progress information
+
               usePlaylistsStore.getState().setRefreshProgress(parsedEvent.data);
 
-              // Update the playlist status whenever we receive a status update
-              // Not just when progress is 100% or status is pending_setup
               if (parsedEvent.data.status && parsedEvent.data.account) {
-                // Get fresh playlists from store to avoid stale state from React render cycle
+
                 const currentPlaylists = usePlaylistsStore.getState().playlists;
                 const isArray = Array.isArray(currentPlaylists);
                 const playlist = isArray
@@ -300,8 +278,7 @@ export const WebsocketProvider = ({ children }) => {
                   : currentPlaylists[parsedEvent.data.account];
 
                 if (playlist) {
-                  // When we receive a "success" status with 100% progress, this is a completed refresh
-                  // So we should also update the updated_at timestamp
+
                   const updateData = {
                     ...playlist,
                     status: parsedEvent.data.status,
@@ -309,13 +286,12 @@ export const WebsocketProvider = ({ children }) => {
                       parsedEvent.data.message || playlist.last_message,
                   };
 
-                  // Update the timestamp when we complete a successful refresh
                   if (
                     parsedEvent.data.status === 'success' &&
                     parsedEvent.data.progress === 100
                   ) {
                     updateData.updated_at = new Date().toISOString();
-                    // Log successful completion for debugging
+
                     console.log(
                       'M3U refresh completed successfully:',
                       updateData
@@ -326,10 +302,7 @@ export const WebsocketProvider = ({ children }) => {
 
                   usePlaylistsStore.getState().updatePlaylist(updateData);
                 } else {
-                  // Playlist not in store yet - this happens when backend sends websocket
-                  // updates immediately after creating the playlist, before the API response
-                  // returns. The frontend will receive a 'playlist_created' event shortly
-                  // which will trigger a fetchPlaylists() to sync the store.
+
                   console.log(
                     `Received update for playlist ID ${parsedEvent.data.account} not yet in store. ` +
                       `Waiting for playlist_created event to sync...`
@@ -388,7 +361,6 @@ export const WebsocketProvider = ({ children }) => {
                 color: 'green.5',
               });
 
-              // If source_id is provided, update that specific EPG's status
               if (parsedEvent.data.source_id) {
                 const { epgs: epgsState, updateEPG: patchEPG } =
                   useEPGsStore.getState();
@@ -423,7 +395,6 @@ export const WebsocketProvider = ({ children }) => {
                 color: 'green.5',
               });
 
-              // Celery already applied assignments server-side; refresh local state.
               useEPGsStore.getState().fetchEPGData();
               API.requeryChannels();
               break;
@@ -478,7 +449,7 @@ export const WebsocketProvider = ({ children }) => {
               const id = 'epg-logo-setting-progress';
 
               if (progress.status === 'running' && progress.progress === 0) {
-                // Initial message
+
                 notifications.show({
                   id,
                   title: 'Setting Logos from EPG',
@@ -489,7 +460,7 @@ export const WebsocketProvider = ({ children }) => {
                   loading: true,
                 });
               } else if (progress.status === 'running') {
-                // Progress update
+
                 let message = `Processed ${progress.progress} of ${progress.total} channels`;
                 if (progress.updated_count !== undefined) {
                   message += ` (${progress.updated_count} updated)`;
@@ -516,18 +487,16 @@ export const WebsocketProvider = ({ children }) => {
                   loading: false,
                   autoClose: 6000,
                 });
-                // Refresh channels data and logos
+
                 try {
                   await API.requeryChannels();
                   await useChannelsStore.getState().fetchChannelIds();
 
-                  // Get updated channel data and extract logo IDs to load
                   const channels = useChannelsStore.getState().channels;
                   const logoIds = Object.values(channels)
                     .filter((channel) => channel.logo_id)
                     .map((channel) => channel.logo_id);
 
-                  // Fetch the specific logos that were just assigned
                   if (logoIds.length > 0) {
                     await useLogosStore.getState().fetchLogosByIds(logoIds);
                   }
@@ -546,7 +515,7 @@ export const WebsocketProvider = ({ children }) => {
               const id = 'epg-name-setting-progress';
 
               if (progress.status === 'running' && progress.progress === 0) {
-                // Initial message
+
                 notifications.show({
                   id,
                   title: 'Setting Names from EPG',
@@ -557,7 +526,7 @@ export const WebsocketProvider = ({ children }) => {
                   loading: true,
                 });
               } else if (progress.status === 'running') {
-                // Progress update
+
                 let message = `Processed ${progress.progress} of ${progress.total} channels`;
                 if (progress.updated_count !== undefined) {
                   message += ` (${progress.updated_count} updated)`;
@@ -581,7 +550,7 @@ export const WebsocketProvider = ({ children }) => {
                   loading: false,
                   autoClose: 6000,
                 });
-                // Refresh channels data
+
                 try {
                   await API.requeryChannels();
                   await useChannelsStore.getState().fetchChannelIds();
@@ -651,8 +620,7 @@ export const WebsocketProvider = ({ children }) => {
                   : 'Recording deleted.',
                 color: 'red',
               });
-              // Surgical removal by ID avoids a full fetchRecordings() re-render.
-              // Fall back to a full refresh if the ID is missing (e.g. older server).
+
               if (parsedEvent.data.recording_id != null) {
                 useChannelsStore
                   .getState()
@@ -670,7 +638,6 @@ export const WebsocketProvider = ({ children }) => {
                 autoClose: 8000,
               });
 
-              // Update EPG status in store
               if (parsedEvent.data.source_id) {
                 const { epgs: epgsState, updateEPG: patchEPG } =
                   useEPGsStore.getState();
@@ -690,8 +657,6 @@ export const WebsocketProvider = ({ children }) => {
                 parsedEvent.data.source || parsedEvent.data.account;
               if (!sourceId) break;
 
-              // Always read EPG state fresh; a newly created source is otherwise
-              // missed and parsing_channels completion never refreshes programs.
               let {
                 epgs: epgsState,
                 updateEPG,
@@ -771,7 +736,7 @@ export const WebsocketProvider = ({ children }) => {
             }
 
             case 'epg_sources_changed':
-              // A plugin or backend process signaled that the EPG sources changed
+
               try {
                 await useEPGsStore.getState().fetchEPGs();
               } catch (e) {
@@ -783,8 +748,7 @@ export const WebsocketProvider = ({ children }) => {
               break;
 
             case 'epg_data_created':
-              // A new EPG data entry was created (e.g., for a dummy EPG)
-              // Fetch EPG data so the channel form can immediately assign it
+
               try {
                 await useEPGsStore.getState().fetchEPGData();
               } catch (e) {
@@ -793,19 +757,19 @@ export const WebsocketProvider = ({ children }) => {
               break;
 
             case 'stream_rehash':
-              // Handle stream rehash progress updates
+
               if (parsedEvent.data.action === 'starting') {
                 notifications.show({
-                  id: 'stream-rehash-progress', // Persistent ID
+                  id: 'stream-rehash-progress',
                   title: 'Stream Rehash Started',
                   message: parsedEvent.data.message,
                   color: 'blue.5',
-                  autoClose: false, // Don't auto-close
-                  withCloseButton: false, // No close button during processing
-                  loading: true, // Show loading indicator
+                  autoClose: false,
+                  withCloseButton: false,
+                  loading: true,
                 });
               } else if (parsedEvent.data.action === 'processing') {
-                // Update the existing notification
+
                 notifications.update({
                   id: 'stream-rehash-progress',
                   title: 'Stream Rehash in Progress',
@@ -816,17 +780,17 @@ export const WebsocketProvider = ({ children }) => {
                   loading: true,
                 });
               } else if (parsedEvent.data.action === 'completed') {
-                // Update to completion state
+
                 notifications.update({
                   id: 'stream-rehash-progress',
                   title: 'Stream Rehash Complete',
                   message: `Processed ${parsedEvent.data.total_processed} streams, merged ${parsedEvent.data.duplicates_merged} duplicates. Final count: ${parsedEvent.data.final_count}`,
                   color: 'green.5',
-                  autoClose: 8000, // Auto-close after completion
-                  withCloseButton: true, // Allow manual close
-                  loading: false, // Remove loading indicator
+                  autoClose: 8000,
+                  withCloseButton: true,
+                  loading: false,
                 });
-                // Requery streams and channels after rehash completes
+
                 try {
                   await API.requeryChannels();
                   await API.requeryStreams();
@@ -838,7 +802,7 @@ export const WebsocketProvider = ({ children }) => {
                   );
                 }
               } else if (parsedEvent.data.action === 'blocked') {
-                // Handle blocked rehash attempt
+
                 notifications.show({
                   title: 'Stream Rehash Blocked',
                   message: parsedEvent.data.message,
@@ -865,7 +829,7 @@ export const WebsocketProvider = ({ children }) => {
                 color: 'green',
                 autoClose: 4000,
               });
-              // Trigger refresh of playlists to update the UI
+
               usePlaylistsStore.getState().fetchPlaylists();
               break;
 
@@ -881,7 +845,7 @@ export const WebsocketProvider = ({ children }) => {
               break;
 
             case 'channels_created':
-              // General notification for channel creation
+
               notifications.show({
                 title: 'Channels Created',
                 message: `Successfully created ${parsedEvent.data.count || 'multiple'} channel(s)`,
@@ -889,7 +853,6 @@ export const WebsocketProvider = ({ children }) => {
                 autoClose: 4000,
               });
 
-              // Refresh the channels table to show new channels
               try {
                 await API.requeryChannels();
                 await API.requeryStreams();
@@ -906,7 +869,7 @@ export const WebsocketProvider = ({ children }) => {
               break;
 
             case 'playlist_created':
-              // Backend signals that a new playlist has been created and we should refresh
+
               console.log(
                 'Playlist created event received, refreshing playlists...'
               );
@@ -914,31 +877,30 @@ export const WebsocketProvider = ({ children }) => {
               break;
 
             case 'bulk_channel_creation_progress': {
-              // Handle progress updates with persistent notifications like stream rehash
+
               const data = parsedEvent.data;
 
               if (data.status === 'starting') {
                 notifications.show({
-                  id: 'bulk-channel-creation-progress', // Persistent ID
+                  id: 'bulk-channel-creation-progress',
                   title: 'Bulk Channel Creation Started',
                   message: data.message || 'Starting bulk channel creation...',
                   color: 'blue.5',
-                  autoClose: false, // Don't auto-close
-                  withCloseButton: false, // No close button during processing
-                  loading: true, // Show loading indicator
+                  autoClose: false,
+                  withCloseButton: false,
+                  loading: true,
                 });
               } else if (
                 data.status === 'processing' ||
                 data.status === 'creating_logos' ||
                 data.status === 'creating_channels'
               ) {
-                // Calculate progress percentage
+
                 const progressPercent =
                   data.total > 0
                     ? Math.round((data.progress / data.total) * 100)
                     : 0;
 
-                // Update the existing notification with progress
                 notifications.update({
                   id: 'bulk-channel-creation-progress',
                   title: 'Bulk Channel Creation in Progress',
@@ -949,10 +911,10 @@ export const WebsocketProvider = ({ children }) => {
                   loading: true,
                 });
               } else if (data.status === 'completed') {
-                // Hide the progress notification since channels_created will show success
+
                 notifications.hide('bulk-channel-creation-progress');
               } else if (data.status === 'failed') {
-                // Update to error state
+
                 notifications.update({
                   id: 'bulk-channel-creation-progress',
                   title: 'Bulk Channel Creation Failed',
@@ -960,29 +922,27 @@ export const WebsocketProvider = ({ children }) => {
                     data.error ||
                     'An error occurred during bulk channel creation',
                   color: 'red.5',
-                  autoClose: 12000, // Auto-close after longer delay for errors
-                  withCloseButton: true, // Allow manual close
-                  loading: false, // Remove loading indicator
+                  autoClose: 12000,
+                  withCloseButton: true,
+                  loading: false,
                 });
               }
 
-              // Pass through to individual components for any additional handling
               setVal(parsedEvent);
               break;
             }
 
             case 'system_notification': {
-              // Handle real-time system notifications (version updates, setting recommendations, etc.)
+
               const notificationData = parsedEvent.data.notification;
               if (notificationData) {
-                // Import and update the notifications store
+
                 const { default: useNotificationsStore } =
                   await import('./store/notifications');
                 useNotificationsStore
                   .getState()
                   .addNotification(notificationData);
 
-                // Show a toast notification for high priority items
                 if (
                   notificationData.priority === 'high' ||
                   notificationData.priority === 'critical'
@@ -1008,7 +968,7 @@ export const WebsocketProvider = ({ children }) => {
             }
 
             case 'notification_dismissed': {
-              // Handle notification dismissed from another session
+
               const { notification_key } = parsedEvent.data;
               if (notification_key) {
                 const { default: useNotificationsStore } =
@@ -1021,7 +981,7 @@ export const WebsocketProvider = ({ children }) => {
             }
 
             case 'notifications_cleared': {
-              // Handle bulk notification clearing (e.g., when version is updated)
+
               API.getNotifications();
               break;
             }
@@ -1073,15 +1033,8 @@ export const WebsocketProvider = ({ children }) => {
     }
   }, [clearReconnectTimer, getWebSocketUrl, scheduleReconnect]);
 
-  // Always point at the latest connect implementation. Reconnect timers and the
-  // auth effect call through this ref so they do not need connectWebSocket in
-  // their dependency lists (which previously caused reconnect storms).
   connectRef.current = connectWebSocket;
 
-  // Connect when authenticated. Reconnect once if the token or dev/prod URL
-  // mode changes. Do not depend on connectWebSocket: isReady / attempt state
-  // must not re-run this effect, or backoff timers get cleared and replaced
-  // with an instant retry.
   useEffect(() => {
     if (isAuthenticated && accessToken) {
       intentionalCloseRef.current = false;
@@ -1121,8 +1074,7 @@ export const WebsocketProvider = ({ children }) => {
 
   const reconnectNow = useCallback(() => {
     if (intentionalCloseRef.current) return;
-    // Reset backoff for the next failure, but leave reconnectAttempts state
-    // alone so the banner stays visible while this manual attempt runs.
+
     reconnectAttemptsRef.current = 0;
     connectRef.current?.();
   }, []);

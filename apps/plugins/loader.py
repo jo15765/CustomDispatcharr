@@ -111,9 +111,6 @@ class _PluginSourceLoader(importlib.machinery.SourceFileLoader):
 
 
 def _use_plugin_sources(path):
-    # Same-size edits within one timestamp tick can leave valid-looking bytecode.
-    # Keep source-only finders for lazy imports too, without changing bytecode
-    # files or requiring write access to user-managed plugin files.
     for directory, subdirs, _ in os.walk(os.path.abspath(path)):
         subdirs[:] = [name for name in subdirs if name != "__pycache__"]
         sys.path_importer_cache[directory] = importlib.machinery.FileFinder(
@@ -166,12 +163,8 @@ class LoadedPlugin:
     folder_name: Optional[str] = None
     legacy: bool = False
     data_dir: str = ""
-    # Snapshot of merged settings taken at discovery time, used only to build
-    # the lightweight context passed to on_leader_acquired/on_leader_lost --
-    # the leadership tick loop must not hit the DB on every tick (see
-    # PluginManager._leadership_tick), so it can't call _build_context()'s
-    # live PluginConfig lookup like run_action()/stop_plugin() do.
     cached_settings: Dict[str, Any] = field(default_factory=dict)
+    page: Optional[Dict[str, Any]] = None
 
 
 class PluginManager:
@@ -179,15 +172,9 @@ class PluginManager:
 
     _instance: Optional["PluginManager"] = None
 
-    # Leader-election tuning (see apps/plugins/loader.py leadership methods
-    # below). 30s TTL / 10s renewal mirrors apps/proxy/live_proxy/server.py's
-    # ProxyServer channel-ownership lease, which uses the same tradeoff.
     LEADER_LEASE_TTL = 30
     LEADER_RENEW_INTERVAL = 10
 
-    # Minimum seconds between report_progress writes for a given task, unless
-    # it's the completion call or percent jumped a lot, avoiding a plugin's
-    # tight progress loop hammering the websocket + several Redis calls.
     PROGRESS_MIN_INTERVAL = 0.3
     PROGRESS_MIN_PERCENT_JUMP = 10
 
@@ -207,11 +194,6 @@ class PluginManager:
         self._discovery_completed = False
         self._lock = threading.RLock()
 
-        # Leader-election state, all process-local. `_leadership_state` maps
-        # plugin_key -> "leader"/"follower"; only keys with a value are
-        # tracked at all, and only plugins defining on_leader_acquired ever
-        # get an entry. worker_id identifies this OS process for the Redis
-        # lease, matching ProxyServer's `f"{hostname}:{pid}"` scheme.
         self.worker_id = f"{socket.gethostname()}:{os.getpid()}"
         self._leadership_state: Dict[str, str] = {}
         self._leadership_lock = threading.RLock()
@@ -219,11 +201,8 @@ class PluginManager:
         self._service_runner = PluginServiceRunner(logger)
         self._service_failures = {}
         self._service_retry_at = {}
-        # Keys already warned about missing the persistent_service capability,
-        # so _leadership_tick logs once per plugin instead of every tick.
         self._leadership_capability_warned: set = set()
 
-        # Ensure plugins directory exists
         os.makedirs(self.plugins_dir, exist_ok=True)
         if self.plugins_dir not in sys.path:
             sys.path.append(self.plugins_dir)
@@ -238,10 +217,6 @@ class PluginManager:
         use_cache: bool = False,
         release_connections: bool = True,
     ) -> Dict[str, LoadedPlugin]:
-        # Only an explicit caller force_reload broadcasts via the shared token.
-        # Reacting to a newer token must reload locally without re-touching it;
-        # otherwise every consumer becomes a producer and multi-worker setups
-        # never converge.
         caller_force_reload = force_reload
         token = self._get_reload_token()
         if use_cache and not force_reload:
@@ -276,7 +251,6 @@ class PluginManager:
                 token=token,
             )
         finally:
-            # Discovery runs outside Django's request/task cycle (boot, worker_ready).
             if release_connections:
                 close_old_connections()
 
@@ -293,8 +267,6 @@ class PluginManager:
         try:
             released_leader_keys = set()
             if force_reload:
-                # The old instance owns the service it started. Tear it down
-                # before unloading its module or replacing it in the registry.
                 with self._lock:
                     previous_registry = dict(self._registry)
                 with self._leadership_lock:
@@ -309,7 +281,6 @@ class PluginManager:
             try:
                 configs = {c.key: c for c in PluginConfig.objects.all()}
             except Exception:
-                # DB might not be ready; treat all plugins as untrusted
                 configs = None
 
             new_registry: Dict[str, LoadedPlugin] = {}
@@ -353,10 +324,8 @@ class PluginManager:
                     new_aliases[plugin_key] = alias_name
 
             if force_reload:
-                # Remove stale modules for plugins that no longer exist
                 removed_keys = (set(previous_packages) | set(previous_paths)) - set(new_packages)
                 for key in removed_keys:
-                    # Release synchronously rather than waiting on TTL expiry.
                     if key not in released_leader_keys:
                         self._release_plugin_leadership(key)
                     prev_package = previous_packages.get(key)
@@ -373,7 +342,6 @@ class PluginManager:
             retirement_count = 0
             registered_paths = self._registered_plugin_paths()
             if force_reload and configs is not None:
-                # Retained Task objects survive failed discovery and rolled-back cleanup.
                 paths = set(previous_paths.items()) | registered_paths
                 for key, path in paths:
                     if key not in configs and not os.path.exists(path):
@@ -407,12 +375,10 @@ class PluginManager:
         except FileNotFoundError:
             logger.warning(f"Plugins directory not found: {self.plugins_dir}")
 
-        # Sync DB records (optional)
         if sync_db:
             try:
                 self._sync_db_with_registry(new_registry if 'new_registry' in locals() else None)
             except Exception:
-                # Defer sync if database is not ready (e.g., first startup before migrate)
                 logger.exception("Deferring plugin DB sync; database not ready yet")
         return self._registry
 
@@ -447,7 +413,6 @@ class PluginManager:
 
     def _registered_task_names(self, key: str) -> set:
         """Celery tasks whose callable is defined in this plugin's directory."""
-        # Different folder names can resolve to the same internal package name.
         return self._task_names_from_path(self.get_plugin_path(key))
 
     def _record_owned_tasks(self, key: str, cfg: Optional[PluginConfig]) -> None:
@@ -458,7 +423,6 @@ class PluginManager:
             stored = PluginConfig.objects.filter(key=key).values_list("owned_tasks", flat=True).first()
             if registered <= set(stored or []):
                 return
-            # Re-read under the lock: other processes may have recorded different names since the read above.
             with transaction.atomic():
                 locked = PluginConfig.objects.select_for_update().filter(key=key).first()
                 if locked is None:
@@ -480,7 +444,6 @@ class PluginManager:
         for name in list(names):
             task = celery_app.tasks.get(name)
             source = self._task_source_path(task) if task is not None else None
-            # A current callable outside the plugin overrides recorded ownership.
             if source and not os.path.abspath(source).startswith(f"{root}{os.sep}"):
                 names.discard(name)
         return names
@@ -537,7 +500,6 @@ class PluginManager:
     def refresh_task_ownership(self) -> None:
         with self._lock:
             warm_registry = bool(self._registry)
-        # A cold process can clean recorded history without importing enabled code.
         if warm_registry or self._registered_plugin_paths():
             self.discover_plugins(sync_db=False, use_cache=True)
 
@@ -554,8 +516,6 @@ class PluginManager:
                 name: celery_app.tasks[name]
                 for name in self._task_names_from_path(path)
             }
-            # Callable globals retain the source path after alias modules unload.
-            # Remove only this plugin's task objects before importing current code.
             for name in old_tasks:
                 celery_app.tasks.pop(name, None)
             self._unload_package(package)
@@ -625,8 +585,6 @@ class PluginManager:
         with transaction.atomic():
             names = self._load_current_task_names(cfg)
             now = timezone.now()
-            # Beat backdates an unset last_run_at when start_time is set, making the row
-            # due at once. Leave it unset only for rows that have not reached start_time.
             restored = PeriodicTask.objects.filter(
                 pk__in=pks, task__in=names, enabled=False
             ).update(
@@ -666,8 +624,6 @@ class PluginManager:
                     task__in=names
                 ).order_by("pk").values_list("pk", flat=True)
             )
-            # Schedule definitions may be shared with a concurrent task writer.
-            # Remove only these tasks; leave interval and crontab rows intact.
             _, deleted = PeriodicTask.objects.filter(pk__in=pks, task__in=names).delete()
         return deleted.get(PeriodicTask._meta.label, 0)
     def _load_and_merge_plugin_entry(
@@ -701,6 +657,7 @@ class PluginManager:
         manifest_actions: List[Dict[str, Any]] = []
         manifest_capabilities: List[str] = []
         manifest_schema_version = 0
+        manifest_page = self._normalize_plugin_page(manifest) if has_manifest else None
         if has_manifest and isinstance(manifest, dict):
             manifest_name = manifest.get("name") if isinstance(manifest.get("name"), str) else None
             manifest_version = manifest.get("version") if isinstance(manifest.get("version"), str) else None
@@ -747,6 +704,7 @@ class PluginManager:
                 path=path,
                 folder_name=entry,
                 legacy=legacy,
+                page=manifest_page,
             )
 
         if not enabled:
@@ -780,10 +738,6 @@ class PluginManager:
             if manifest_fields and not lp.fields:
                 lp.fields = manifest_fields
             if manifest_version_enforces_sandbox(manifest_schema_version):
-                # Version-2 manifests are the authority for executable action
-                # metadata. Loading an undeclared Python action would let it
-                # request async dispatch without appearing in the capability
-                # confirmation shown while the plugin is still disabled.
                 lp.actions = manifest_actions
             elif manifest_actions and not lp.actions:
                 lp.actions = manifest_actions
@@ -801,6 +755,7 @@ class PluginManager:
             lp.path = path
             lp.folder_name = entry
             lp.legacy = legacy
+            lp.page = manifest_page
             lp.cached_settings = self._merge_settings_with_defaults(
                 cfg.settings if cfg else {}, lp.fields or []
             )
@@ -823,7 +778,6 @@ class PluginManager:
         saved_settings: Optional[Dict[str, Any]] = None,
     ) -> tuple[Optional[LoadedPlugin], Optional[str]]:
         path = os.path.abspath(path)
-        # Plugin can be a package and/or contain plugin.py. Prefer plugin.py when present.
         has_pkg = os.path.exists(os.path.join(path, "__init__.py"))
         has_pluginpy = os.path.exists(os.path.join(path, "plugin.py"))
         if not (has_pkg or has_pluginpy):
@@ -850,7 +804,6 @@ class PluginManager:
         plugin_cls = None
         last_error = None
 
-        # Ensure a package context exists for plugin.py (even without __init__.py)
         if has_pluginpy:
             self._ensure_namespace_package(package_name, path, alias=alias_name)
 
@@ -975,7 +928,6 @@ class PluginManager:
                         "settings": {},
                     },
                 )
-                # Update meta if changed
                 changed = False
                 if obj.name != lp.name:
                     obj.name = lp.name
@@ -998,12 +950,10 @@ class PluginManager:
         try:
             configs = {c.key: c for c in PluginConfig.objects.select_related("source_repo").all()}
         except Exception as e:
-            # Database might not be migrated yet; fall back to registry only
             logger.warning("PluginConfig table unavailable; listing registry only: %s", e)
             configs = {}
 
-        # Build repo latest-version lookup from cached manifests
-        repo_latest = {}  # slug -> latest_version
+        repo_latest = {}
         try:
             for repo in PluginRepo.objects.filter(enabled=True):
                 manifest_data = repo.cached_manifest or {}
@@ -1015,7 +965,6 @@ class PluginManager:
         except Exception:
             pass
 
-        # First, include all discovered plugins
         for key, lp in registry_snapshot.items():
             conf = configs.get(key)
             conf_slug = conf.slug if conf else ""
@@ -1061,10 +1010,10 @@ class PluginManager:
                     "update_available": plugin_status == "update_available",
                     "latest_version": repo_latest.get(conf_slug, ""),
                     "deprecated": conf.deprecated if conf else False,
+                    "page": getattr(lp, "page", None),
                 }
             )
 
-        # Then, include any DB-only configs (files missing or failed to load)
         discovered_keys = set(registry_snapshot.keys())
         for key, conf in configs.items():
             if key in discovered_keys:
@@ -1109,10 +1058,74 @@ class PluginManager:
                     "update_available": plugin_status == "update_available",
                     "latest_version": repo_latest.get(conf.slug or "", ""),
                     "deprecated": conf.deprecated,
+                    "page": None,
                 }
             )
 
         return plugins
+
+    @staticmethod
+    def _normalize_plugin_page(manifest: Any) -> Optional[Dict[str, Any]]:
+        """Keep a plugin page declaration small and safe to render.
+
+        A page is a title plus one or more views. Each view names an existing
+        action and the table columns to draw from that action's ``rows``.
+        """
+        if not isinstance(manifest, dict):
+            return None
+        raw = manifest.get("page")
+        if not isinstance(raw, dict):
+            return None
+        title = raw.get("title")
+        if not isinstance(title, str) or not title.strip():
+            return None
+        views = []
+        for view in raw.get("views") or []:
+            if not isinstance(view, dict):
+                continue
+            view_id = view.get("id")
+            label = view.get("label")
+            action = view.get("action")
+            if not all(isinstance(value, str) and value.strip() for value in (view_id, label, action)):
+                continue
+            columns = []
+            for column in view.get("columns") or []:
+                if not isinstance(column, dict):
+                    continue
+                key = column.get("key")
+                column_label = column.get("label")
+                if isinstance(key, str) and key.strip() and isinstance(column_label, str) and column_label.strip():
+                    columns.append({"key": key.strip(), "label": column_label.strip()})
+            views.append({
+                "id": view_id.strip(),
+                "label": label.strip(),
+                "action": action.strip(),
+                "columns": columns,
+            })
+        layout = raw.get("layout") if raw.get("layout") in ("table", "settings") else "table"
+        if layout == "table" and not views:
+            return None
+        help_sections = []
+        for item in raw.get("help") or []:
+            if not isinstance(item, dict):
+                continue
+            heading = item.get("title")
+            body = item.get("body")
+            if isinstance(heading, str) and heading.strip() and isinstance(body, str) and body.strip():
+                help_sections.append({
+                    "title": heading.strip()[:80],
+                    "body": body.strip()[:4000],
+                })
+        page = {"title": title.strip()[:80], "layout": layout, "views": views[:12]}
+        if help_sections:
+            page["help"] = help_sections[:16]
+        account_filter = raw.get("account_filter")
+        if isinstance(account_filter, dict):
+            label = account_filter.get("label")
+            action = account_filter.get("action")
+            if isinstance(label, str) and label.strip() and isinstance(action, str) and action.strip():
+                page["account_filter"] = {"label": label.strip()[:40], "action": action.strip()}
+        return page
 
     def get_plugin(self, key: str) -> Optional[LoadedPlugin]:
         with self._lock:
@@ -1131,7 +1144,6 @@ class PluginManager:
         if os.path.isdir(path):
             return path
 
-        # A failed cleanup can remove files before its database transaction rolls back.
         with self._lock:
             candidates = {path for owner, path in self._registered_plugin_paths() if owner == key}
         if len(candidates) == 1:
@@ -1142,8 +1154,6 @@ class PluginManager:
         settings = settings or {}
         lp = self.get_plugin(key)
         fields = (lp.fields if lp else None) or []
-        # Ignore unknown submitted keys, but preserve existing plugin-managed
-        # settings that are not represented by the native settings form.
         known_ids = {f.get("id") for f in fields if f.get("id")}
         if known_ids:
             settings = {k: v for k, v in settings.items() if k in known_ids}
@@ -1193,8 +1203,6 @@ class PluginManager:
         task_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         try:
-            # Check the shared token before resolving the instance so prefork
-            # children cannot keep serving an old module after a reload.
             self.discover_plugins(
                 sync_db=False,
                 use_cache=True,
@@ -1202,7 +1210,6 @@ class PluginManager:
             )
             lp = self.get_plugin(key)
             if not lp or not lp.instance:
-                # Attempt a lightweight re-discovery in case the registry was rebuilt
                 self.discover_plugins(sync_db=False, force_reload=False, use_cache=False)
                 lp = self.get_plugin(key)
                 if not lp or not lp.instance:
@@ -1238,8 +1245,6 @@ class PluginManager:
                 return result
             return {"status": "ok", "result": result}
         finally:
-            # Return geventpool checkouts for this greenlet/thread after every action,
-            # including Connect event hooks and manual UI runs.
             close_old_connections()
 
     def stop_plugin(
@@ -1250,11 +1255,6 @@ class PluginManager:
         release_leadership: bool = True,
     ) -> bool:
         try:
-            # Tear down any persistent service this process leads for this
-            # plugin synchronously: disable/reload must not leave a server
-            # running headless under a lease the (about to be replaced or
-            # disabled) instance no longer knows about, and must not wait on
-            # TTL expiry for another process to notice.
             if release_leadership:
                 self._release_plugin_leadership(key)
 
@@ -1272,7 +1272,6 @@ class PluginManager:
             if reason:
                 context["reason"] = reason
 
-            # A savepoint keeps a database error in plugin code from aborting the caller's transaction.
             savepoint = transaction.atomic if connection.in_atomic_block else contextlib.nullcontext
 
             stop_method = getattr(lp.instance, "stop", None)
@@ -1321,7 +1320,6 @@ class PluginManager:
                         return False
             return False
         finally:
-            # Closing the connection inside an atomic block would abort the caller's transaction.
             if not connection.in_atomic_block:
                 close_old_connections()
 
@@ -1334,17 +1332,6 @@ class PluginManager:
                 stopped += 1
         return stopped
 
-    # ------------------------------------------------------------------
-    # Leader election for persistent plugin services.
-    #
-    # discover_plugins() instantiates every enabled plugin in every process
-    # that touches the app, so a plugin starting its own server in __init__
-    # collides across processes. on_leader_acquired/on_leader_lost run in
-    # exactly one process cluster-wide instead, via a Redis lease mirroring
-    # ProxyServer's channel-ownership pattern in apps/proxy/live_proxy/server.py
-    # (try_acquire_ownership/extend_ownership/release_ownership). Plugins
-    # that don't define on_leader_acquired are never touched by this.
-    # ------------------------------------------------------------------
 
     def _leader_redis_client(self):
         try:
@@ -1399,8 +1386,6 @@ class PluginManager:
             )
             if renewed:
                 return True
-            # The lease may have expired before this tick. NX makes the
-            # reacquisition safe if another worker wins that race.
             return bool(client.set(lock_key, self.worker_id, nx=True, ex=ttl))
         except Exception:
             logger.warning("Leader election: renew failed for '%s'", plugin_key, exc_info=True)
@@ -1427,12 +1412,6 @@ class PluginManager:
             logger.warning("Leader election: release failed for '%s'", plugin_key, exc_info=True)
 
     def _build_leadership_context(self, lp: LoadedPlugin) -> Dict[str, Any]:
-        # Deliberately does not call _build_context()'s live PluginConfig
-        # lookup, since the tick loop runs in every process and must not touch
-        # the DB every LEADER_RENEW_INTERVAL seconds. Uses the settings
-        # snapshot taken at discovery time instead (see LoadedPlugin.cached_settings).
-        # report_progress is a no-op here (no task_id), since there's no active
-        # task backing a persistent service's calls.
         if lp.data_dir:
             os.makedirs(lp.data_dir, exist_ok=True)
         return {
@@ -1526,17 +1505,12 @@ class PluginManager:
                 self._release_plugin_leadership(key)
             except Exception:
                 logger.exception("Failed to release leadership for '%s' on shutdown", key)
-        # A partially initialized leader may have registered a service before
-        # its state was recorded. Never leave it behind during graceful exit.
         self._service_runner.stop_all()
 
     def _leadership_tick(self) -> None:
         with self._lock:
             pre_refresh_registry = dict(self._registry)
 
-        # Cheap mtime check; only rescans if disable/reload bumped the token,
-        # so the leader (often a different process than the one serving the
-        # disable request) notices without waiting on lease TTL expiry.
         if self._get_reload_token() > self._last_reload_token:
             self.discover_plugins(sync_db=False, force_reload=False, use_cache=True)
 
@@ -1549,8 +1523,6 @@ class PluginManager:
         for key in leader_keys:
             if key in live_keys:
                 continue
-            # Use the pre-refresh lp: a disabled/removed plugin's current
-            # entry is an instance-less placeholder.
             try:
                 self._transition_to_follower(key, pre_refresh_registry.get(key))
                 self.release_leadership(key)
@@ -1604,14 +1576,9 @@ class PluginManager:
                     if self.try_acquire_leadership(key):
                         self._transition_to_leader(key, lp)
             except Exception:
-                # One plugin's bug must not stop leadership handling for
-                # every other plugin on this tick.
                 logger.exception("Leader election tick failed for plugin '%s'", key)
 
     def _leadership_loop(self) -> None:
-        # Genuine OS thread regardless of gevent monkey-patching (see
-        # _ensure_leadership_loop_started); time.sleep() here blocks only
-        # this dedicated thread, never the gevent hub or any request/task.
         while True:
             try:
                 self._leadership_tick()
@@ -1632,15 +1599,6 @@ class PluginManager:
         except Exception:
             pass
 
-        # Always use a genuine OS thread, never a greenlet: if gevent has
-        # monkey-patched `threading`, grab the original pre-patch Thread
-        # class via gevent.monkey.get_original(). This sidesteps needing to
-        # detect whether a gevent hub is actively driving this process (a
-        # known-hard problem here, see core/utils.py's
-        # _should_use_sync_websocket_send() docstring for the same class of
-        # issue with gevent.spawn in Celery prefork workers): a real OS
-        # thread runs and sleeps on its own regardless of whether anything
-        # else ever yields to a gevent hub in this process.
         thread_cls = threading.Thread
         try:
             import gevent.monkey
@@ -1842,7 +1800,7 @@ class PluginManager:
             for col_id, col_value in row.items():
                 col = columns.get(col_id)
                 if not col:
-                    continue  # unknown/orphaned column key, ignored but not stripped
+                    continue
                 col_type = col.get("type")
                 if col_type == "select":
                     allowed = {o.get("value") for o in col.get("options") or []}

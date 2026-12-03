@@ -6,10 +6,6 @@ const isPlainObject = (value) =>
 const getStorage = (storage = 'local') =>
   storage === 'session' ? sessionStorage : localStorage;
 
-/**
- * Synchronously read a JSON value from local or session storage.
- * Plain objects are shallow-merged with defaultValue so new keys get defaults.
- */
 export const readStoredJSON = (key, defaultValue, storage = 'local') => {
   try {
     const item = getStorage(storage).getItem(key);
@@ -29,9 +25,6 @@ export const readStoredJSON = (key, defaultValue, storage = 'local') => {
   }
 };
 
-/**
- * Synchronously write a JSON value to local or session storage.
- */
 export const writeStoredJSON = (key, value, storage = 'local') => {
   try {
     getStorage(storage).setItem(key, JSON.stringify(value));
@@ -40,10 +33,6 @@ export const writeStoredJSON = (key, value, storage = 'local') => {
   }
 };
 
-/**
- * Persist React state in localStorage (default) or sessionStorage.
- * Pass { storage: 'session' } for tab-scoped values.
- */
 const useBrowserStorage = (key, defaultValue, options = {}) => {
   const { storage = 'local' } = options;
 

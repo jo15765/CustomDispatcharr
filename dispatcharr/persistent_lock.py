@@ -1,4 +1,3 @@
-# dispatcharr/persistent_lock.py
 import uuid
 import redis
 
@@ -35,7 +34,6 @@ class PersistentLock:
         Attempt to acquire the lock. Returns True if successful.
         """
         self.lock_token = str(uuid.uuid4())
-        # Set the lock with NX (only if not exists) and EX (expire time)
         result = self.redis_client.set(self.lock_key, self.lock_token, nx=True, ex=self.lock_timeout)
         if result is not None:
             self.has_lock = True
@@ -59,7 +57,6 @@ class PersistentLock:
         Release the lock only if owned by this instance.
         Returns True if the lock was successfully released.
         """
-        # Use a Lua script for atomicity: only delete if the token matches.
         lua_script = """
         if redis.call("get", KEYS[1]) == ARGV[1] then
             return redis.call("del", KEYS[1])
@@ -71,11 +68,9 @@ class PersistentLock:
         result = release_lock(keys=[self.lock_key], args=[self.lock_token])
         return result == 1
 
-# Example usage (for testing purposes only):
 if __name__ == "__main__":
     import os
     import sys
-    # Connect to Redis using environment variables; adjust connection parameters as needed.
     redis_host = os.environ.get("REDIS_HOST", "localhost")
     redis_port = int(os.environ.get("REDIS_PORT", 6379))
     redis_db = int(os.environ.get("REDIS_DB", 0))
@@ -113,11 +108,8 @@ if __name__ == "__main__":
 
     if lock.acquire():
         print("Lock acquired successfully!")
-        # Do work here...
-        # Optionally refresh the lock periodically:
         if lock.refresh():
             print("Lock refreshed.")
-        # Finally, release the lock:
         if lock.release():
             print("Lock released.")
         else:

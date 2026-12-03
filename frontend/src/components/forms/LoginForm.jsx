@@ -30,7 +30,7 @@ const LoginForm = () => {
   const fetchVersion = useSettingsStore((s) => s.fetchVersion);
   const storedVersion = useSettingsStore((s) => s.version);
 
-  const navigate = useNavigate(); // Hook to navigate to other routes
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [formData, setFormData] = useState({ username: '', password: '' });
   const [rememberMe, setRememberMe] = useState(false);
@@ -38,8 +38,6 @@ const LoginForm = () => {
   const [forgotPasswordOpened, setForgotPasswordOpened] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Simple base64 encoding/decoding for localStorage
-  // Note: This is obfuscation, not encryption. Use browser's password manager for real security.
   const encodePassword = (password) => {
     try {
       return btoa(password);
@@ -59,12 +57,12 @@ const LoginForm = () => {
   };
 
   useEffect(() => {
-    // Fetch version info using the settings store (will skip if already loaded)
+
     fetchVersion();
   }, [fetchVersion]);
 
   useEffect(() => {
-    // Load saved username if it exists
+
     const savedUsername = localStorage.getItem(
       'dispatcharr_remembered_username'
     );
@@ -82,7 +80,7 @@ const LoginForm = () => {
             setSavePassword(true);
           }
         } catch {
-          // If decoding fails, just skip
+
         }
       }
     }
@@ -110,14 +108,12 @@ const LoginForm = () => {
     try {
       await login(formData);
 
-      // Save username if remember me is checked
       if (rememberMe) {
         localStorage.setItem(
           'dispatcharr_remembered_username',
           formData.username
         );
 
-        // Save password if save password is checked
         if (savePassword) {
           const encoded = encodePassword(formData.password);
           if (encoded) {
@@ -132,7 +128,7 @@ const LoginForm = () => {
       }
 
       await initData();
-      // Navigation will happen automatically via the useEffect or route protection
+
     } catch (e) {
       console.log(`Failed to login: ${e}`);
       if (e?.message === 'Unauthorized') {
@@ -177,7 +173,7 @@ const LoginForm = () => {
           <Title order={2} align="center">
             Dispatcharr
           </Title>
-          <Text size="sm" color="dimmed" align="center">
+          <Text size="sm" c="dimmed" align="center">
             Welcome back! Please log in to continue.
           </Text>
           <Divider style={{ width: '100%' }} />
@@ -198,7 +194,7 @@ const LoginForm = () => {
               name="password"
               value={formData.password}
               onChange={handleInputChange}
-              // required
+
             />
 
             <Group justify="space-between" align="center">
@@ -242,7 +238,7 @@ const LoginForm = () => {
               {savePassword && (
                 <Text
                   size="xs"
-                  color="red"
+                  c="red"
                   style={{
                     marginTop: '-10px',
                     marginBottom: '0',
@@ -270,7 +266,7 @@ const LoginForm = () => {
         {storedVersion.version && (
           <Text
             size="xs"
-            color="dimmed"
+            c="dimmed"
             style={{
               position: 'absolute',
               bottom: 6,
@@ -308,12 +304,12 @@ const LoginForm = () => {
             </Text>
             <Code block>python manage.py changepassword &lt;username&gt;</Code>
           </div>
-          <Text size="sm" color="dimmed">
+          <Text size="sm" c="dimmed">
             The command will prompt for a new password. Replace
             <code>&lt;container_name&gt;</code> with your Docker container name
             and <code>&lt;username&gt;</code> with the account username.
           </Text>
-          <Text size="sm" color="dimmed" italic>
+          <Text size="sm" c="dimmed" italic>
             Please contact your system administrator to perform a password
             reset.
           </Text>

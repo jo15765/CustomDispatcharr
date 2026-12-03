@@ -128,15 +128,13 @@ const StatsPage = () => {
   const [isPollingActive, setIsPollingActive] = useState(false);
   const [currentPrograms, setCurrentPrograms] = useState({});
   const [catchupPrograms, setCatchupPrograms] = useState({});
-  const [channels, setChannels] = useState({}); // id -> channel
-  const [channelsByUUID, setChannelsByUUID] = useState({}); // uuid -> id
+  const [channels, setChannels] = useState({});
+  const [channelsByUUID, setChannelsByUUID] = useState({});
 
   useEffect(() => {
     enableLogoRendering();
   }, [enableLogoRendering]);
 
-  // Compute needed channel UUIDs from the current active channels.
-  // Stream previews use a non-UUID hash as channel_id; filter those out.
   const UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const neededUUIDs = useMemo(
@@ -144,13 +142,11 @@ const StatsPage = () => {
     [channelHistory]
   );
 
-  // Keep a ref so the programs poller always has the latest valid UUIDs
   const neededUUIDsRef = useRef(neededUUIDs);
   useEffect(() => {
     neededUUIDsRef.current = neededUUIDs;
   }, [neededUUIDs]);
 
-  // Fetch any missing channels by UUID when the needed set changes (for card name/logo)
   useEffect(() => {
     if (!neededUUIDs || neededUUIDs.length === 0) return;
     const missing = neededUUIDs.filter((u) => channelsByUUID[u] === undefined);
@@ -182,12 +178,11 @@ const StatsPage = () => {
     };
   }, [neededUUIDs.join(',')]);
 
-  // Use localStorage for stats refresh interval (in seconds)
   const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useBrowserStorage(
     'stats-refresh-interval',
     5
   );
-  const refreshInterval = refreshIntervalSeconds * 1000; // Convert to milliseconds
+  const refreshInterval = refreshIntervalSeconds * 1000;
   const channelHistoryLength = Object.keys(channelHistory).length;
   const vodConnectionsCount = vodConnections.reduce(
     (total, vodContent) => total + (vodContent.connections?.length || 0),
@@ -234,12 +229,10 @@ const StatsPage = () => {
     }
   }, [setChannelStats, setVodStats, setTimeshiftStats]);
 
-  // Always fetch once on mount, regardless of polling interval setting
   useEffect(() => {
     fetchAllStats();
   }, [fetchAllStats]);
 
-  // Set up polling for stats when on stats page
   useEffect(() => {
     const isOnStatsPage = window.location.pathname === '/stats';
 
@@ -268,15 +261,14 @@ const StatsPage = () => {
       channelStats.channels.length === 0
     ) {
       console.log('No channel stats available:', channelStats);
-      // Clear clients and channel history when there are no stats
+
       setClients([]);
       setChannelHistory({});
       return;
     }
 
-    // Use functional update to access previous state without dependency
     setChannelHistory((prevChannelHistory) => {
-      // Create a completely new object based only on current channel stats
+
       const stats = getStatsByChannelId(
         channelStats,
         prevChannelHistory,
@@ -287,21 +279,18 @@ const StatsPage = () => {
 
       console.log('Processed active channels:', stats);
 
-      // Update clients based on new stats
       setClients(getClientStats(stats));
 
-      return stats; // Return only currently active channels
+      return stats;
     });
   }, [channelStats, channels, channelsByUUID, streamProfiles]);
 
-  // Track which channel IDs are active (only changes when channels start/stop, not on stats updates)
   const activeChannelIds = useMemo(() => {
     return Object.keys(channelHistory).sort().join(',');
   }, [channelHistory]);
 
-  // Smart polling for current programs - only fetch when active channels change
   useEffect(() => {
-    // Skip if no active channels
+
     if (!activeChannelIds) {
       setCurrentPrograms({});
       return;
@@ -313,7 +302,6 @@ const StatsPage = () => {
       const programs = await getCurrentPrograms(neededUUIDsRef.current);
       setCurrentPrograms(programs);
 
-      // Schedule next fetch based on nearest program end time
       if (programs && Object.keys(programs).length > 0) {
         const now = new Date();
         let nearestEndTime = null;
@@ -339,18 +327,13 @@ const StatsPage = () => {
       }
     };
 
-    // Initial fetch
     fetchPrograms();
 
-    // Cleanup timer on unmount or when active channels change
     return () => {
       if (timer) clearTimeout(timer);
     };
-  }, [activeChannelIds]); // Only re-run when active channel set changes
+  }, [activeChannelIds]);
 
-  // Catch-up programme metadata: fetch when missing or when the playhead has
-  // left the cached programme's window; otherwise keep that result and only
-  // do cheap local checks until the next boundary.
   const timeshiftProgrammeKey = useMemo(() => {
     return timeshiftSessions
       .map((session) => `${session.session_id}:${session.programme_start || ''}`)
@@ -468,8 +451,6 @@ const StatsPage = () => {
         return;
       }
 
-      // Wake near the programme end; also at least every 2s so a seek/heartbeat
-      // that jumps the playhead is noticed without hitting the API.
       const remainingMs = msUntilNearestBoundary();
       const delay =
         remainingMs == null
@@ -488,9 +469,7 @@ const StatsPage = () => {
         const existingPrograms = catchupProgramsRef.current || {};
         const sessions = timeshiftSessionsRef.current.map((session) => {
           const existing = existingPrograms[session.session_id];
-          // Archive playhead relative to the URL programme (uncapped). When the
-          // card has already advanced and we only have URL math, omit position
-          // and let the API fall back to Redis.
+
           const positionSecs = computeCatchupArchivePositionSecs({
             programmeStart: session.programme_start,
             programStartTime: existing?.start_time,
@@ -518,7 +497,7 @@ const StatsPage = () => {
         const stillOutside = timeshiftSessionsRef.current.some((session) =>
           sessionNeedsProgrammeFetch(session, programs[session.session_id])
         );
-        // No next guide entry (or unknown playhead): back off instead of spinning.
+
         timer = setTimeout(
           stillOutside ? fetchPrograms : scheduleCheck,
           stillOutside ? 30_000 : 250
@@ -539,7 +518,6 @@ const StatsPage = () => {
     };
   }, [timeshiftProgrammeKey]);
 
-  // Combine active streams, VOD, and catch-up into a single mixed list
   const combinedConnections = useMemo(() => {
     return getCombinedConnections(
       channelHistory,
@@ -627,7 +605,7 @@ const StatsPage = () => {
         </Box>
       </Box>
 
-      {/* System Events Section - Fixed at bottom */}
+      {}
       <Box
         style={{
           zIndex: 100,

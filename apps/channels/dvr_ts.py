@@ -58,11 +58,8 @@ from apps.proxy.ts_psi import (
 
 _SYNC_BYTE = 0x47
 
-# Bytes read from each end of a segment. A source change inside one segment
-# shows up as different audio at the two ends. Multiple of the packet size.
 SCAN_WINDOW_BYTES = 2792 * TS_PACKET_SIZE
 
-# Present, but not a codec this module recognizes.
 UNKNOWN_CODEC = "?"
 
 Shape = namedtuple("Shape", "codec channels sample_rate")
@@ -74,7 +71,6 @@ _AAC_RATES = (
     96000, 88200, 64000, 48000, 44100, 32000, 24000,
     22050, 16000, 12000, 11025, 8000, 7350,
 )
-# ADTS channel_configuration -> channel count. 0 means a PCE and is unknown.
 _AAC_CHANNELS = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 8}
 _AC3_RATES = (48000, 44100, 32000)
 _EAC3_HALF_RATES = (24000, 22050, 16000)
@@ -89,7 +85,6 @@ _VIDEO_TYPES = frozenset({
     STREAM_TYPE_HEVC,
     STREAM_TYPE_AVS,
 })
-# Includes the Blu-ray audio types. 0x86 in that range is also SCTE-35.
 _AUDIO_TYPES = frozenset({
     STREAM_TYPE_MPEG1_AUDIO,
     STREAM_TYPE_MPEG2_AUDIO,
@@ -103,7 +98,6 @@ _AUDIO_TYPES = frozenset({
     STREAM_TYPE_BLURAY_DTS_HD_MASTER,
     STREAM_TYPE_EAC3,
 })
-# Private PES carries audio when one of these descriptors says so.
 _PRIVATE_AUDIO_DESCRIPTORS = frozenset({
     DESCRIPTOR_AC3,
     DESCRIPTOR_EAC3,
@@ -118,8 +112,6 @@ _REGISTRATION_AUDIO = (
     REGISTRATION_DTS3,
 )
 
-# What FFmpeg's own MPEG-TS muxer writes per codec, so FFmpeg's demuxer
-# recognizes it: codec -> (stream_type, descriptors).
 _RELABEL_ENTRIES = {
     "aac": (STREAM_TYPE_AAC_ADTS, b""),
     "ac3": (STREAM_TYPE_AC3, bytes([DESCRIPTOR_REGISTRATION, 4]) + REGISTRATION_AC3),
@@ -154,7 +146,6 @@ def sniff_audio(payload):
 def _sniff_ac3(payload):
     bsid = payload[5] >> 3
     if bsid > 10:
-        # E-AC-3: strmtyp, substreamid, frmsiz, then fscod/acmod/lfeon.
         fscod = payload[4] >> 6
         if fscod == 3:
             half = (payload[4] >> 4) & 0x03
@@ -167,7 +158,6 @@ def _sniff_ac3(payload):
     if fscod == 3:
         return None
     acmod = payload[6] >> 5
-    # lfeon follows acmod and up to three optional 2-bit fields.
     skip = 0
     if (acmod & 0x01) and acmod != 1:
         skip += 2
@@ -185,7 +175,6 @@ def _sniff_mpeg_audio(payload):
     layer = (payload[1] >> 1) & 0x03
     rate_index = (payload[2] >> 2) & 0x03
     if version == 1 or layer == 0 or rate_index == 3 or layer == 3:
-        # Reserved version/layer/rate, or Layer I (not used by DVR sources).
         return None
     codec = "mp2" if layer == 2 else "mp3"
     channels = 1 if (payload[3] >> 6) == 3 else 2
@@ -351,15 +340,8 @@ def parse_pmt(buf):
     )
 
 
-# PES packets needed in a window before their timestamps can be judged, and the
-# least one PES must advance the clock (90 kHz ticks, about 4 ms) over the one
-# before it. Every audio PES carries at least one frame, so a track that really
-# plays advances by a frame or more each time. One step that falls short marks
-# a broken clock: it crawls, or stamps the same moment twice.
 _SKEW_MIN_PES = 8
 _SKEW_MIN_TICKS_PER_PES = 400
-# An audio PES is written near the video PES it plays with. A track more than
-# this far (2 s) from the video clock is on another clock.
 _SKEW_MAX_OFFSET_TICKS = 2 * 90000
 _PTS_MODULUS = 1 << 33
 
@@ -537,8 +519,6 @@ def _rewrite_pmt_packets(buf, pmt_pid, payload):
     for number in _pid_hits(ids, bytes([0x40 | (pmt_pid >> 8), pmt_pid & 0xFF])):
         pos = number * TS_PACKET_SIZE
         if buf[pos] == _SYNC_BYTE:
-            # Payload only: the new section starts at byte 4, with any
-            # adaptation field gone. The continuity counter is kept.
             buf[pos + 3] = (buf[pos + 3] & 0xCF) | 0x10
             buf[pos + 4:pos + TS_PACKET_SIZE] = payload
     for number in _pid_hits(ids, bytes([pmt_pid >> 8, pmt_pid & 0xFF])):

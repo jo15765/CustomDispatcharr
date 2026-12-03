@@ -1,17 +1,15 @@
 * {
-  /* box-sizing: border-box; */
+
 }
 
 html {
   font-family: sans-serif;
-  /* font-size: 14px; */
+
 }
 
 .divTable {
   width: 100%;
-  /* border: 1px solid lightgray; */
-  /* display: flex;
-    flex-direction: column; */
+
 }
 
 .tr {
@@ -23,25 +21,22 @@ html {
 }
 
 .tr {
-  /* width: fit-content;
-    width: 100%;  */
-  /* height: 30px; */
+
 }
 
 .th,
 .td {
-  /* box-shadow: inset 0 0 0 1px lightgray; */
-  /* padding: 0.25rem; */
+
   padding-left: 4px;
   padding-right: 4px;
 }
 
 .th {
-  /* padding: 2px 4px; */
+
   position: relative;
   font-weight: bold;
   text-align: center;
-  /* height: 30px; */
+
 }
 
 .td {
@@ -97,41 +92,33 @@ html {
   }
 }
 
-/* .table-striped .tbody .tr:nth-child(odd), */
 .table-striped .tbody .tr-odd {
   background-color: #18181b;
 }
 
-/* .table-striped .tbody .tr:nth-child(even), */
 .table-striped .tbody .tr-even {
   background-color: #27272a;
 }
 
-/* Style for rows with no streams */
 .no-streams-row {
   background-color: rgba(239, 68, 68, 0.15) !important;
   box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.3);
-  /* Add subtle border */
+
 }
 
-/* Special hover effect for rows with no streams */
 .table-striped .tbody .tr.no-streams-row:hover {
   background-color: rgba(239, 68, 68, 0.3) !important;
-  /* Darker red on hover */
+
 }
 
-/* Style for stale stream rows */
 .stale-stream-row {
   background-color: rgba(239, 68, 68, 0.15) !important;
 }
 
-/* Special hover effect for stale stream rows */
 .table-striped .tbody .tr.stale-stream-row:hover {
   background-color: rgba(239, 68, 68, 0.3) !important;
 }
 
-/* Override stale color inside channel streams — pre-blend against #27272a since
-   the teal container background would otherwise tint the transparent red */
 .channel-streams-container .table-striped .tbody .tr.stale-stream-row {
   background-color: color-mix(in srgb, rgb(239, 68, 68) 15%, #27272a) !important;
 }
@@ -140,10 +127,9 @@ html {
   background-color: color-mix(in srgb, rgb(239, 68, 68) 30%, #27272a) !important;
 }
 
-/* Rows that contain at least 1 stale stream (may be mixed with active) */
 .has-stale-streams-row {
   background-color: rgba(239, 154, 68, 0.15) !important;
-  /* orange-500 @ 12% */
+
   box-shadow: inset 0 0 0 1px rgba(239, 154, 68, 0.3);
 }
 
@@ -151,7 +137,6 @@ html {
   background-color: rgba(239, 154, 68, 0.3) !important;
 }
 
-/* Prevent text selection when shift key is pressed */
 body.shift-key-active {
   cursor: default !important;
 }
@@ -166,7 +151,6 @@ body.shift-key-active {
   -ms-user-select: none !important;
 }
 
-/* Always allow text selection in editable elements */
 .shift-key-active input:not([type='checkbox']):not([type='radio']),
 .shift-key-active textarea,
 .shift-key-active [contenteditable='true'],
@@ -178,7 +162,6 @@ body.shift-key-active {
   cursor: text !important;
 }
 
-/* Improve specificity and ensure text selection is disabled when shift is pressed */
 body.shift-key-active,
 body.shift-key-active * {
   user-select: none !important;
@@ -188,7 +171,6 @@ body.shift-key-active * {
   cursor: default !important;
 }
 
-/* Add a visual indicator when shift is pressed */
 .shift-key-active .tbody .tr {
   transition: background-color 0.1s;
 }
@@ -197,7 +179,6 @@ body.shift-key-active * {
   background-color: rgba(68, 68, 68, 0.7) !important;
 }
 
-/* Always allow text selection in inputs even when shift is pressed */
 body.shift-key-active input:not([type='checkbox']):not([type='radio']),
 body.shift-key-active textarea,
 body.shift-key-active [contenteditable='true'],
@@ -212,13 +193,11 @@ body.shift-key-active .table-input-header input:not([type='checkbox']):not([type
   cursor: text !important;
 }
 
-/* Keep pointer cursor on checkboxes/radios when shift is pressed */
 body.shift-key-active input[type='checkbox'],
 body.shift-key-active input[type='radio'] {
   cursor: pointer !important;
 }
 
-/* Column resize handle styles */
 .resizer {
   position: absolute;
   right: 0;
@@ -244,7 +223,6 @@ body.shift-key-active input[type='radio'] {
   width: 3px;
 }
 
-/* Show resize handle on header hover */
 .th:hover .resizer {
   opacity: 0.5;
   background-color: #6b7280;

@@ -89,9 +89,6 @@ class SeriesRuleDedupBaseTestCase(TestCase):
         }
 
 
-# ---------------------------------------------------------------------------
-# Unit tests: dedup logic in evaluate_series_rules_impl
-# ---------------------------------------------------------------------------
 
 @patch("apps.channels.tasks.prefetch_recording_artwork")
 @patch("apps.channels.signals.schedule_recording_task", return_value="mock-task-id")
@@ -164,8 +161,6 @@ class ProgramIdStabilityTests(SeriesRuleDedupBaseTestCase):
         evaluate_series_rules_impl()
         rec = Recording.objects.get()
 
-        # Simulate a recording queued by the previous image: it has a stale
-        # ProgramData ID and no persisted original_air_date.
         program = rec.custom_properties["program"]
         program.pop("original_air_date", None)
         stale_program_id = program["id"]
@@ -335,7 +330,6 @@ class SecondaryGuardTests(SeriesRuleDedupBaseTestCase):
         _set_dvr_offsets(pre_min=10, post_min=10)
         prog = self._create_program(hours_from_now=2)
 
-        # Pre-existing recording with a stale program ID (from previous EPG refresh)
         Recording.objects.create(
             channel=self.channel,
             start_time=prog.start_time - timedelta(minutes=10),
@@ -356,9 +350,6 @@ class SecondaryGuardTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(result["scheduled"], 0)
 
 
-# ---------------------------------------------------------------------------
-# Integration tests: full path from EPG refresh through recording creation
-# ---------------------------------------------------------------------------
 
 @patch("apps.channels.tasks.prefetch_recording_artwork")
 @patch("apps.channels.signals.schedule_recording_task", return_value="mock-task-id")
@@ -380,15 +371,12 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         """
         from apps.channels.tasks import evaluate_series_rules_impl
 
-        # Initial EPG data
         prog = self._create_program(hours_from_now=2, sub_title="Pilot")
 
-        # First evaluation creates the recording
         result1 = evaluate_series_rules_impl()
         self.assertEqual(result1["scheduled"], 1)
         self.assertEqual(Recording.objects.count(), 1)
 
-        # Verify the recording was created with correct program metadata
         rec = Recording.objects.first()
         self.assertEqual(rec.custom_properties["program"]["tvg_id"], "test.channel.1")
         self.assertEqual(
@@ -403,19 +391,15 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
             prog.start_time.isoformat()
         )
 
-        # Verify the post_save signal scheduled a task
         mock_schedule.assert_called()
         initial_schedule_count = mock_schedule.call_count
 
-        # Simulate EPG refresh (programs get new DB IDs)
         self._simulate_epg_refresh([self._program_data_for_refresh(prog)])
 
-        # Re-evaluate after refresh (this is what EPG refresh triggers)
         result2 = evaluate_series_rules_impl()
         self.assertEqual(result2["scheduled"], 0)
         self.assertEqual(Recording.objects.count(), 1)
 
-        # No additional task scheduling should have occurred
         self.assertEqual(mock_schedule.call_count, initial_schedule_count)
 
     @patch("apps.channels.tasks.acquire_task_lock", return_value=True)
@@ -432,10 +416,8 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(result1["scheduled"], 1)
 
         rec = Recording.objects.first()
-        # Verify offset-adjusted recording times
         self.assertEqual(rec.start_time, prog.start_time - timedelta(minutes=5))
         self.assertEqual(rec.end_time, prog.end_time + timedelta(minutes=10))
-        # Verify original (unadjusted) program times in custom_properties
         self.assertEqual(
             rec.custom_properties["program"]["start_time"],
             prog.start_time.isoformat()
@@ -445,7 +427,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
             prog.end_time.isoformat()
         )
 
-        # EPG refresh + re-evaluate
         self._simulate_epg_refresh([self._program_data_for_refresh(prog)])
         result2 = evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 1)
@@ -462,7 +443,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 1)
 
-        # EPG refresh adds episode 2 alongside episode 1
         ep1_data = self._program_data_for_refresh(ep1)
         ep2_start = ep1.end_time
         ep2_data = {
@@ -476,7 +456,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 2)
 
-        # Another EPG refresh adds episode 3
         ep3_start = ep2_start + timedelta(hours=1)
         ep3_data = {
             "tvg_id": "test.channel.1",
@@ -489,7 +468,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 3)
 
-        # Final EPG refresh with no new episodes — count must stay at 3
         self._simulate_epg_refresh([ep1_data, ep2_data, ep3_data])
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 3)
@@ -501,7 +479,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         """Multiple series rules on different channels, each evaluated correctly."""
         from apps.channels.tasks import evaluate_series_rules_impl
 
-        # Second channel with its own EPG
         epg2 = EPGData.objects.create(
             tvg_id="test.channel.2",
             name="Channel 2 EPG",
@@ -516,7 +493,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
             {"tvg_id": "test.channel.2", "mode": "all", "title": "Show B"},
         ])
 
-        # Programs on both channels
         start1 = self.now + timedelta(hours=2)
         prog1 = ProgramData.objects.create(
             epg=self.epg, tvg_id="test.channel.1",
@@ -535,7 +511,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(Recording.objects.filter(channel=self.channel).count(), 1)
         self.assertEqual(Recording.objects.filter(channel=channel2).count(), 1)
 
-        # EPG refresh for both channels
         ProgramData.objects.filter(epg=self.epg).delete()
         ProgramData.objects.filter(epg=epg2).delete()
         ProgramData.objects.create(
@@ -565,7 +540,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         """
         from apps.channels.tasks import evaluate_series_rules_impl
 
-        # Create 6 episodes (the user had "next of 6")
         episodes = []
         for i in range(6):
             start = self.now + timedelta(hours=2 + i * 2)
@@ -577,15 +551,12 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
                 "sub_title": f"Episode {i + 1}",
             })
 
-        # Create initial ProgramData
         for ep in episodes:
             ProgramData.objects.create(epg=self.epg, **ep)
 
-        # First evaluation: should create exactly 6 recordings
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 6)
 
-        # Simulate 5 EPG refreshes (the user saw count balloon to 25)
         for refresh_num in range(5):
             self._simulate_epg_refresh(episodes)
             result = evaluate_series_rules_impl()
@@ -608,13 +579,11 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 1)
 
-        # EPG refresh removes the program entirely
         self._simulate_epg_refresh([])
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 1,
                          "Existing recording preserved when program disappears from EPG")
 
-        # EPG refresh adds the program back (new ID)
         self._simulate_epg_refresh([self._program_data_for_refresh(prog)])
         evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 1,
@@ -632,7 +601,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(result["scheduled"], 1)
         self.assertEqual(Recording.objects.count(), 1)
 
-        # Call again (simulating a second EPG refresh trigger)
         result2 = evaluate_series_rules()
         self.assertEqual(result2["scheduled"], 0)
         self.assertEqual(Recording.objects.count(), 1)
@@ -673,10 +641,8 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         original_start = rec.start_time
         original_end = rec.end_time
 
-        # Change offsets
         _set_dvr_offsets(pre_min=10, post_min=15)
 
-        # EPG refresh
         self._simulate_epg_refresh([self._program_data_for_refresh(prog)])
         result = evaluate_series_rules_impl()
         self.assertEqual(Recording.objects.count(), 1,
@@ -684,9 +650,6 @@ class IntegrationEPGRefreshTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(result["scheduled"], 0)
 
 
-# ---------------------------------------------------------------------------
-# Edge case tests: Redis unavailability, non-series recordings, robustness
-# ---------------------------------------------------------------------------
 
 @patch("apps.channels.tasks.prefetch_recording_artwork")
 @patch("apps.channels.signals.schedule_recording_task", return_value="mock-task-id")
@@ -711,16 +674,13 @@ class RedisUnavailabilityTests(SeriesRuleDedupBaseTestCase):
 
         prog = self._create_program(hours_from_now=2)
 
-        # First call: Redis down, proceeds without lock
         with patch("apps.channels.tasks.acquire_task_lock",
                    side_effect=ConnectionError("Redis unavailable")):
             evaluate_series_rules_impl()
             self.assertEqual(Recording.objects.count(), 1)
 
-        # EPG refresh
         self._simulate_epg_refresh([self._program_data_for_refresh(prog)])
 
-        # Second call: Redis still down
         with patch("apps.channels.tasks.acquire_task_lock",
                    side_effect=ConnectionError("Redis unavailable")):
             result = evaluate_series_rules_impl()
@@ -753,7 +713,6 @@ class NonSeriesRecordingTests(SeriesRuleDedupBaseTestCase):
         """Recordings without custom_properties.program are skipped by dedup key builder."""
         from apps.channels.tasks import evaluate_series_rules_impl
 
-        # Manual recording with no program metadata
         Recording.objects.create(
             channel=self.channel,
             start_time=self.now + timedelta(hours=2),
@@ -804,9 +763,6 @@ class NonSeriesRecordingTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(result["scheduled"], 1)
 
 
-# ---------------------------------------------------------------------------
-# Title-only rule tests: tvg_id is empty / omitted (cross-EPG matching)
-# ---------------------------------------------------------------------------
 
 @patch("apps.channels.tasks.prefetch_recording_artwork")
 @patch("apps.channels.signals.schedule_recording_task", return_value="mock-task-id")

@@ -67,9 +67,6 @@ def backfill_auto_created_by_null(apps, schema_editor):
 
 
 def reverse_auto_created_by_null(apps, schema_editor):
-    # Forward decisions cannot be cleanly reverted (no record of the
-    # original NULL state). Leaving the re-attributions and demotions in
-    # place is safer than restoring NULLs the schema may not accept.
     pass
 
 

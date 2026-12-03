@@ -22,7 +22,6 @@ jobs:
           review-label: In Review
           closed-lookback-days: 7
           intake-comment: |
-            ## Pull request received
 
             Thanks for contributing. Please review the [contribution guidelines](https://github.com/${{ github.repository }}/blob/dev/CONTRIBUTING.md) while your pull request is triaged.
 
@@ -40,7 +39,6 @@ jobs:
           enforcement: close
           bypass-for-members: true
           comment: |
-            ## Large proposal requires discussion
 
             Significant features and substantial refactors require maintainer signoff in a linked proposal discussion before implementation begins.
 
@@ -62,7 +60,6 @@ jobs:
           bypass-for-members: true
           bypass-labels: On Hold
           stale-message: |
-            ## PR needs attention
 
             This PR has not received an update after: {reasons}.
 
@@ -70,7 +67,6 @@ jobs:
             > 1. Address the outstanding feedback or merge conflicts
             > 2. Push an update or leave a comment within {days-before-close} days
           close-message: |
-            ## PR closed due to inactivity
 
             This PR was closed because it did not receive an update after: {reasons}.
 
@@ -78,14 +74,12 @@ jobs:
             > 1. Address the outstanding feedback or merge conflicts
             > 2. Reopen this PR when it is ready to continue
           draft-stale-message: |
-            ## Draft PR needs attention
 
             This draft PR has been open for {inactive-days} days.
 
             > **To keep this PR open:**
             > 1. Mark it ready for review, or close it until you are ready to bring it to a merge decision and code review
           draft-close-message: |
-            ## Draft PR closed due to inactivity
 
             This draft PR remained open after its warning period elapsed.
 

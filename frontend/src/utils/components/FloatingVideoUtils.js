@@ -1,12 +1,5 @@
 export const PLAYER_PREFS_KEY = 'dispatcharr-player-prefs';
 
-/**
- * Build a live-stream preview URL: forces mpegts output (required for
- * mpegts.js) and skip_redirect=true (serve via a profile-scoped stream
- * worker instead of a Redirect 302). Honored server-side only for that
- * exact value, for Standard/Admin on /proxy/ts/stream/. Ignored for XC
- * requests and Streamer accounts.
- */
 export const buildLiveStreamUrl = (path) => {
   const prefs = getPlayerPrefs();
   const params = new URLSearchParams({
@@ -103,7 +96,6 @@ export const calculateNewDimensions = (
   let width = startWidth + widthDelta;
   let height = width / ratio;
 
-  // Use vertical-driven resize if user drags mostly vertically
   if (Math.abs(deltaY) > Math.abs(deltaX)) {
     height = startHeight + heightDelta;
     width = height * ratio;
@@ -122,7 +114,7 @@ export const applyConstraints = (
   minHeight,
   visibleMargin
 ) => {
-  // Apply minimum constraints
+
   if (width < minWidth) {
     width = minWidth;
     height = width / ratio;
@@ -132,11 +124,9 @@ export const applyConstraints = (
     width = height * ratio;
   }
 
-  // Apply viewport constraints
   const posX = startPos?.x ?? 0;
   const posY = startPos?.y ?? 0;
-  // Absolute caps ensure the player can never exceed the viewport even when
-  // its position is negative (partially off-screen on the opposite edge).
+
   const maxWidth = !handle.isLeft
     ? Math.min(
         window.innerWidth - visibleMargin,
@@ -159,7 +149,6 @@ export const applyConstraints = (
     width = height * ratio;
   }
 
-  // Final adjustment to maintain aspect ratio
   if (maxWidth && width > maxWidth) {
     width = maxWidth;
     height = width / ratio;

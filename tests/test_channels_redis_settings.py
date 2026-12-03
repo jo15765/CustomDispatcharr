@@ -18,7 +18,6 @@ class ChannelsRedisSettingsTests(TestCase):
         self.assertIsNone(host["socket_timeout"])
 
         pool = RedisChannelLayer(**config).create_pool(0)
-        # Explicit URL query parameters take precedence in redis-py.
         if "socket_timeout=" not in host["address"]:
             self.assertIsNone(pool.connection_kwargs["socket_timeout"])
 

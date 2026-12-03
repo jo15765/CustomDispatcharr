@@ -1,35 +1,12 @@
 #!/bin/bash
-#
-# Integration tests for PostgreSQL data directory ownership reconciliation
-# in docker/init/02-postgres.sh. Covers the case where the top-level data
-# directory's owner drifts from PUID:PGID while everything inside it stays
-# correctly owned, which PostgreSQL rejects even though the earlier
-# sentinel-based checks see nothing wrong.
-#
-# Prerequisites: Docker; ghcr.io/dispatcharr/dispatcharr:base-dev pulled;
-# ~3-5 minutes for a full run.
-#
-# Usage:
-#   bash docker/tests/test-postgres-directory-ownership.sh [--keep-on-fail] [scenario_name]
-#
-# Scenarios: top_level_uid_mismatch, top_level_gid_mismatch, healthy_restart,
-#   missing_sentinel, stale_sentinel_deep_mismatch, custom_ids_path, modular_skip
 
 set -uo pipefail
 
-# Prevent Git Bash (MINGW) from converting Unix paths like /data/db to
-# C:/Program Files/Git/data/db when passing arguments to docker.
 export MSYS_NO_PATHCONV=1
 
-###############################################################################
-# Configuration
-###############################################################################
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 IMAGE_NAME="${IMAGE_NAME:-ghcr.io/dispatcharr/dispatcharr:base-dev}"
-# Directory mounted at /app/docker inside the test containers. Overridable
-# to run the suite against a different copy of the scripts.
 DOCKER_DIR="${DOCKER_DIR:-${REPO_ROOT}/docker}"
-# Keep concurrent runs on separate volumes.
 TEST_PREFIX="pgdir_test_$(date +%s)_$$"
 KEEP_ON_FAIL=false
 SINGLE_SCENARIO=""
@@ -37,16 +14,12 @@ PASS=0
 FAIL=0
 ERRORS=()
 
-# Colors (disabled if not a terminal)
 if [ -t 1 ]; then
     RED='\033[0;31m'; GREEN='\033[0;32m'; CYAN='\033[0;36m'; BOLD='\033[1m'; NC='\033[0m'
 else
     RED=''; GREEN=''; CYAN=''; BOLD=''; NC=''
 fi
 
-###############################################################################
-# Parse arguments
-###############################################################################
 for arg in "$@"; do
     case "$arg" in
         --keep-on-fail) KEEP_ON_FAIL=true ;;
@@ -55,9 +28,6 @@ for arg in "$@"; do
     esac
 done
 
-###############################################################################
-# Helpers
-###############################################################################
 CURRENT_SCENARIO=""
 CLEANUP_ITEMS=()
 
@@ -66,7 +36,6 @@ log_fail() { echo -e "  ${RED}❌ $1${NC}"; FAIL=$((FAIL + 1)); ERRORS+=("[$CURR
 log_info() { echo -e "  ${CYAN}ℹ️  $1${NC}"; }
 section()  { echo -e "\n${BOLD}━━━ $1 ━━━${NC}"; SCENARIO_FAIL_BEFORE=$FAIL; }
 
-# Track resources for cleanup
 track_volume() { CLEANUP_ITEMS+=("volume:$1"); }
 
 fresh_volume() {
@@ -94,10 +63,8 @@ cleanup_scenario() {
     CLEANUP_ITEMS=()
 }
 
-# Ensure cleanup on script exit
 trap 'cleanup_scenario; [ -n "${RUN_LOG:-}" ] && rm -f "$RUN_LOG"' EXIT
 
-# Run initialization, then verify PostgreSQL starts and answers a query.
 read -r -d '' CONTAINER_HARNESS <<'EOF' || true
 set -o pipefail
 export PUID=${PUID:-1000}
@@ -131,7 +98,6 @@ su - "$POSTGRES_USER" -c "$PG_BINDIR/pg_ctl -D ${POSTGRES_DIR} stop -w -m fast" 
 exit 0
 EOF
 
-# Extra arguments are passed to docker run.
 RUN_LOG=""
 run_init() {
     local vol="$1"; shift
@@ -144,14 +110,11 @@ run_init() {
         --entrypoint bash "$IMAGE_NAME" -c "$CONTAINER_HARNESS" > "$RUN_LOG" 2>&1
 }
 
-# Run a one-off command against a volume (setup/tampering/inspection)
 run_cmd() {
     local vol="$1" cmd="$2"
     docker run --rm -v "${vol}:/data" --entrypoint bash "$IMAGE_NAME" -c "$cmd"
 }
 
-# PostgreSQL does not touch this root-owned marker. A recursive chown
-# changes its owner and ctime.
 plant_canary() {
     local vol="$1" dir="${2:-/data/db}"
     run_cmd "$vol" "touch '$dir/.chown_canary' && chown 0:0 '$dir/.chown_canary'" >/dev/null
@@ -171,7 +134,6 @@ check_canary_untouched() {
     fi
 }
 
-# Assertions on the captured run output
 check_run_contains() {
     local pattern="$1" description="$2"
     if grep -q "$pattern" "$RUN_LOG"; then
@@ -189,7 +151,6 @@ check_run_absent() {
     fi
 }
 
-# Verify volume-side ownership without a running container
 check_vol_ownership() {
     local vol="$1" path="$2" expected="$3"
     local actual
@@ -201,7 +162,6 @@ check_vol_ownership() {
     fi
 }
 
-# Initialize a database for restart scenarios.
 setup_healthy_cluster() {
     local vol="$1" pgdir="${2:-/data/db}"
     shift; [ $# -gt 0 ] && shift || true
@@ -213,9 +173,6 @@ setup_healthy_cluster() {
     fi
 }
 
-###############################################################################
-# Test Scenarios
-###############################################################################
 
 test_top_level_uid_mismatch() {
     CURRENT_SCENARIO="top_level_uid_mismatch"
@@ -230,7 +187,6 @@ test_top_level_uid_mismatch() {
     local before
     before=$(canary_state "$vol")
 
-    # Change only the data directory; leave its contents and sentinel intact.
     run_cmd "$vol" "chown 568:568 /data/db" >/dev/null
 
     if run_init "$vol"; then
@@ -341,7 +297,6 @@ test_stale_sentinel_deep_mismatch() {
     fresh_volume "$vol" || return
     setup_healthy_cluster "$vol" || return
 
-    # Leave base/ owned by the previous user with a stale sentinel.
     run_cmd "$vol" "echo '999:999' > /data/db/.owner_puid && chown -R 999:999 /data/db/base" >/dev/null
 
     if run_init "$vol"; then
@@ -410,9 +365,6 @@ test_modular_skip() {
     cleanup_scenario
 }
 
-###############################################################################
-# Main
-###############################################################################
 
 echo -e "${BOLD}"
 echo "╔══════════════════════════════════════════╗"
@@ -420,7 +372,6 @@ echo "║   PG Directory Ownership Test Suite      ║"
 echo "╚══════════════════════════════════════════╝"
 echo -e "${NC}"
 
-# Define scenario list
 SCENARIOS=(
     top_level_uid_mismatch
     top_level_gid_mismatch
@@ -431,8 +382,6 @@ SCENARIOS=(
     modular_skip
 )
 
-# Reject an unknown scenario before doing any Docker work — otherwise a
-# typo would silently run nothing and report success.
 if [ -n "$SINGLE_SCENARIO" ]; then
     _known=false
     for scenario in "${SCENARIOS[@]}"; do
@@ -458,7 +407,6 @@ fi
 log_info "Using image: $IMAGE_NAME"
 log_info "Init scripts from: $DOCKER_DIR"
 
-# Run scenarios
 for scenario in "${SCENARIOS[@]}"; do
     if [ -n "$SINGLE_SCENARIO" ] && [ "$scenario" != "$SINGLE_SCENARIO" ]; then
         continue
@@ -466,7 +414,6 @@ for scenario in "${SCENARIOS[@]}"; do
     "test_${scenario}"
 done
 
-# Summary
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════╗"
 echo -e "║               RESULTS                    ║"

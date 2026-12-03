@@ -1,13 +1,10 @@
-// @vitest-environment jsdom
+
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock the notification utility before importing the module under test
-// so the helper picks up the mock.
 vi.mock('../../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// Mock other heavy dependencies so the import doesn't pull in stores.
 vi.mock('../../../../store/channelsTable', () => ({ default: { getState: vi.fn() } }));
 vi.mock('../../../../store/logos', () => ({ default: vi.fn() }));
 vi.mock('../../../../utils/forms/ChannelUtils.js', () => ({
@@ -29,10 +26,7 @@ describe('EditableCell.notifyInlineSaveError (F-12 regression guard)', () => {
   });
 
   it('surfaces a red notification when an inline save fails (the fix)', () => {
-    // Regression guard: the previous implementation silently reverted
-    // the field on save error with no user feedback. The user could
-    // see their input vanish without knowing why. This helper must
-    // produce a visible error notification.
+
     const error = new Error('Bad request');
     notifyInlineSaveError('name', error);
 
@@ -44,10 +38,7 @@ describe('EditableCell.notifyInlineSaveError (F-12 regression guard)', () => {
   });
 
   it('extracts a per-field validator message from a structured DRF response', () => {
-    // DRF serializer errors come back as { field: ["error string"] }.
-    // The helper must dig into the field-keyed array and surface the
-    // first message rather than rendering "[object Object]" or
-    // generic fallback.
+
     const apiError = {
       message: 'Request failed',
       body: {

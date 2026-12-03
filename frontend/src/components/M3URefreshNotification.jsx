@@ -1,4 +1,4 @@
-// frontend/src/components/FloatingVideo.js
+
 import React, { useEffect, useState } from 'react';
 import usePlaylistsStore from '../store/playlists';
 import useStreamsStore from '../store/streams';
@@ -27,11 +27,9 @@ const M3uSetupSuccess = ({ data }) => {
   };
 
   const onClickConfigure = () => {
-    // Store the ID we want to edit in the store first
+
     usePlaylistsStore.getState().setEditPlaylistId(data.account);
 
-    // Then navigate to the content sources page
-    // Using the exact path that matches your app's routing structure
     navigate('/sources');
   };
 
@@ -51,7 +49,6 @@ const M3uSetupSuccess = ({ data }) => {
   );
 };
 
-// One-line outcome summary for the notification body.
 const buildStreamSummary = (data) => {
   if (data.streams_processed == null && data.streams_created == null) {
     return null;
@@ -82,10 +79,6 @@ const buildAutoSyncSummary = (data) => {
   return `Auto-sync: ${parts.join(', ')}.`;
 };
 
-// Human labels for the typed failure reasons attached to each
-// failed_stream_details entry. Unknown reasons fall back to the raw
-// key so a future reason added on the backend still surfaces in the
-// modal without a code change here.
 const FAILURE_REASON_LABELS = {
   RANGE_EXHAUSTED: 'Channel number range exhausted',
   INTEGRITY_ERROR: 'Database integrity error',
@@ -94,10 +87,6 @@ const FAILURE_REASON_LABELS = {
 
 const FAILURES_PER_GROUP_LIMIT = 50;
 
-// Group entries by their reason key, preserving insertion order so
-// section ordering reflects the sync's encounter order. Entries
-// without a reason field bucket into OTHER so a backend that does
-// not classify failures still renders correctly.
 const groupFailuresByReason = (entries) => {
   const buckets = new Map();
   for (const entry of entries) {
@@ -119,12 +108,11 @@ export default function M3URefreshNotification() {
   const fetchCategories = useVODStore((s) => s.fetchCategories);
 
   const [notificationStatus, setNotificationStatus] = useState({});
-  // Modal payload for the "Click for details" affordance on syncs that
-  // produced failed_stream_details. Null when the modal is closed.
+
   const [failureModal, setFailureModal] = useState(null);
 
   const handleM3UUpdate = (data) => {
-    // Skip if status hasn't changed
+
     if (
       JSON.stringify(notificationStatus[data.account]) == JSON.stringify(data)
     ) {
@@ -136,13 +124,11 @@ export default function M3URefreshNotification() {
       return;
     }
 
-    // Update notification status
     setNotificationStatus((prev) => ({
       ...prev,
       [data.account]: data,
     }));
 
-    // Handle different status types
     if (data.status === 'pending_setup') {
       handlePendingSetup(playlist, data);
       return;
@@ -153,13 +139,11 @@ export default function M3URefreshNotification() {
       return;
     }
 
-    // Skip if already errored
     const currentStatus = notificationStatus[data.account];
     if (currentStatus && currentStatus.status === 'error') {
       return;
     }
 
-    // Handle normal progress updates (0% start, 100% completion)
     if (data.progress === 0 || data.progress === 100) {
       handleProgressNotification(playlist, data);
     }
@@ -227,8 +211,7 @@ export default function M3URefreshNotification() {
 
     let body = message;
     let autoClose = 2000;
-    // Surface stream and auto-sync counts attached to the parsing-complete
-    // event so the outcome appears in the notification body.
+
     if (data.progress == 100 && data.action === 'parsing') {
       const streamSummary = buildStreamSummary(data);
       const autoSyncSummary = buildAutoSyncSummary(data);
@@ -281,18 +264,16 @@ export default function M3URefreshNotification() {
   };
 
   useEffect(() => {
-    // Reset notificationStatus when playlists change to prevent stale data
+
     if (playlists.length > 0 && Object.keys(notificationStatus).length > 0) {
       const validIds = playlists.map((p) => p.id);
       const currentIds = Object.keys(notificationStatus).map(Number);
 
-      // If we have notification statuses for playlists that no longer exist, reset the state
       if (!currentIds.every((id) => validIds.includes(id))) {
         setNotificationStatus({});
       }
     }
 
-    // Process all refresh progress updates
     Object.values(refreshProgress).map((data) => handleM3UUpdate(data));
   }, [playlists, refreshProgress]);
 

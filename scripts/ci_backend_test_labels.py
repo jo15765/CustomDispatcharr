@@ -26,8 +26,6 @@ def _load_test_discovery():
     if spec is None or spec.loader is None:
         raise ImportError(f"Unable to load test discovery module from {path}")
     module = importlib.util.module_from_spec(spec)
-    # Register before exec so dataclasses/typing edge cases that re-import
-    # the module name still resolve.
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module

@@ -9,9 +9,6 @@ from dispatcharr.utils import get_client_ip
 
 logger = logging.getLogger(__name__)
 
-# Stored in place of a client address or user agent the request did not carry.
-# Two such requests are not the same client, so session matching never treats
-# this value as an identity.
 UNKNOWN_CLIENT = "unknown"
 
 
@@ -48,7 +45,6 @@ def create_vod_response(content, content_type='video/mp4', filename=None):
     if filename:
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
-    # Add headers for streaming
     response['Accept-Ranges'] = 'bytes'
     response['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     response['Pragma'] = 'no-cache'

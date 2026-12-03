@@ -8,7 +8,6 @@ import {
   buildUserApiKeyQrValue,
 } from '../ApiKeyQrUtils.js';
 
-// Same length and alphabet as secrets.token_urlsafe(40).
 const API_KEY = 'k'.repeat(54);
 const BASE_URL = 'https://dispatcharr.example.com';
 
@@ -96,7 +95,7 @@ describe('ApiKeyQrUtils', () => {
         baseUrl: BASE_URL,
         ...identity,
       });
-      // Leaves plenty of headroom so ordinary users never hit the fallback.
+
       expect(utf8Length(value)).toBeLessThan(API_KEY_QR_MAX_BYTES * 0.75);
     });
 
@@ -124,7 +123,7 @@ describe('ApiKeyQrUtils', () => {
     });
 
     it('measures UTF-8 bytes, not characters', () => {
-      // 60 CJK characters is well under the character budget but 180 bytes.
+
       const fields = {
         apiKey: API_KEY,
         baseUrl: BASE_URL,

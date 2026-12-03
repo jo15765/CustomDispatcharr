@@ -1,10 +1,8 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/channelsTable', () => ({ default: vi.fn() }));
 
-// ── @dnd-kit/sortable ─────────────────────────────────────────────────────────
 vi.mock('@dnd-kit/sortable', () => ({
   useSortable: vi.fn(() => ({
     attributes: { role: 'button' },
@@ -16,7 +14,6 @@ vi.mock('@dnd-kit/sortable', () => ({
   })),
 }));
 
-// ── @dnd-kit/utilities ────────────────────────────────────────────────────────
 vi.mock('@dnd-kit/utilities', () => ({
   CSS: {
     Transform: {
@@ -25,7 +22,6 @@ vi.mock('@dnd-kit/utilities', () => ({
   },
 }));
 
-// ── @mantine/core ─────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children, className, style, onClick, onMouseDown, ...rest }) => (
     <div
@@ -45,19 +41,15 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   GripVertical: ({ size, opacity }) => (
     <svg data-testid="grip-vertical" data-size={size} data-opacity={opacity} />
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsTableStore from '../../../../store/channelsTable';
 import { useSortable } from '@dnd-kit/sortable';
 import CustomTableBody from '../CustomTableBody';
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
 
 const makeCell = (id, columnId, grow = false, maxSize = null) => ({
   id: `${id}-${columnId}`,
@@ -108,8 +100,6 @@ describe('CustomTableBody', () => {
     setupMocks();
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
-
   describe('rendering', () => {
     it('renders a tbody container', () => {
       render(<CustomTableBody {...defaultProps()} />);
@@ -152,7 +142,7 @@ describe('CustomTableBody', () => {
     it('calls renderBodyCell for each visible cell', () => {
       const renderBodyCell = vi.fn(({ cell }) => <span>{cell.id}</span>);
       render(<CustomTableBody {...defaultProps({ renderBodyCell })} />);
-      // 2 rows × 2 cells each = 4 calls
+
       expect(renderBodyCell).toHaveBeenCalledTimes(4);
     });
 
@@ -167,8 +157,6 @@ describe('CustomTableBody', () => {
     });
   });
 
-  // ── Row styles ─────────────────────────────────────────────────────────────
-
   describe('row styles', () => {
     it('applies custom className from getRowStyles', () => {
       const getRowStyles = vi.fn(() => ({ className: 'custom-row-class' }));
@@ -176,8 +164,6 @@ describe('CustomTableBody', () => {
       expect(document.querySelector('.custom-row-class')).toBeInTheDocument();
     });
   });
-
-  // ── Row click ──────────────────────────────────────────────────────────────
 
   describe('row click', () => {
     it('calls handleRowClickRef.current with row id when row is clicked', () => {
@@ -214,8 +200,6 @@ describe('CustomTableBody', () => {
       expect(preventDefaultSpy).toHaveBeenCalled();
     });
   });
-
-  // ── Expanded rows ──────────────────────────────────────────────────────────
 
   describe('expanded rows', () => {
     it('renders expanded row content when row is in expandedRowIds', () => {
@@ -258,8 +242,6 @@ describe('CustomTableBody', () => {
       expect(expandedRowRenderer).toHaveBeenCalledWith({ row });
     });
   });
-
-  // ── Drag and drop ──────────────────────────────────────────────────────────
 
   describe('drag and drop', () => {
     it('does not render grip handle when enableDragDrop is false', () => {
@@ -319,8 +301,6 @@ describe('CustomTableBody', () => {
     });
   });
 
-  // ── Memoization comparator ─────────────────────────────────────────────────
-
   describe('MemoizedTableRow comparator', () => {
     it('does not re-render when row.original reference is unchanged', () => {
       const renderBodyCell = vi.fn(({ cell }) => <span>{cell.id}</span>);
@@ -333,7 +313,6 @@ describe('CustomTableBody', () => {
       const { rerender } = render(<CustomTableBody {...props} />);
       const callCount = renderBodyCell.mock.calls.length;
 
-      // Rerender with same original reference
       rerender(<CustomTableBody {...props} />);
       expect(renderBodyCell.mock.calls.length).toBe(callCount);
     });

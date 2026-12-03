@@ -158,7 +158,7 @@ const StreamProfiles = () => {
     try {
       await deleteStreamProfile(id);
     } catch {
-      // API layer surfaces the error to the user.
+
     } finally {
       setDeleting(false);
       setConfirmDeleteOpen(false);

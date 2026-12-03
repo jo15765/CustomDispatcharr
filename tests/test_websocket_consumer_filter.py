@@ -88,7 +88,6 @@ class UserMayReceiveUpdateTests(SimpleTestCase):
         )
 
     def test_empty_data_allowed(self):
-        # Unknown/empty payloads should not be dropped for Standard users.
         self.assertTrue(user_may_receive_update(_user(), None))
         self.assertTrue(user_may_receive_update(_user(), {}))
 
@@ -276,8 +275,6 @@ class ConsumerM3UProfileTestReceiveTests(SimpleTestCase):
         from dispatcharr.consumers import _M3U_PROFILE_TEST_REGEX_TIMEOUT
 
         consumer = self._consumer(_user(user_level=User.UserLevel.ADMIN))
-        # (a|a)*$ backtracks exponentially on the regex engine; without a
-        # timeout this stalls Daphne's shared event loop.
         payload = {
             "type": "m3u_profile_test",
             "url": ("a" * 28) + "!",
@@ -287,9 +284,6 @@ class ConsumerM3UProfileTestReceiveTests(SimpleTestCase):
         started = time.perf_counter()
         async_to_sync(consumer.receive)(json.dumps(payload))
         elapsed = time.perf_counter() - started
-        # Two regex calls (preview + transform) each bounded by the timeout;
-        # a generous multiple keeps this from being flaky under CI load
-        # while still catching a regression back to unbounded backtracking.
         self.assertLess(
             elapsed,
             _M3U_PROFILE_TEST_REGEX_TIMEOUT * 20,
@@ -297,8 +291,6 @@ class ConsumerM3UProfileTestReceiveTests(SimpleTestCase):
         )
         consumer.send.assert_awaited_once()
         sent = json.loads(consumer.send.await_args.kwargs["text_data"])
-        # Preview falls back to the original URL; transform_url returns None
-        # on timeout (same as a non-matching or errored pattern).
         self.assertEqual(sent["data"]["search_preview"], payload["url"])
         self.assertIsNone(sent["data"]["result"])
 

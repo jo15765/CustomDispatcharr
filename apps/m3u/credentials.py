@@ -16,7 +16,6 @@ import regex
 
 logger = logging.getLogger(__name__)
 
-# Bounds catastrophic backtracking on user-authored profile patterns.
 CREDENTIAL_TRANSFORM_REGEX_TIMEOUT = 0.1
 
 TransformedCredentials = Tuple[Optional[str], Optional[str], Optional[str]]
@@ -81,7 +80,6 @@ def get_transformed_credentials(account, profile=None) -> TransformedCredentials
         return None, None, None
 
     clean_server_url = base_url.rstrip("/")
-    # Synthetic XC live URL used only to apply search/replace and extract login.
     complete_url = f"{clean_server_url}/live/{base_username}/{base_password}/1234.ts"
     logger.debug("Built complete URL for credential transform: %s", complete_url)
 
@@ -140,7 +138,6 @@ def get_transformed_credentials(account, profile=None) -> TransformedCredentials
         )
         return None, None, None
 
-    # .../{live}/{username}/{password}/1234.ts (negative indices ignore server sub-paths)
     transformed_username = path_parts[-3]
     transformed_password = path_parts[-2]
     base_path_parts = path_parts[:-4]

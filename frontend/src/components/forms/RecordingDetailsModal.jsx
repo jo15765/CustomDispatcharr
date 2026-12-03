@@ -143,7 +143,7 @@ const RecordingDetailsModal = ({
   canManage = true,
 }) => {
   const allRecordings = useChannelsStore((s) => s.recordings);
-  // Local channel cache to avoid the global channels map
+
   const [channelsById, setChannelsById] = useState({});
   const { toUserTime, userNow } = useTimeHelpers();
   const [childOpen, setChildOpen] = useState(false);
@@ -152,11 +152,6 @@ const RecordingDetailsModal = ({
 
   const [editing, setEditing] = useState(false);
 
-  // Prefer the store version of the recording for live updates
-  // (e.g., after artwork refresh or metadata edit via WebSocket).
-  // Preserve _group_count from the categorized prop — the store version
-  // doesn't carry this client-side field, so without merging it back
-  // isSeriesGroup would always be false and the episode list hidden.
   const safeRecording = useMemo(() => {
     if (recording?.id && Array.isArray(allRecordings)) {
       const found = allRecordings.find((r) => r.id === recording.id);
@@ -172,7 +167,6 @@ const RecordingDetailsModal = ({
   const customProps = safeRecording.custom_properties || {};
   const program = customProps.program || {};
 
-  // Derive poster URL from live store data instead of the stale prop snapshot.
   const livePosterUrl = useMemo(
     () =>
       getPosterUrl(
@@ -183,8 +177,6 @@ const RecordingDetailsModal = ({
     [customProps.poster_logo_id, customProps, channel]
   );
 
-  // Optimistic overrides — show saved values immediately without waiting
-  // for the WebSocket round-trip to refresh the store.
   const [savedTitle, setSavedTitle] = useState(null);
   const [savedDescription, setSavedDescription] = useState(null);
   const recordingName = savedTitle ?? (program.title || 'Custom Recording');
@@ -194,7 +186,6 @@ const RecordingDetailsModal = ({
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
-  // Reset optimistic state when the recording changes
   useEffect(() => {
     setSavedTitle(null);
     setSavedDescription(null);
@@ -206,7 +197,6 @@ const RecordingDetailsModal = ({
 
   const statRows = getStatRows(stats);
 
-  // Rating (if available)
   const rating = getRating(customProps, program);
   const ratingSystem = customProps.rating_system || 'MPAA';
 
@@ -238,7 +228,6 @@ const RecordingDetailsModal = ({
     userNow,
   ]);
 
-  // Ensure channel is available for a given id
   const loadChannel = useCallback(
     async (id) => {
       if (!id) {
@@ -268,7 +257,6 @@ const RecordingDetailsModal = ({
     [channelsById]
   );
 
-  // When opening a child episode, fetch that episode's channel
   useEffect(() => {
     if (!childOpen || !childRec) return;
     loadChannel(childRec.channel);

@@ -24,7 +24,7 @@ from .log_parsers import (
 
 logger = logging.getLogger("live_proxy")
 
-STREAM_SWITCH_CONFIRM_TIMEOUT = 15  # transcode teardown can take several seconds
+STREAM_SWITCH_CONFIRM_TIMEOUT = 15
 STREAM_SWITCH_POLL_INTERVAL = 0.1
 
 class ChannelService:
@@ -296,13 +296,10 @@ class ChannelService:
         try:
             if stream_id and proxy_server.redis_client:
                 metadata_key = RedisKeys.channel_metadata(channel_id)
-                # Check if metadata already exists
                 if proxy_server.redis_client.exists(metadata_key):
-                    # Just update the existing metadata with stream_id
                     proxy_server.redis_client.hset(metadata_key, ChannelMetadataField.STREAM_ID, str(stream_id))
                     logger.info(f"Pre-set stream ID {stream_id} in Redis for channel {channel_id}")
                 else:
-                    # Create initial metadata with essential values
                     initial_metadata = {
                         ChannelMetadataField.STREAM_ID: str(stream_id),
                         "temp_init": str(time.time())
@@ -311,7 +308,6 @@ class ChannelService:
                     proxy_server.redis_client.expire(metadata_key, REDIS_TTL_MEDIUM)
                     logger.info(f"Created initial metadata with stream_id {stream_id} for channel {channel_id}")
 
-                # Verify the stream_id was set
                 stream_id_value = proxy_server.redis_client.hget(metadata_key, ChannelMetadataField.STREAM_ID)
                 if stream_id_value:
                     logger.debug(f"Verified stream_id {stream_id_value} is now set in Redis")
@@ -320,8 +316,6 @@ class ChannelService:
 
             if not channel_name:
                 try:
-                    # Same override-aware value the stream view passes when it
-                    # already has the channel loaded; one query with the join.
                     channel = (
                         Channel.objects.select_related("override")
                         .filter(uuid=channel_id)
@@ -339,7 +333,6 @@ class ChannelService:
                 except Exception as e:
                     logger.warning(f"Failed to load stream name for {stream_id}: {e}")
 
-            # Now proceed with channel initialization
             success = proxy_server.initialize_channel(
                 stream_url,
                 channel_id,
@@ -350,7 +343,6 @@ class ChannelService:
                 stream_name=stream_name,
             )
 
-            # Store additional metadata if initialization was successful
             if success and proxy_server.redis_client:
                 metadata_key = RedisKeys.channel_metadata(channel_id)
                 update_data = {}
@@ -389,7 +381,6 @@ class ChannelService:
         """
         proxy_server = ProxyServer.get_instance()
 
-        # If no direct URL is provided but a target stream is, get URL from target stream
         stream_id = None
         if not new_url and target_stream_id:
             stream_info = get_stream_info_for_switch(channel_id, target_stream_id)
@@ -402,32 +393,25 @@ class ChannelService:
             user_agent = stream_info['user_agent']
             stream_id = target_stream_id
             stream_name = stream_info.get('stream_name')
-            # Extract M3U profile ID from stream info if available
             if 'm3u_profile_id' in stream_info:
                 m3u_profile_id = stream_info['m3u_profile_id']
                 logger.info(f"Found M3U profile ID {m3u_profile_id} for stream ID {stream_id}")
         elif target_stream_id:
-            # If we have both URL and target_stream_id, use the target_stream_id
             stream_id = target_stream_id
 
-        # Check if channel exists
         in_local_managers = channel_id in proxy_server.stream_managers
         in_local_buffers = channel_id in proxy_server.stream_buffers
 
-        # Check Redis for keys
         redis_keys = None
         if proxy_server.redis_client:
             try:
-                # This is inefficient but used for diagnostics - in production would use more targeted checks
                 redis_keys = proxy_server.redis_client.keys(f"live:*:{channel_id}*")
                 redis_keys = [k for k in redis_keys] if redis_keys else []
             except Exception as e:
                 logger.error(f"Error checking Redis keys: {e}")
 
-        # Check if channel exists using standard method
         channel_exists = proxy_server.check_if_channel_exists(channel_id)
 
-        # Log detailed diagnostics
         logger.info(f"Channel {channel_id} diagnostics: "
                    f"in_local_managers={in_local_managers}, "
                    f"in_local_buffers={in_local_buffers}, "
@@ -435,7 +419,6 @@ class ChannelService:
                    f"channel_exists={channel_exists}")
 
         if not channel_exists:
-            # Try to recover if Redis keys exist but channel check failed
             if redis_keys:
                 logger.warning(f"Channel {channel_id} not detected but Redis keys exist. Forcing initialization.")
                 proxy_server.initialize_channel(new_url, channel_id, user_agent)
@@ -457,30 +440,21 @@ class ChannelService:
         else:
             result = {'status': 'success'}
 
-        # If we're the owner, update directly
         if proxy_server.am_i_owner(channel_id) and channel_id in proxy_server.stream_managers:
             logger.info(f"This worker is the owner, changing stream URL for channel {channel_id}")
             manager = proxy_server.stream_managers[channel_id]
             old_url = manager.url
 
             if new_url == old_url:
-                # update_url() returns False for same URL; still success so metadata refreshes.
-                # Do not relabel stream_switch_reason: this is not a new switch.
                 success = True
                 logger.info(f"Channel {channel_id} already using URL {new_url}, refreshing metadata only")
             else:
-                # Update the stream
                 success = manager.update_url(new_url, stream_id, m3u_profile_id, reason='manual')
                 logger.info(f"Stream URL changed from {old_url} to {new_url}, result: {success}")
 
             if success:
                 manager.reset_failover_rotation_state()
 
-            # Update Redis metadata based on the actual outcome.
-            # On success, write the new values. On failure, restore whatever URL
-            # the manager will actually reconnect to (may be old_url if the
-            # exception happened before self.url was reassigned, or new_url if it
-            # happened after) so Redis never describes a URL that isn't in use.
             if proxy_server.redis_client:
                 try:
                     if success:
@@ -502,15 +476,10 @@ class ChannelService:
                 'worker_id': proxy_server.worker_id
             })
         else:
-            # Not the owner: publish the switch event. The owner will update metadata
-            # after the actual switch attempt succeeds (or roll back on failure).
-            # All needed info (url, user_agent, stream_id, m3u_profile_id) is carried
-            # in the pubsub message, so there is no reason to pre-write metadata here.
             logger.debug(f"This worker is not the owner, publishing stream switch event for channel {channel_id}")
             if proxy_server.redis_client:
                 status_key = RedisKeys.switch_status(channel_id)
                 try:
-                    # Clear stale status from a prior switch
                     proxy_server.redis_client.delete(status_key)
                 except Exception as e:
                     logger.warning(f"Could not clear switch status for channel {channel_id}: {e}")
@@ -577,13 +546,11 @@ class ChannelService:
         """
         proxy_server = ProxyServer.get_instance()
 
-        # Check if channel exists
         channel_exists = proxy_server.check_if_channel_exists(channel_id)
         if not channel_exists:
             logger.warning(f"Channel {channel_id} not found in any worker or Redis")
             return {'status': 'error', 'message': 'Channel not found'}
 
-        # Get channel state information for result
         channel_info = None
         if proxy_server.redis_client:
             metadata_key = RedisKeys.channel_metadata(channel_id)
@@ -594,8 +561,6 @@ class ChannelService:
             except Exception as e:
                 logger.error(f"Error fetching channel state: {e}")
 
-        # Mark stopping in Redis and notify all workers before local teardown.
-        # stop_channel() releases profile slots via _clean_redis_keys() before Redis deletion.
         if proxy_server.redis_client:
             ChannelService.mark_channel_stopping(channel_id, broadcast=True)
             logger.info(f"Marked channel {channel_id} stopping and broadcast stop to all workers")
@@ -644,18 +609,16 @@ class ChannelService:
         logger.info(f"Request to stop client {client_id} on channel {channel_id}")
         proxy_server = ProxyServer.get_instance()
 
-        # Set a Redis key for immediate detection
         key_set = False
         if proxy_server.redis_client:
             stop_key = RedisKeys.client_stop(channel_id, client_id)
             try:
-                proxy_server.redis_client.setex(stop_key, 30, "true")  # 30 second TTL
+                proxy_server.redis_client.setex(stop_key, 30, "true")
                 logger.info(f"Set stop key for client {client_id}")
                 key_set = True
             except Exception as e:
                 logger.error(f"Error setting client stop key: {e}")
 
-        # Check if channel exists
         channel_exists = proxy_server.check_if_channel_exists(channel_id)
         if not channel_exists:
             logger.warning(f"Channel {channel_id} not found")
@@ -665,7 +628,6 @@ class ChannelService:
                 'stop_key_set': key_set
             }
 
-        # Try to stop locally if client is on this worker
         local_client_stopped = False
         if channel_id in proxy_server.client_managers:
             client_manager = proxy_server.client_managers[channel_id]
@@ -675,7 +637,6 @@ class ChannelService:
                     local_client_stopped = True
                     logger.info(f"Client {client_id} stopped locally on channel {channel_id}")
 
-        # If client wasn't found locally, broadcast stop event for other workers
         event_published = False
         if not local_client_stopped and proxy_server.redis_client:
             try:
@@ -718,24 +679,20 @@ class ChannelService:
 
             metadata = proxy_server.redis_client.hgetall(metadata_key)
 
-            # Extract state and owner
             state = metadata.get(ChannelMetadataField.STATE, 'unknown')
             owner = metadata.get(ChannelMetadataField.OWNER, 'unknown')
 
-            # Valid states indicate channel is running properly
             valid_states = [ChannelState.ACTIVE, ChannelState.WAITING_FOR_CLIENTS, ChannelState.CONNECTING]
 
             if state not in valid_states:
                 return False, state, owner, {"error": f"Invalid state: {state}"}
 
-            # Check if owner is still active
             owner_heartbeat_key = RedisKeys.worker_heartbeat(owner)
             owner_alive = proxy_server.redis_client.exists(owner_heartbeat_key)
 
             if not owner_alive:
                 return False, state, owner, {"error": "Owner not active"}
 
-            # Check for recent activity
             last_data_key = RedisKeys.last_data(channel_id)
             last_data = proxy_server.redis_client.get(last_data_key)
 
@@ -750,8 +707,7 @@ class ChannelService:
                 data_age = time.time() - last_data_time
                 details["last_data_age"] = data_age
 
-                # If no data for too long, consider invalid
-                if data_age > 30:  # 30 seconds threshold
+                if data_age > 30:
                     return False, state, owner, {"error": f"No data for {data_age:.1f}s", **details}
 
             return True, state, owner, details
@@ -760,9 +716,6 @@ class ChannelService:
             logger.error(f"Error validating channel state: {e}", exc_info=True)
             return False, None, None, {"error": f"Exception: {str(e)}"}
 
-    # Audio fields taken from the best track. Every audio line rewrites them
-    # as a set, so a field the best track lacks must be cleared, not kept. The
-    # Redis field names equal the keys used in Stream.stream_stats.
     AUDIO_SUMMARY_FIELDS = (
         ChannelMetadataField.AUDIO_CODEC,
         ChannelMetadataField.SAMPLE_RATE,
@@ -771,8 +724,6 @@ class ChannelService:
         ChannelMetadataField.AUDIO_LANGUAGE,
     )
 
-    # Audio fields dropped from the channel's Redis metadata when a new probe
-    # begins, so the previous stream's audio is never shown for the next one.
     _PROBE_AUDIO_REDIS_FIELDS = AUDIO_SUMMARY_FIELDS + (
         ChannelMetadataField.AUDIO_STREAMS,
     )
@@ -812,7 +763,6 @@ class ChannelService:
                     channel_id, audio_track, accept_language=accept_language
                 )
 
-            # Update Redis (live cards) with parsed data
             ChannelService._update_stream_info_in_redis(
                 channel_id,
                 parsed_data.get('video_codec'),
@@ -949,7 +899,6 @@ class ChannelService:
                 ChannelMetadataField.STREAM_INFO_UPDATED: str(time.time())
             }
 
-            # Video info
             if codec is not None:
                 update_data[ChannelMetadataField.VIDEO_CODEC] = str(codec)
 
@@ -971,7 +920,6 @@ class ChannelService:
             if video_bitrate is not None:
                 update_data[ChannelMetadataField.VIDEO_BITRATE] = str(round(video_bitrate, 1))
 
-            # Audio info (summary = best track; audio_streams keeps every PID)
             audio_summary = {
                 ChannelMetadataField.AUDIO_CODEC: audio_codec,
                 ChannelMetadataField.SAMPLE_RATE: sample_rate,
@@ -987,9 +935,6 @@ class ChannelService:
 
             if audio_streams is not None:
                 update_data[ChannelMetadataField.AUDIO_STREAMS] = json.dumps(audio_streams)
-                # The summary is rewritten as a set from the current best
-                # track. Clear what it lacks so a previous best track's
-                # language or codec cannot linger beside the new one.
                 stale_fields = [
                     field for field, value in audio_summary.items() if value is None
                 ]
@@ -1015,22 +960,17 @@ class ChannelService:
 
             stream = Stream.objects.get(id=stream_id)
 
-            # Get existing stats or create new dict
             current_stats = dict(stream.stream_stats or {})
 
-            # Update with new stats
             for key, value in stats.items():
                 if value is not None:
                     current_stats[key] = value
 
-            # When a full audio_streams list is written, drop summary keys the
-            # best track did not provide so stale values cannot linger.
             if "audio_streams" in stats:
                 for key in ChannelService.AUDIO_SUMMARY_FIELDS:
                     if stats.get(key) is None:
                         current_stats.pop(key, None)
 
-            # Save updated stats and timestamp
             stream.stream_stats = current_stats
             stream.stream_stats_updated_at = timezone.now()
             stream.save(update_fields=['stream_stats', 'stream_stats_updated_at'])
@@ -1043,10 +983,8 @@ class ChannelService:
             return False
 
         finally:
-            # Release geventpool checkout after ORM.
             close_old_connections()
 
-    # Helper methods for Redis operations
 
     @staticmethod
     def _update_channel_metadata(
@@ -1062,11 +1000,9 @@ class ChannelService:
 
             metadata_key = RedisKeys.channel_metadata(channel_id)
 
-            # First check if the key exists and what type it is
             key_type = proxy_server.redis_client.type(metadata_key)
             logger.debug(f"Redis key {metadata_key} is of type: {key_type}")
 
-            # Build metadata update dict
             metadata = {ChannelMetadataField.URL: url}
             if user_agent:
                 metadata[ChannelMetadataField.USER_AGENT] = user_agent
@@ -1083,24 +1019,20 @@ class ChannelService:
             if m3u_profile_id:
                 metadata[ChannelMetadataField.M3U_PROFILE] = str(m3u_profile_id)
 
-            # Also update the stream switch time field
             metadata[ChannelMetadataField.STREAM_SWITCH_TIME] = str(time.time())
             if switch_reason:
                 metadata[ChannelMetadataField.STREAM_SWITCH_REASON] = switch_reason
 
-            # Use the appropriate method based on the key type
             if key_type == 'hash':
                 proxy_server.redis_client.hset(metadata_key, mapping=metadata)
-            elif key_type == 'none':  # Key doesn't exist yet
+            elif key_type == 'none':
                 proxy_server.redis_client.hset(metadata_key, mapping=metadata)
             else:
-                # If key exists with wrong type, delete it and recreate
                 proxy_server.redis_client.delete(metadata_key)
                 proxy_server.redis_client.hset(metadata_key, mapping=metadata)
 
-            # Set switch request flag to ensure all workers see it
             switch_key = RedisKeys.switch_request(channel_id)
-            proxy_server.redis_client.setex(switch_key, 30, url)  # 30 second TTL
+            proxy_server.redis_client.setex(switch_key, 30, url)
 
             logger.debug(f"Updated metadata for channel {channel_id} in Redis")
             return True

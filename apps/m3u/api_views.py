@@ -73,10 +73,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
 
-        # Pre-aggregate stream counts for all accounts in one query so the
-        # nested ChannelGroupM3UAccountSerializer never issues a COUNT per
-        # group row. The serializer checks for this key and skips its own
-        # per-instance query when it is present.
         from apps.channels.models import Stream
         from django.db.models import Count
 
@@ -106,7 +102,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
     def create(self, request, *args, **kwargs):
-        # Handle file upload first, if any
         file_path = None
         if "file" in request.FILES:
             file = request.FILES["file"]
@@ -120,29 +115,24 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                 for chunk in file.chunks():
                     destination.write(chunk)
 
-            # Add file_path to the request data so it's available during creation
-            request.data._mutable = True  # Allow modification of the request data
+            request.data._mutable = True
             request.data["file_path"] = (
-                file_path  # Include the file path if a file was uploaded
+                file_path
             )
 
-            # Handle the user_agent field - convert "null" string to None
             if "user_agent" in request.data and request.data["user_agent"] == "null":
                 request.data["user_agent"] = None
 
-            # Handle server_url appropriately
             if "server_url" in request.data and not request.data["server_url"]:
                 request.data.pop("server_url")
 
-            request.data._mutable = False  # Make the request data immutable again
+            request.data._mutable = False
 
-        # Now call super().create() to create the instance
         response = super().create(request, *args, **kwargs)
 
         account_type = response.data.get("account_type")
         account_id = response.data.get("id")
 
-        # Notify frontend that a new playlist was created
         from core.utils import send_websocket_update
         send_websocket_update('updates', 'update', {
             'type': 'playlist_created',
@@ -152,14 +142,12 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
         if account_type == M3UAccount.Types.XC:
             refresh_m3u_groups(account_id)
 
-            # Check if VOD is enabled
             enable_vod = request.data.get("enable_vod", False)
             if enable_vod:
                 from apps.vod.tasks import refresh_categories
 
                 refresh_categories(account_id)
 
-        # After the instance is created, return the response
         return response
 
     def update(self, request, *args, **kwargs):
@@ -175,20 +163,12 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
         preacquired_locks = []
         lock_token = None
 
-        # Only a real hash_key field-set change gates the save. Unrelated
-        # edits (name, is_active alone, file, etc.) and reorder-only
-        # changes skip this entirely. Acquire uses SET NX (check and take
-        # in one step). Inactive accounts are locked too: the rehash still
-        # rewrites their streams, and the account can be turned back on
-        # before that task finishes.
         if "hash_key" in request.data:
             try:
                 incoming_hash_fields = hash_key_fields(
                     request.data.get("hash_key"), strict=True
                 )
             except (TypeError, ValueError):
-                # Non-CSV shapes or unknown fields: let the serializer
-                # return the field validation error.
                 incoming_hash_fields = _HASH_KEY_INVALID
             if (
                 incoming_hash_fields is not _HASH_KEY_INVALID
@@ -213,14 +193,12 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                         status=status.HTTP_409_CONFLICT,
                     )
 
-        # Check current VOD setting
         if instance.custom_properties:
             custom_props = instance.custom_properties or {}
             old_vod_enabled = custom_props.get("enable_vod", False)
         new_vod_enabled = old_vod_enabled
 
         try:
-            # Handle file upload first, if any
             file_path = None
             if "file" in request.FILES:
                 file = request.FILES["file"]
@@ -234,31 +212,24 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                     for chunk in file.chunks():
                         destination.write(chunk)
 
-                # Add file_path to the request data so it's available during creation
-                request.data._mutable = True  # Allow modification of the request data
+                request.data._mutable = True
                 request.data["file_path"] = (
-                    file_path  # Include the file path if a file was uploaded
+                    file_path
                 )
 
-                # Handle the user_agent field - convert "null" string to None
                 if "user_agent" in request.data and request.data["user_agent"] == "null":
                     request.data["user_agent"] = None
 
-                # Handle server_url appropriately
                 if "server_url" in request.data and not request.data["server_url"]:
                     request.data.pop("server_url")
 
-                request.data._mutable = False  # Make the request data immutable again
+                request.data._mutable = False
 
                 if instance.file_path and os.path.exists(instance.file_path):
                     os.remove(instance.file_path)
 
-            # Now call super().update() to update the instance
             response = super().update(request, *args, **kwargs)
 
-            # If this account's hash key override changed, rehash just its own
-            # streams. Locks were taken before the save so the setting and the
-            # rehash cannot race a concurrent refresh.
             if hash_key_changing:
                 instance.refresh_from_db(fields=["custom_properties"])
                 new_keys = instance.get_effective_hash_keys()
@@ -272,11 +243,8 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                 )
                 preacquired_locks = []
 
-            # Check if VOD setting changed and trigger refresh if needed
             new_vod_enabled = request.data.get("enable_vod", old_vod_enabled)
         finally:
-            # Release only if we never handed ownership to the rehash task
-            # (validation failure, unexpected error, or no rehash queued).
             release_rehash_locks(preacquired_locks, lock_token)
 
         if (
@@ -284,24 +252,20 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
             and not old_vod_enabled
             and new_vod_enabled
         ):
-            # Create Uncategorized categories immediately so they're available in the UI
             from apps.vod.models import VODCategory, M3UVODCategoryRelation
 
-            # Create movie Uncategorized category
             movie_category, _ = VODCategory.objects.get_or_create(
                 name="Uncategorized",
                 category_type="movie",
                 defaults={}
             )
 
-            # Create series Uncategorized category
             series_category, _ = VODCategory.objects.get_or_create(
                 name="Uncategorized",
                 category_type="series",
                 defaults={}
             )
 
-            # Create relations for both categories (disabled by default until first refresh)
             account_custom_props = instance.custom_properties or {}
             auto_enable_new = account_custom_props.get("auto_enable_new_groups_vod", True)
 
@@ -323,12 +287,10 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                 }
             )
 
-            # Trigger full VOD refresh
             from apps.vod.tasks import refresh_vod_content
 
             refresh_vod_content.delay(instance.id)
 
-        # After the instance is updated, return the response
         return response
 
     def partial_update(self, request, *args, **kwargs):
@@ -338,18 +300,15 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
         if locked_response is not None:
             return locked_response
 
-        # Check if we're toggling is_active
         if (
             "is_active" in request.data
             and instance.is_active != request.data["is_active"]
         ):
-            # Set appropriate status based on new is_active value
             if request.data["is_active"]:
                 request.data["status"] = M3UAccount.Status.IDLE
             else:
                 request.data["status"] = M3UAccount.Status.DISABLED
 
-        # Continue with regular partial update
         return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
@@ -377,9 +336,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
             ChannelService,
         )
 
-        # Snapshot channels so proxy sessions can be stopped outside
-        # the DB transaction. Teardown must not run inside the atomic
-        # delete (geventpool connection release would poison the TX).
         channels_to_delete = list(
             Channel.objects.filter(
                 auto_created=True,
@@ -391,8 +347,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
         )
 
         channel_ids = [cid for cid, _ in channels_to_delete]
-        # Channel + account writes share an atomic so an account
-        # delete failure rolls back the channel deletes too.
         with transaction.atomic():
             if channel_ids:
                 _, per_model = Channel.objects.filter(
@@ -405,9 +359,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                 deleted_channels = 0
             response = super().destroy(request, *args, **kwargs)
 
-        # Surface the channel count alongside the standard 204; the
-        # confirmation toast renders the number to acknowledge what
-        # the cascade actually removed.
         if response.status_code == status.HTTP_204_NO_CONTENT:
             return Response(
                 {"deleted_channels": deleted_channels},
@@ -511,20 +462,12 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
         from apps.channels.compact_numbering import repack_group as _repack
         from core.utils import acquire_task_lock, release_task_lock
 
-        # Share the lock that wraps the entire refresh-plus-sync pipeline
-        # (`refresh_single_m3u_account`). The narrower
-        # `refresh_m3u_account_groups` lock is released before
-        # `sync_auto_channels` runs, so it would not protect this writer
-        # from racing against the channel_number writes inside sync.
         if not acquire_task_lock("refresh_single_m3u_account", account.id):
             return Response(
                 {"detail": "An M3U refresh is in progress for this account."},
                 status=status.HTTP_409_CONFLICT,
             )
         try:
-            # Re-fetch under the lock so a sync that just released its lock
-            # cannot leave the cached group_relation reflecting pre-sync
-            # custom_properties (auto_sync_channel_start/end, etc.).
             try:
                 group_relation = ChannelGroupM3UAccount.objects.get(
                     m3u_account=account, channel_group_id=group_id
@@ -561,7 +504,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Check if VOD is enabled
         vod_enabled = False
         if account.custom_properties:
             custom_props = account.custom_properties or {}
@@ -689,8 +631,6 @@ class M3UAccountViewSet(viewsets.ModelViewSet):
                         category_id=setting["id"],
                         m3u_account=account,
                         enabled=setting.get("enabled", True),
-                        # Merged so a partial update (e.g. only `quality`) keeps
-                        # the category's language, which keys its VOD identity
                         custom_properties={
                             **existing_category_props.get(setting["id"], {}),
                             **validated_category_props.get(setting["id"], {}),
@@ -729,16 +669,11 @@ class M3UFilterViewSet(viewsets.ModelViewSet):
         return M3UFilter.objects.filter(m3u_account_id=m3u_account_id)
 
     def perform_create(self, serializer):
-        # Get the account ID from the URL
         account_id = self.kwargs["account_id"]
 
-        # # Get the M3UAccount instance for the account_id
-        # m3u_account = M3UAccount.objects.get(id=account_id)
 
-        # Save the 'm3u_account' in the serializer context
         serializer.context["m3u_account"] = account_id
 
-        # Perform the actual save
         serializer.save(m3u_account_id=account_id)
 
 
@@ -853,14 +788,10 @@ class M3UAccountProfileViewSet(viewsets.ModelViewSet):
         return M3UAccountProfile.objects.filter(m3u_account_id=m3u_account_id)
 
     def perform_create(self, serializer):
-        # Get the account ID from the URL
         account_id = self.kwargs["account_id"]
 
-        # Get the M3UAccount instance for the account_id
         m3u_account = M3UAccount.objects.get(id=account_id)
 
-        # Save the 'm3u_account' in the serializer context
         serializer.context["m3u_account"] = m3u_account
 
-        # Perform the actual save
         serializer.save(m3u_account_id=m3u_account)

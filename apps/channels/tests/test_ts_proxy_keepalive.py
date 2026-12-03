@@ -14,9 +14,6 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 
-# ---------------------------------------------------------------------------
-# _should_send_keepalive: owner worker path
-# ---------------------------------------------------------------------------
 
 class OwnerWorkerKeepaliveTests(TestCase):
     """Owner worker has a stream_manager; keepalive logic uses it directly."""
@@ -65,9 +62,6 @@ class OwnerWorkerKeepaliveTests(TestCase):
         self.assertTrue(gen._should_send_keepalive(gen.local_index))
 
 
-# ---------------------------------------------------------------------------
-# _should_send_keepalive: non-owner worker path
-# ---------------------------------------------------------------------------
 
 class NonOwnerWorkerKeepaliveTests(TestCase):
     """Non-owner worker has stream_manager=None; health determined from Redis."""
@@ -83,10 +77,9 @@ class NonOwnerWorkerKeepaliveTests(TestCase):
         gen.local_index = 10
         gen.buffer = buffer
 
-        gen.stream_manager = None  # non-owner worker
+        gen.stream_manager = None
         gen.consecutive_empty = consecutive_empty
 
-        # Attributes added by health-check throttling (set in __init__)
         gen._last_health_check_time = 0.0
         gen._last_health_check_result = False
         gen._health_check_interval = 2.0
@@ -174,7 +167,7 @@ class NonOwnerWorkerKeepaliveTests(TestCase):
     def test_non_owner_not_at_buffer_head_returns_false(self):
         """Non-owner, NOT at buffer head -> no keepalive regardless of Redis."""
         gen = self._make_generator()
-        gen.buffer.index = 100  # far ahead of local_index=10
+        gen.buffer.index = 100
         server = self._mock_proxy_server(None)
 
         with patch("apps.proxy.live_proxy.output.ts.generator.ProxyServer") as MockPS:
@@ -196,9 +189,6 @@ class NonOwnerWorkerKeepaliveTests(TestCase):
         self.assertFalse(result)
 
 
-# ---------------------------------------------------------------------------
-# _do_stats_update: error handling and WebSocket dispatch
-# ---------------------------------------------------------------------------
 
 class DoStatsUpdateTests(TestCase):
     """_do_stats_update runs the actual Redis scan + WebSocket call."""
@@ -254,9 +244,6 @@ class DoStatsUpdateTests(TestCase):
         mock_build.assert_called_once_with(mock_redis)
 
 
-# ---------------------------------------------------------------------------
-# Integration: remove_client must not block on WebSocket
-# ---------------------------------------------------------------------------
 
 class ClientRemoveIntegrationTests(TestCase):
     """When remove_client() fires, _trigger_stats_update must not block."""
@@ -301,9 +288,6 @@ class ClientRemoveIntegrationTests(TestCase):
                         f"(should dispatch to background thread and return immediately)")
 
 
-# ---------------------------------------------------------------------------
-# DVR timeout threshold vs keepalive timing
-# ---------------------------------------------------------------------------
 
 class KeepaliveTimingTests(TestCase):
     """Verify that keepalive threshold gives sufficient margin before DVR timeout."""
@@ -312,7 +296,7 @@ class KeepaliveTimingTests(TestCase):
         """Default connection_timeout (keepalive trigger) must be < DVR read timeout (15s)."""
         from apps.proxy.config import TSConfig as Config
         connection_timeout = Config.get_connection_timeout()
-        dvr_read_timeout = 15  # historical DVR HTTP read idle ceiling
+        dvr_read_timeout = 15
         self.assertLess(
             connection_timeout,
             dvr_read_timeout,

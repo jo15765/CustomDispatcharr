@@ -7,7 +7,7 @@
   text-overflow: ellipsis;
   border-radius: 8px;
   background: linear-gradient(to right, #2d2d2f, #1f1f20);
-  /* Default background */
+
   color: #fff;
   transition: all 0.2s ease-out;
 }
@@ -29,7 +29,6 @@
   background: linear-gradient(to right, #2f3f3a, #1e2926);
 }
 
-/* Ensure channel logo is always on top */
 .tv-guide .channel-logo {
   z-index: 30;
   position: relative;
@@ -38,20 +37,17 @@
   z-index: 30;
 }
 
-/* Make sure the main scrolling container establishes the right stacking context */
 .tv-guide {
   position: relative;
 }
 
-/* Hide bottom horizontal scrollbar for the guide's virtualized list only */
 .tv-guide .guide-list-outer {
-  /* Allow horizontal scrolling but hide the scrollbar visually */
+
   overflow-x: auto !important;
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-/* Also hide scrollbars visually across browsers for the outer container */
 .tv-guide .guide-list-outer::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Opera */
+  display: none;
 }

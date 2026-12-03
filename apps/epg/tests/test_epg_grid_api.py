@@ -66,7 +66,6 @@ NHL_PROPS = {
     "program_duration": 180,
 }
 
-# Mid-day so evening fixture events are still ahead of the request clock.
 FIXED_NOW = datetime(2026, 1, 15, 12, 0, tzinfo=dt_timezone.utc)
 
 
@@ -214,7 +213,6 @@ class EPGGridDummyProgramTests(TestCase):
 
         programs = self._for_channel(self._get_grid(), channel)
 
-        # 24h window in 4h blocks.
         self.assertEqual(len(programs), 6)
         for program in programs:
             self.assertEqual(program["title"], "No EPG Channel")
@@ -253,7 +251,6 @@ class EPGGridDummyProgramTests(TestCase):
 
         programs = self._for_channel(self._get_grid(), channel)
 
-        # Pattern miss falls back to standard dummy using the effective display name.
         self.assertEqual(len(programs), 6)
         self.assertEqual(programs[0]["title"], "Also Unrelated")
         self.assertNotIn("epg", programs[0])
@@ -347,7 +344,6 @@ class EPGGridDummyProgramTests(TestCase):
             channel_group=self.group,
             epg_data=epg_data,
         )
-        # 10:08 UTC, kickoff 13:00 UTC; client start 5s earlier than server now-1h.
         guide_now = datetime(2026, 9, 19, 10, 8, 0, tzinfo=dt_timezone.utc)
         start = (guide_now - timedelta(hours=1, seconds=5)).isoformat()
         end = (guide_now + timedelta(hours=24)).isoformat()
@@ -388,7 +384,6 @@ class EPGGridDummyProgramTests(TestCase):
             channel_group=self.group,
             epg_data=epg_data,
         )
-        # 00:30 ET; client start slightly before now-1h lands on the previous ET day.
         guide_now = datetime(2026, 9, 20, 4, 30, 0, tzinfo=dt_timezone.utc)
         start = (guide_now - timedelta(hours=1, seconds=5)).isoformat()
         end = (guide_now + timedelta(hours=24)).isoformat()
@@ -485,7 +480,6 @@ class EPGGridDummyProgramTests(TestCase):
 
         programs = self._for_channel(self._get_grid(), channel)
 
-        # No streams and channel name does not match, so standard dummy runs.
         self.assertEqual(len(programs), 6)
         self.assertEqual(programs[0]["title"], "Fallback Channel")
 
@@ -583,7 +577,6 @@ class EPGGridDummyProgramTests(TestCase):
         programs = self._get_grid()
         titles = [p["title"] for p in programs]
         self.assertIn("Override Show", titles)
-        # No standard dummy for this channel: effective EPG is set.
         dummy = [
             p
             for p in programs
@@ -655,7 +648,7 @@ class EPGGridDummyProgramTests(TestCase):
         )
 
         limited = User.objects.create_user(username="streamer", password="x")
-        limited.user_level = 1  # Standard: can call grid, but not admin channels
+        limited.user_level = 1
         limited.save()
         client = APIClient()
         client.force_authenticate(user=limited)
@@ -689,8 +682,6 @@ class EPGGridDummyProgramTests(TestCase):
             epg_data=out_epg,
         )
         profile = ChannelProfile.objects.create(name="Sports")
-        # Creating a profile auto-enables every existing channel; flip the
-        # one we want excluded.
         ChannelProfileMembership.objects.filter(
             channel_profile=profile, channel=out_ch
         ).update(enabled=False)
@@ -813,7 +804,6 @@ class EPGGridDummyProgramTests(TestCase):
 
         programs = self._for_channel(self._get_grid(), channel)
 
-        # Invalid pattern falls through to the standard dummy generator.
         self.assertEqual(len(programs), 6)
 
     def test_dummy_generation_does_not_scale_queries_with_channel_count(self):
@@ -935,7 +925,6 @@ class EPGGridWindowParamTests(TestCase):
             response = self.client.get(GRID_URL, params or {})
         return response
 
-    # ── default (no params) ──────────────────────────────────────────────
 
     def test_default_window_returns_programs_in_25h_span(self):
         """No params: now-1h to now+24h (same as before)."""
@@ -953,7 +942,6 @@ class EPGGridWindowParamTests(TestCase):
         self.assertNotIn("Old", titles)
         self.assertNotIn("Too Far", titles)
 
-    # ── days / prev_days ─────────────────────────────────────────────────
 
     def test_days_extends_forward_window(self):
         far_future = self._create_program(30, title="Day 2 Show")
@@ -1029,7 +1017,6 @@ class EPGGridWindowParamTests(TestCase):
         response = self._get_grid({"prev_days": "999"})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    # ── start / end (absolute) ───────────────────────────────────────────
 
     def test_absolute_start_end(self):
         tomorrow_start = (FIXED_NOW + timedelta(hours=24)).isoformat()
@@ -1072,7 +1059,6 @@ class EPGGridWindowParamTests(TestCase):
         response = self._get_grid({"start": date_str})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    # ── error cases ──────────────────────────────────────────────────────
 
     def test_invalid_days_returns_400(self):
         response = self._get_grid({"days": "abc"})
@@ -1093,10 +1079,6 @@ class EPGGridWindowParamTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-# `now` is intentionally not hour-aligned here: aligning dummy generation to
-# the current hour must never leave a gap between the last generated block
-# and the requested cutoff, and the original grid's hardcoded window happened
-# to hide that class of bug whenever `now` fell exactly on the hour.
 UNALIGNED_NOW = datetime(2026, 1, 15, 12, 47, 31, tzinfo=dt_timezone.utc)
 
 
@@ -1209,7 +1191,6 @@ class EPGGridStreamingResponseTests(TestCase):
             self.assertIn("start_time", program)
             self.assertIn("end_time", program)
             self.assertIn("title", program)
-            # Datetimes must remain parseable by guide clients / dayjs.
             timezone.datetime.fromisoformat(program["start_time"])
             timezone.datetime.fromisoformat(program["end_time"])
 

@@ -1,4 +1,3 @@
-# apps/m3u/signals.py
 from django.db.models.signals import post_save, post_delete, pre_save
 from django.dispatch import receiver
 from .models import M3UAccount, M3UAccountProfile
@@ -25,9 +24,6 @@ def create_or_update_refresh_task(sender, instance, created, update_fields=None,
     Create or update a Celery Beat periodic task when an M3UAccount is created/updated.
     Supports both interval-based and cron-based scheduling via the shared utility.
     """
-    # Skip rescheduling when only non-schedule fields were saved (e.g. status/last_message
-    # updates from the refresh task itself). We only need to reschedule when schedule-relevant
-    # fields change or when _cron_expression was explicitly set by the serializer.
     SCHEDULE_FIELDS = {'refresh_interval', 'is_active', 'refresh_task'}
     if (
         not created
@@ -40,9 +36,6 @@ def create_or_update_refresh_task(sender, instance, created, update_fields=None,
     task_name = f"m3u_account-refresh-{instance.id}"
     should_be_enabled = instance.is_active
 
-    # Read cron_expression from transient attribute set by the serializer.
-    # If not set (e.g. save came from a task updating status/last_message),
-    # preserve the existing crontab so we don't accidentally revert to interval.
     if hasattr(instance, "_cron_expression"):
         cron_expr = instance._cron_expression
     else:
@@ -64,7 +57,6 @@ def create_or_update_refresh_task(sender, instance, created, update_fields=None,
         enabled=should_be_enabled,
     )
 
-    # Ensure instance has the task linked
     if instance.refresh_task_id != task.id:
         M3UAccount.objects.filter(id=instance.id).update(refresh_task=task)
 
@@ -74,13 +66,11 @@ def update_profile_expiration_notification(sender, instance, created, update_fie
     When a profile's exp_date is set or changed, immediately update its expiration notification
     so the frontend reflects the new state without waiting for the daily celery task.
     """
-    # Only act when exp_date was involved in the save
     if not created and update_fields is not None and "exp_date" not in update_fields:
         return
 
     try:
         if not instance.exp_date:
-            # exp_date was cleared — remove any existing notifications immediately
             from core.models import SystemNotification
             from core.utils import send_notification_dismissed
 
@@ -139,17 +129,14 @@ def delete_refresh_task(sender, instance, **kwargs):
     Delete the associated Celery Beat periodic task when a Channel is deleted.
     """
     try:
-        # First try the foreign key relationship to find the task ID
         task = None
         if instance.refresh_task:
             logger.info(f"Found task via foreign key: {instance.refresh_task.id} for M3UAccount {instance.id}")
             task = instance.refresh_task
 
-            # Use the helper function to delete the task
             if task:
                 delete_m3u_refresh_task_by_id(instance.id)
         else:
-            # Otherwise use the helper function
             delete_m3u_refresh_task_by_id(instance.id)
     except Exception as e:
         logger.error(f"Error in delete_refresh_task signal handler: {str(e)}", exc_info=True)
@@ -159,20 +146,15 @@ def update_status_on_active_change(sender, instance, **kwargs):
     """
     When an M3UAccount's is_active field changes, update the status accordingly.
     """
-    if instance.pk:  # Only for existing records, not new ones
+    if instance.pk:
         try:
-            # Get the current record from the database
             old_instance = M3UAccount.objects.get(pk=instance.pk)
 
-            # If is_active changed, update the status
             if old_instance.is_active != instance.is_active:
                 if instance.is_active:
-                    # When activating, set status to idle
                     instance.status = M3UAccount.Status.IDLE
                 else:
-                    # When deactivating, set status to disabled
                     instance.status = M3UAccount.Status.DISABLED
-                    # Clean up any expiration notifications for all profiles of this account
                     try:
                         from core.models import SystemNotification
                         from core.utils import send_notification_dismissed
@@ -201,5 +183,4 @@ def update_status_on_active_change(sender, instance, **kwargs):
                     except Exception as notify_err:
                         logger.error(f"Error cleaning up notifications on account deactivation: {notify_err}")
         except M3UAccount.DoesNotExist:
-            # New record, will use default status
             pass

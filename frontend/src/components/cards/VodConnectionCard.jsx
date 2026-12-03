@@ -1,4 +1,4 @@
-// Format duration for content length
+
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import logo from '../../images/logo.png';
 import {
@@ -92,7 +92,7 @@ const ClientDetails = ({ connection, connectionStartTime }) => {
         </Group>
       )}
 
-      {/* Seek/Position Information */}
+      {}
       {(connection.last_seek_percentage > 0 ||
         connection.last_seek_byte > 0) && (
         <>
@@ -171,7 +171,6 @@ const ConnectionProgress = ({ connection, durationSecs }) => {
   ) : null;
 };
 
-// Create a VOD Card component similar to ChannelCard
 const VodConnectionCard = ({ vodContent, stopVODClient }) => {
   const { fullDateTimeFormat } = useDateTimeFormat();
   const [isClientExpanded, setIsClientExpanded] = useState(false);
@@ -183,15 +182,13 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
     });
     return map;
   }, [users]);
-  const [, setUpdateTrigger] = useState(0); // Force re-renders for progress updates
+  const [, setUpdateTrigger] = useState(0);
 
-  // Get metadata from the VOD content
   const metadata = vodContent.content_metadata || {};
   const contentType = vodContent.content_type;
   const isMovie = contentType === 'movie';
   const isEpisode = contentType === 'episode';
 
-  // Set up timer to update progress every second
   useEffect(() => {
     const interval = setInterval(() => {
       setUpdateTrigger((prev) => prev + 1);
@@ -200,15 +197,12 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
     return () => clearInterval(interval);
   }, []);
 
-  // Get the individual connection (since we now separate cards per connection)
   const connection =
     vodContent.individual_connection ||
     (vodContent.connections && vodContent.connections[0]);
 
-  // Get poster/logo URL
   const posterUrl = metadata.logo_url || logo;
 
-  // Get display title
   const getDisplayTitle = () => {
     if (isMovie) {
       return getMovieDisplayTitle(vodContent);
@@ -218,7 +212,6 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
     return vodContent.content_name;
   };
 
-  // Get subtitle info
   const getSubtitle = () => {
     if (isMovie) {
       return getMovieSubtitle(metadata);
@@ -228,7 +221,6 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
     return [];
   };
 
-  // Render subtitle
   const renderSubtitle = () => {
     const subtitleParts = getSubtitle();
     if (subtitleParts.length === 0) return null;
@@ -240,12 +232,10 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
     );
   };
 
-  // Calculate duration for connection
   const getConnectionDuration = useCallback((connection) => {
     return calculateConnectionDuration(connection);
   }, []);
 
-  // Get connection start time for tooltip
   const getConnectionStartTime = useCallback(
     (connection) => {
       return calculateConnectionStartTime(connection, fullDateTimeFormat);
@@ -267,7 +257,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
       w={'100%'}
     >
       <Stack pos="relative">
-        {/* Header with poster and basic info */}
+        {}
         <Group justify="space-between">
           <Box
             h={100}
@@ -315,7 +305,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
           </Group>
         </Group>
 
-        {/* Title and type */}
+        {}
         <Flex justify="space-between" align="center">
           <Group>
             <Text fw={500}>{getDisplayTitle()}</Text>
@@ -329,7 +319,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
           </Tooltip>
         </Flex>
 
-        {/* Display M3U profile information - matching channel card style */}
+        {}
         {connection &&
           connection.m3u_profile &&
           (connection.m3u_profile.profile_name ||
@@ -353,14 +343,14 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
             </Flex>
           )}
 
-        {/* Subtitle/episode info */}
+        {}
         {getSubtitle().length > 0 && (
           <Flex justify="flex-start" align="center" mt={-12}>
             {renderSubtitle()}
           </Flex>
         )}
 
-        {/* Content information badges - streamlined to avoid duplication */}
+        {}
         <Group gap="xs" mt={-4}>
           {metadata.year && (
             <Tooltip label="Release Year">
@@ -389,7 +379,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
           )}
         </Group>
 
-        {/* Progress bar - show current position in content */}
+        {}
         {connection && metadata.duration_secs && (
           <ConnectionProgress
             connection={connection}
@@ -397,10 +387,10 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
           />
         )}
 
-        {/* Client information section - collapsible like channel cards */}
+        {}
         {connection && (
           <Stack gap="xs" mt="xs">
-            {/* Client summary header - always visible */}
+            {}
             <Group
               justify="space-between"
               align="center"
@@ -414,7 +404,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
               onClick={() => setIsClientExpanded(!isClientExpanded)}
             >
               <Group gap={8}>
-                <Text size="sm" fw={500} color="dimmed">
+                <Text size="sm" fw={500} c="dimmed">
                   Client IP:
                 </Text>
                 <Text size="sm" ff={'monospace'}>
@@ -433,7 +423,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
               </Group>
 
               <Group gap={8}>
-                <Text size="xs" color="dimmed">
+                <Text size="xs" c="dimmed">
                   {isClientExpanded ? 'Hide Details' : 'Show Details'}
                 </Text>
                 <ChevronDown
@@ -448,7 +438,7 @@ const VodConnectionCard = ({ vodContent, stopVODClient }) => {
               </Group>
             </Group>
 
-            {/* Expanded client details */}
+            {}
             {isClientExpanded && (
               <ClientDetails
                 connection={connection}

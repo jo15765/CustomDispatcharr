@@ -76,7 +76,7 @@ const RecurringRuleModal = ({
     } else {
       form.reset();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [opened, ruleId, rule]);
 
   useEffect(() => {
@@ -105,7 +105,7 @@ const RecurringRuleModal = ({
     setSaving(true);
     try {
       await updateRecurringRule(ruleId, values);
-      await fetchRecurringRules(); // recordings_refreshed WS event handles recording list update
+      await fetchRecurringRules();
       showNotification({
         title: 'Recurring rule updated',
         message: 'Schedule adjustments saved',
@@ -125,7 +125,7 @@ const RecurringRuleModal = ({
     setDeleting(true);
     try {
       await deleteRecurringRuleById(ruleId);
-      await fetchRecurringRules(); // recordings_refreshed WS event handles recording list update
+      await fetchRecurringRules();
       showNotification({
         title: 'Recurring rule removed',
         message: 'All future occurrences were cancelled',
@@ -145,7 +145,7 @@ const RecurringRuleModal = ({
     setSaving(true);
     try {
       await updateRecurringRuleEnabled(ruleId, checked);
-      await fetchRecurringRules(); // recordings_refreshed WS event handles recording list update
+      await fetchRecurringRules();
       showNotification({
         title: checked ? 'Recurring rule enabled' : 'Recurring rule paused',
         message: checked
@@ -166,7 +166,7 @@ const RecurringRuleModal = ({
     setBusyOccurrence(occurrence.id);
     try {
       await deleteRecordingById(occurrence.id);
-      // recording_cancelled WS event handles recording list update
+
       showNotification({
         title: 'Occurrence cancelled',
         message: 'The selected airing was removed',

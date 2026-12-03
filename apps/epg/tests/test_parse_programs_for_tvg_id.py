@@ -274,7 +274,6 @@ class ParseProgramsForTvgIdSwapTests(TestCase):
 
         self.assertIn('Earlier Today', self._titles())
         self.assertIn('New Show', self._titles())
-        # Expired rows in the pull are not inserted either.
         self.assertNotIn('Bogus Early', self._titles())
 
     def test_pull_entirely_before_cutoff_only_prunes_by_cutoff(self):

@@ -1,45 +1,9 @@
 #!/bin/bash
-#
-# Integration test suite for TLS/mTLS in modular mode.
-# Validates that Dispatcharr connects correctly to external PostgreSQL and
-# Redis services using various TLS configurations.
-#
-# Prerequisites:
-#   - Docker Desktop (or Docker Engine) running
-#   - Internet access (pulls postgres:17, redis:latest)
-#   - ~10-15 minutes for a full run
-#
-# Usage:
-#   cd <repo_root>
-#   bash docker/tests/test-tls-postgres.sh [--skip-build] [--keep-on-fail] [scenario_name]
-#
-# Options:
-#   --skip-build    Skip Docker image build (use existing dispatcharr:tls-test image)
-#   --keep-on-fail  Don't clean up containers/volumes on failure (for debugging)
-#   scenario_name   Run only the named scenario
-#
-# Scenarios:
-#   modular_mtls_no_password      PG mTLS cert-only auth, no password
-#   modular_mtls_with_password    PG mTLS + password auth combined
-#   modular_tls_server_only       PG server-side TLS only (no client cert)
-#   modular_tls_key_permission    PG mTLS with 0777 client key (Docker Desktop scenario)
-#   modular_no_tls_regression     Non-TLS modular mode still works
-#   modular_pg_verify_full        PG mTLS with verify-full (CN must match hostname)
-#   modular_redis_tls             Redis with TLS (server-side verification)
-#   modular_full_tls_celery       PG mTLS + Redis TLS with separate Celery container
-#
-# Exit codes:
-#   0  All tests passed
-#   1  One or more tests failed (or build failed)
 
 set -uo pipefail
 
-# Prevent Git Bash (MINGW) from converting Unix paths
 export MSYS_NO_PATHCONV=1
 
-###############################################################################
-# Configuration
-###############################################################################
 IMAGE_NAME="dispatcharr:tls-test"
 TEST_PREFIX="tls_test"
 STARTUP_TIMEOUT=120
@@ -52,7 +16,6 @@ SKIP=0
 ERRORS=()
 CERT_DIR=""
 
-# Colors (disabled if not a terminal)
 if [ -t 1 ]; then
     RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
     CYAN='\033[0;36m'; BOLD='\033[1m'; NC='\033[0m'
@@ -60,9 +23,6 @@ else
     RED=''; GREEN=''; YELLOW=''; CYAN=''; BOLD=''; NC=''
 fi
 
-###############################################################################
-# Parse arguments
-###############################################################################
 for arg in "$@"; do
     case "$arg" in
         --skip-build)   SKIP_BUILD=true ;;
@@ -72,9 +32,6 @@ for arg in "$@"; do
     esac
 done
 
-###############################################################################
-# Helpers
-###############################################################################
 CURRENT_SCENARIO=""
 CLEANUP_ITEMS=()
 
@@ -204,41 +161,30 @@ dump_logs_on_fail() {
     fi
 }
 
-###############################################################################
-# Certificate generation
-###############################################################################
 generate_test_certs() {
     CERT_DIR=$(mktemp -d)
     log_info "Generating test certificates in $CERT_DIR"
 
-    # Generate certs inside a container for cross-platform compatibility.
-    # Shared CA for both PG and Redis. CN of server certs must match their
-    # Docker container hostnames for verify-full mode.
     docker run --rm --entrypoint sh \
         -v "$(cygpath -w "$CERT_DIR" 2>/dev/null || echo "$CERT_DIR"):/certs" \
         -w /certs alpine/openssl -c '
-        # Shared CA
         openssl req -new -x509 -days 1 -nodes \
             -keyout ca.key -out ca.crt -subj "/CN=Test CA" 2>/dev/null &&
 
-        # PostgreSQL server cert (CN = PG container hostname)
         openssl req -new -nodes \
             -keyout pg-server.key -out pg-server.csr -subj "/CN='"${TEST_PREFIX}"'_pg" 2>/dev/null &&
         openssl x509 -req -days 1 -in pg-server.csr \
             -CA ca.crt -CAkey ca.key -CAcreateserial -out pg-server.crt 2>/dev/null &&
-        # PostgreSQL client cert (CN = POSTGRES_USER)
         openssl req -new -nodes \
             -keyout pg-client.key -out pg-client.csr -subj "/CN=dispatch" 2>/dev/null &&
         openssl x509 -req -days 1 -in pg-client.csr \
             -CA ca.crt -CAkey ca.key -CAcreateserial -out pg-client.crt 2>/dev/null &&
 
-        # Redis server cert (CN = Redis container hostname)
         openssl req -new -nodes \
             -keyout redis-server.key -out redis-server.csr -subj "/CN='"${TEST_PREFIX}"'_redis" 2>/dev/null &&
         openssl x509 -req -days 1 -in redis-server.csr \
             -CA ca.crt -CAkey ca.key -CAcreateserial -out redis-server.crt 2>/dev/null &&
 
-        # Backwards-compat aliases (existing PG-only scenarios use these names)
         cp pg-server.crt server.crt && cp pg-server.key server.key &&
         cp pg-client.crt client.crt && cp pg-client.key client.key &&
 
@@ -248,18 +194,12 @@ generate_test_certs() {
     log_pass "Test certificates generated"
 }
 
-###############################################################################
-# Start a TLS-enabled Redis container
-###############################################################################
 start_tls_redis() {
     local name="$1" net="$2"
 
     local cert_mount
     cert_mount="$(cygpath -w "$CERT_DIR" 2>/dev/null || echo "$CERT_DIR")"
 
-    # Redis needs certs owned by redis user (uid 999 in the official image).
-    # Mount certs, copy to a writable location, fix ownership, then start
-    # with TLS flags.
     docker run -d --name "$name" --network "$net" \
         -v "${cert_mount}:/certs:ro" \
         redis:latest \
@@ -275,7 +215,6 @@ start_tls_redis() {
                 --tls-auth-clients no
         ' >/dev/null
 
-    # Wait for Redis TLS to be ready
     local elapsed=0
     while [ $elapsed -lt 20 ]; do
         if docker exec "$name" redis-cli --tls \
@@ -287,9 +226,6 @@ start_tls_redis() {
     done
 }
 
-###############################################################################
-# Start a TLS-enabled PostgreSQL container
-###############################################################################
 start_tls_postgres() {
     local name="$1" net="$2" hba_auth="$3"
 
@@ -303,7 +239,6 @@ start_tls_postgres() {
         -v "${cert_mount}:/certs:ro" \
         postgres:17 >/dev/null
 
-    # Wait for PG to initialize
     local elapsed=0
     while [ $elapsed -lt 30 ]; do
         if docker exec "$name" su postgres -c "/usr/lib/postgresql/17/bin/pg_isready" 2>/dev/null | grep -q "accepting"; then
@@ -312,7 +247,6 @@ start_tls_postgres() {
         sleep 2; ((elapsed+=2))
     done
 
-    # Configure SSL and pg_hba.conf
     docker exec "$name" bash -c "
         cp /certs/server.crt /certs/server.key /certs/ca.crt /var/lib/postgresql/
         chown postgres:postgres /var/lib/postgresql/server.crt /var/lib/postgresql/server.key /var/lib/postgresql/ca.crt
@@ -331,9 +265,6 @@ HBA
     sleep 1
 }
 
-###############################################################################
-# Test scenarios
-###############################################################################
 
 test_modular_mtls_no_password() {
     CURRENT_SCENARIO="modular_mtls_no_password"
@@ -358,7 +289,6 @@ test_modular_mtls_no_password() {
     local cert_mount
     cert_mount="$(cygpath -w "$CERT_DIR" 2>/dev/null || echo "$CERT_DIR")"
 
-    # No POSTGRES_PASSWORD — cert-only auth
     docker run -d --name "$name" --network "$net" \
         -e DISPATCHARR_ENV=modular \
         -e POSTGRES_HOST="$pg_name" \
@@ -406,7 +336,6 @@ test_modular_mtls_with_password() {
     track_network "$net"
     track_container "$pg_name"; track_container "$redis_name"; track_container "$name"
 
-    # cert + md5 password
     start_tls_postgres "$pg_name" "$net" "cert"
 
     docker run -d --name "$redis_name" --network "$net" redis:latest >/dev/null
@@ -459,7 +388,6 @@ test_modular_tls_server_only() {
     track_network "$net"
     track_container "$pg_name"; track_container "$redis_name"; track_container "$name"
 
-    # md5 auth over TLS (no client cert required)
     start_tls_postgres "$pg_name" "$net" "md5"
 
     docker run -d --name "$redis_name" --network "$net" redis:latest >/dev/null
@@ -514,7 +442,6 @@ test_modular_tls_key_permission() {
 
     docker run -d --name "$redis_name" --network "$net" redis:latest >/dev/null
 
-    # Create a copy of certs with 0777 key permissions
     local bad_perms_dir
     bad_perms_dir=$(mktemp -d)
     cp "$CERT_DIR"/ca.crt "$CERT_DIR"/client.crt "$CERT_DIR"/client.key "$bad_perms_dir/"
@@ -570,7 +497,6 @@ test_modular_no_tls_regression() {
     track_network "$net"
     track_container "$pg_name"; track_container "$redis_name"; track_container "$name"
 
-    # Plain PostgreSQL — no TLS
     docker run -d --name "$pg_name" --network "$net" \
         -e POSTGRES_USER=dispatch \
         -e POSTGRES_PASSWORD=secret \
@@ -635,9 +561,6 @@ test_modular_pg_verify_full() {
     local cert_mount
     cert_mount="$(cygpath -w "$CERT_DIR" 2>/dev/null || echo "$CERT_DIR")"
 
-    # verify-full requires server cert CN to match the hostname used to connect.
-    # Our PG server cert CN is "${TEST_PREFIX}_pg", which matches the container name
-    # used in POSTGRES_HOST.
     docker run -d --name "$name" --network "$net" \
         -e DISPATCHARR_ENV=modular \
         -e POSTGRES_HOST="$pg_name" \
@@ -684,7 +607,6 @@ test_modular_redis_tls() {
     track_network "$net"
     track_container "$pg_name"; track_container "$redis_name"; track_container "$name"
 
-    # Plain PG (no TLS) — isolate Redis TLS testing
     docker run -d --name "$pg_name" --network "$net" \
         -e POSTGRES_USER=dispatch \
         -e POSTGRES_PASSWORD=secret \
@@ -757,7 +679,6 @@ test_modular_full_tls_celery() {
     local cert_mount
     cert_mount="$(cygpath -w "$CERT_DIR" 2>/dev/null || echo "$CERT_DIR")"
 
-    # Shared env vars for both web and celery containers
     local -a tls_env=(
         -e DISPATCHARR_ENV=modular
         -e POSTGRES_HOST="$pg_name"
@@ -775,7 +696,6 @@ test_modular_full_tls_celery() {
         -e REDIS_SSL_CA_CERT=/certs/ca.crt
     )
 
-    # Start web container first (generates JWT, runs migrations)
     docker run -d --name "$name" --network "$net" \
         "${tls_env[@]}" \
         -v "${cert_mount}:/certs:ro" \
@@ -790,7 +710,6 @@ test_modular_full_tls_celery() {
     fi
     log_pass "Web container started with PG mTLS + Redis TLS"
 
-    # Start Celery container (shares /data volume for JWT, waits for migrations)
     docker run -d --name "$celery_name" --network "$net" \
         "${tls_env[@]}" \
         -e DJANGO_SETTINGS_MODULE=dispatcharr.settings \
@@ -800,7 +719,6 @@ test_modular_full_tls_celery() {
         --entrypoint /app/docker/entrypoint.celery.sh \
         "$IMAGE_NAME" >/dev/null
 
-    # Wait for Celery to start (look for "starting Celery" message)
     local elapsed=0
     local celery_ok=false
     while [ $elapsed -lt 90 ]; do
@@ -834,14 +752,10 @@ test_modular_full_tls_celery() {
     cleanup_scenario
 }
 
-###############################################################################
-# Main
-###############################################################################
 echo -e "${BOLD}╔═══════════════════════════════════════════════════════════╗${NC}"
 echo -e "${BOLD}║   Dispatcharr — TLS Integration Tests                    ║${NC}"
 echo -e "${BOLD}╚═══════════════════════════════════════════════════════════╝${NC}"
 
-# Build image
 if [ "$SKIP_BUILD" = false ]; then
     echo -e "\n${BOLD}Building test image...${NC}"
     if ! docker build -t "$IMAGE_NAME" -f docker/Dockerfile . 2>&1 | tail -5; then
@@ -853,10 +767,8 @@ else
     echo -e "\n${YELLOW}Skipping build (--skip-build)${NC}"
 fi
 
-# Generate certificates
 generate_test_certs || exit 1
 
-# Run scenarios
 SCENARIOS=(
     modular_mtls_no_password
     modular_mtls_with_password
@@ -875,10 +787,8 @@ for scenario in "${SCENARIOS[@]}"; do
     "test_${scenario}"
 done
 
-# Clean up certs
 rm -rf "$CERT_DIR"
 
-# Summary
 echo -e "\n${BOLD}═══════════════════════════════════════════════════════════${NC}"
 echo -e "  ${GREEN}Passed: $PASS${NC}  ${RED}Failed: $FAIL${NC}  ${YELLOW}Skipped: $SKIP${NC}"
 if [ ${#ERRORS[@]} -gt 0 ]; then

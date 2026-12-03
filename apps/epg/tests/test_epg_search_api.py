@@ -26,7 +26,6 @@ class ProgramSearchAPIViewTests(TestCase):
 
         now = timezone.now().replace(microsecond=0)
 
-        # Premier League Football — airing now
         cls.prog_football = ProgramData.objects.create(
             epg=cls.epg,
             title="Premier League Football",
@@ -35,7 +34,6 @@ class ProgramSearchAPIViewTests(TestCase):
             end_time=now + timedelta(hours=1),
         )
 
-        # Newcastle vs Villa — also airing now
         cls.prog_newcastle = ProgramData.objects.create(
             epg=cls.epg,
             title="Newcastle vs Villa",
@@ -44,7 +42,6 @@ class ProgramSearchAPIViewTests(TestCase):
             end_time=now + timedelta(hours=2),
         )
 
-        # Evening news: starts in 3 hours
         cls.prog_news = ProgramData.objects.create(
             epg=cls.epg,
             title="Evening News at Ten",
@@ -53,7 +50,6 @@ class ProgramSearchAPIViewTests(TestCase):
             end_time=now + timedelta(hours=4),
         )
 
-        # Nature Documentary — starts in 5 hours
         cls.prog_doc = ProgramData.objects.create(
             epg=cls.epg,
             title="Nature Documentary",
@@ -64,7 +60,6 @@ class ProgramSearchAPIViewTests(TestCase):
 
         cls.now = now
         cls.user = User.objects.create_user(username="testuser", password="pass", user_level=1)
-        # Standard users only see programs for EPG entries linked to accessible channels.
         Channel.objects.create(
             name="Test Channel",
             channel_number=1,
@@ -76,9 +71,6 @@ class ProgramSearchAPIViewTests(TestCase):
         self.client = APIClient(REMOTE_ADDR="127.0.0.1")
         self.client.force_authenticate(user=self.user)
 
-    # ------------------------------------------------------------------
-    # Response structure
-    # ------------------------------------------------------------------
 
     def test_response_structure(self):
         """Response includes pagination envelope and all expected program fields."""
@@ -95,9 +87,6 @@ class ProgramSearchAPIViewTests(TestCase):
         for field in ("id", "title", "start_time", "end_time", "tvg_id", "channels", "streams"):
             self.assertIn(field, program)
 
-    # ------------------------------------------------------------------
-    # No filter — returns all programs
-    # ------------------------------------------------------------------
 
     def test_no_filters_returns_all(self):
         """Omitting filters returns all seeded programs."""
@@ -105,9 +94,6 @@ class ProgramSearchAPIViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["count"], 4)
 
-    # ------------------------------------------------------------------
-    # Title search
-    # ------------------------------------------------------------------
 
     def test_title_simple_match(self):
         """Simple title search returns matching programs."""
@@ -126,9 +112,7 @@ class ProgramSearchAPIViewTests(TestCase):
         """
         phrase = self.client.get(SEARCH_URL, {"title": "Premier Football"}).json()
         explicit_and = self.client.get(SEARCH_URL, {"title": "Premier AND Football"}).json()
-        # Phrase match: "Premier Football" is not a substring of "Premier League Football"
         self.assertEqual(phrase["count"], 0)
-        # Explicit AND: both words present → matches
         self.assertEqual(explicit_and["count"], 1)
 
     def test_title_quoted_phrase(self):
@@ -146,20 +130,16 @@ class ProgramSearchAPIViewTests(TestCase):
             end_time=self.now + timedelta(hours=11),
         )
         try:
-            # Quoted phrase → exact substring match → finds the program
             quoted = self.client.get(SEARCH_URL, {"title": '"Law and Order"'}).json()
             self.assertEqual(quoted["count"], 1)
             self.assertEqual(quoted["results"][0]["title"], "Law and Order")
 
-            # Quoted phrase that is not a substring → no match
             non_phrase = self.client.get(SEARCH_URL, {"title": '"Law Order"'}).json()
             self.assertEqual(non_phrase["count"], 0)
 
-            # Mix: quoted phrase AND bare term present in the title → matches
             mixed_match = self.client.get(SEARCH_URL, {"title": '"Law and Order" AND order'}).json()
             self.assertEqual(mixed_match["count"], 1)
 
-            # Mix: quoted phrase AND bare term NOT in the title → no match
             mixed_no_match = self.client.get(SEARCH_URL, {"title": '"Law and Order" AND crime'}).json()
             self.assertEqual(mixed_no_match["count"], 0)
         finally:
@@ -200,19 +180,15 @@ class ProgramSearchAPIViewTests(TestCase):
 
     def test_title_whole_word_matching(self):
         """title_whole_words=true matches complete words but not partial words."""
-        # 'new' as substring matches 'Newcastle vs Villa' and 'Evening News at Ten'
         partial = self.client.get(SEARCH_URL, {"title": "new"}).json()
-        # Whole-word \bnew\b matches neither 'Newcastle' nor 'News' (partial matches)
         whole_no_match = self.client.get(SEARCH_URL, {"title": "new", "title_whole_words": "true"}).json()
         self.assertEqual(partial["count"], 2)
         self.assertEqual(whole_no_match["count"], 0)
 
-        # 'football' is a complete word in 'Premier League Football' — must still match
         whole_match = self.client.get(SEARCH_URL, {"title": "football", "title_whole_words": "true"}).json()
         self.assertEqual(whole_match["count"], 1)
         self.assertEqual(whole_match["results"][0]["title"], "Premier League Football")
 
-        # 'league' is also a complete word — and 'Premier AND league' with whole_words works
         both_words = self.client.get(SEARCH_URL, {"title": "Premier AND league", "title_whole_words": "true"}).json()
         self.assertEqual(both_words["count"], 1)
 
@@ -256,9 +232,6 @@ class ProgramSearchAPIViewTests(TestCase):
 
     def test_title_parenthetical_grouping(self):
         """Parenthetical groups with AND/OR are evaluated correctly."""
-        # (Newcastle OR Football) AND (Villa OR League) should match both seeded programs:
-        # "Premier League Football" matches Football AND League
-        # "Newcastle vs Villa" matches Newcastle AND Villa
         response = self.client.get(
             SEARCH_URL, {"title": "(Newcastle OR Football) AND (Villa OR League)"}
         )
@@ -289,9 +262,6 @@ class ProgramSearchAPIViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["count"], 0)
 
-    # ------------------------------------------------------------------
-    # Description search
-    # ------------------------------------------------------------------
 
     def test_description_simple_match(self):
         """Description search returns programs whose description contains the term."""
@@ -309,9 +279,6 @@ class ProgramSearchAPIViewTests(TestCase):
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["results"][0]["title"], "Evening News at Ten")
 
-    # ------------------------------------------------------------------
-    # Time filters
-    # ------------------------------------------------------------------
 
     def test_airing_at_returns_current_programs(self):
         """airing_at returns programs where start_time <= t < end_time."""
@@ -349,9 +316,6 @@ class ProgramSearchAPIViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("error", response.json())
 
-    # ------------------------------------------------------------------
-    # Field selection
-    # ------------------------------------------------------------------
 
     def test_field_selection_limits_response_keys(self):
         """fields param restricts the keys present in each result."""
@@ -365,9 +329,6 @@ class ProgramSearchAPIViewTests(TestCase):
             self.assertNotIn("channels", program)
             self.assertNotIn("streams", program)
 
-    # ------------------------------------------------------------------
-    # Pagination
-    # ------------------------------------------------------------------
 
     def test_pagination_page_size(self):
         """page_size limits the number of results returned."""
@@ -391,7 +352,6 @@ class ProgramSearchAPIViewTests(TestCase):
         response = self.client.get(SEARCH_URL, {"page_size": 10000})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
-        # All 4 seeded programs are returned — request was accepted and clamped
         self.assertEqual(data["count"], 4)
         self.assertEqual(len(data["results"]), 4)
 

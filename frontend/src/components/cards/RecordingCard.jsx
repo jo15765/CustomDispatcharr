@@ -90,7 +90,6 @@ const RecordingCard = ({
   const description = program.description || customProps.description || '';
   const isRecurringRule = customProps?.rule?.type === 'recurring';
 
-  // Poster or channel logo (getPosterUrl falls back to Dispatcharr default logo)
   const posterUrl = getPosterUrl(
     customProps.poster_logo_id,
     customProps,
@@ -112,7 +111,7 @@ const RecordingCard = ({
   const isSeriesGroup = Boolean(
     recording._group_count && recording._group_count > 1
   );
-  // Season/Episode display if present
+
   const season = customProps.season ?? program?.custom_properties?.season;
   const episode = customProps.episode ?? program?.custom_properties?.episode;
   const onscreen =
@@ -128,7 +127,7 @@ const RecordingCard = ({
   };
 
   const handleWatchRecording = () => {
-    // Only enable if backend provides a playable file URL in custom properties
+
     const fileUrl = getRecordingUrl(customProps, env_mode);
     if (!fileUrl) return;
 
@@ -174,7 +173,6 @@ const RecordingCard = ({
     }
   };
 
-  // Stop / Cancel / Delete state and handlers
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = React.useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
@@ -522,7 +520,7 @@ const RecordingCard = ({
           </Group>
         </Stack>
       </Flex>
-      {/* If this card is a grouped upcoming series, show count */}
+      {}
       {recording._group_count > 1 && (
         <Text
           size="xs"
@@ -535,7 +533,6 @@ const RecordingCard = ({
     </Card>
   );
 
-  // Confirmation modals for stop and cancel/delete
   const ConfirmModals = (
     <>
       <Modal
@@ -613,7 +610,6 @@ const RecordingCard = ({
       </>
     );
 
-  // Stacked look for series groups: render two shadow layers behind the main card
   return (
     <Box style={{ position: 'relative' }}>
       {ConfirmModals}

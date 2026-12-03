@@ -157,7 +157,6 @@ class OrInFilter(django_filters.Filter):
 
     def filter(self, queryset, value):
         if value:
-            # Create a Q object for each value and combine them with OR
             query = Q()
             for val in value.split(","):
                 query |= Q(**{self.field_name: val})
@@ -166,9 +165,9 @@ class OrInFilter(django_filters.Filter):
 
 
 class StreamPagination(PageNumberPagination):
-    page_size = 50  # Default page size to match frontend default
-    page_size_query_param = "page_size"  # Allow clients to specify page size
-    max_page_size = 10000  # Prevent excessive page sizes
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 10000
 
 
 class StreamFilter(django_filters.FilterSet):
@@ -197,9 +196,6 @@ class StreamFilter(django_filters.FilterSet):
         ]
 
 
-# ─────────────────────────────────────────────────────────
-# 1) Stream API (CRUD)
-# ─────────────────────────────────────────────────────────
 class StreamViewSet(viewsets.ModelViewSet):
     queryset = Stream.objects.all()
     serializer_class = StreamSerializer
@@ -216,7 +212,6 @@ class StreamViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        # Exclude streams from inactive M3U accounts
         qs = qs.exclude(m3u_account__is_active=False)
 
         assigned = self.request.query_params.get("assigned")
@@ -225,7 +220,6 @@ class StreamViewSet(viewsets.ModelViewSet):
 
         unassigned = self.request.query_params.get("unassigned")
         if unassigned and str(unassigned).lower() in ("1", "true", "yes", "on"):
-            # Use annotation with Count for better performance on large datasets
             qs = qs.annotate(channel_count=Count('channels')).filter(channel_count=0)
 
         channel_group = self.request.query_params.get("channel_group")
@@ -233,7 +227,6 @@ class StreamViewSet(viewsets.ModelViewSet):
             group_names = channel_group.split(",")
             qs = qs.filter(channel_group__name__in=group_names)
 
-        # Allow client to hide stale streams (streams marked as is_stale=True)
         hide_stale = self.request.query_params.get("hide_stale")
         if hide_stale and str(hide_stale).lower() in ("1", "true", "yes", "on"):
             qs = qs.filter(is_stale=False)
@@ -265,13 +258,10 @@ class StreamViewSet(viewsets.ModelViewSet):
         permission_classes=[IsStandardUser],
     )
     def get_ids(self, request, *args, **kwargs):
-        # Get the filtered queryset
         queryset = self.get_queryset()
 
-        # Apply filtering, search, and ordering
         queryset = self.filter_queryset(queryset)
 
-        # Return only the IDs from the queryset
         stream_ids = queryset.values_list("id", flat=True)
 
         return JsonResponse(list(stream_ids), safe=False)
@@ -376,9 +366,6 @@ class StreamViewSet(viewsets.ModelViewSet):
         permission_classes=[IsStandardUser],
     )
     def regex_preview(self, request, *args, **kwargs):
-        # `regex` (third-party) supports a per-call timeout that bounds
-        # catastrophic backtracking; paired with PATTERN_MAX_LEN to keep
-        # the endpoint safe under adversarial input.
         import regex as re
 
         SCAN_CAP = 5000
@@ -392,9 +379,6 @@ class StreamViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Group names are not unique across M3U accounts (two providers
-        # can both publish a "Sports" group). Scope to the calling
-        # account so the sample reflects only the user's edits.
         m3u_account_id = request.query_params.get("m3u_account_id")
         if m3u_account_id is not None:
             try:
@@ -448,20 +432,10 @@ class StreamViewSet(viewsets.ModelViewSet):
             except re.error as e:
                 exclude_error = str(e)
 
-        # The replace field accepts JS-style $1 backreferences, but the regex
-        # engine honors \1. Convert once so the preview's "after" matches the
-        # name the live rename produces (apps/m3u/tasks.py sync_auto_channels
-        # applies the same conversion on the same engine).
         replace_repl = convert_js_numbered_backreferences(replace_pat)
 
-        # The live rename caps the result at Channel.name's column length
-        # before bulk_create; mirror that cap so the preview never shows a
-        # name the sync would truncate.
         name_max_len = Channel._meta.get_field("name").max_length
 
-        # Capped at SCAN_CAP to bound memory on huge groups; the
-        # separate COUNT lets the client surface scan_limit_hit when
-        # the preview covers only a sample.
         base_qs = Stream.objects.filter(channel_group__name=group_name)
         if m3u_account_id is not None:
             base_qs = base_qs.filter(m3u_account_id=m3u_account_id)
@@ -475,8 +449,6 @@ class StreamViewSet(viewsets.ModelViewSet):
         filter_match_count = 0
         exclude_match_count = 0
         total_scanned = 0
-        # Abort a pattern on timeout to bound CPU; partial counts and
-        # an `*_error` field still flow back to the client.
         for name in names_iter:
             total_scanned += 1
             if find_re is not None:
@@ -543,7 +515,6 @@ class StreamViewSet(viewsets.ModelViewSet):
         permission_classes=[IsStandardUser],
     )
     def get_groups(self, request, *args, **kwargs):
-        # Get unique ChannelGroup names that are linked to streams
         group_names = (
             ChannelGroup.objects.filter(streams__isnull=False)
             .order_by("name")
@@ -551,7 +522,6 @@ class StreamViewSet(viewsets.ModelViewSet):
             .distinct()
         )
 
-        # Return the response with the list of unique group names
         return Response(list(group_names))
 
     @action(
@@ -565,8 +535,6 @@ class StreamViewSet(viewsets.ModelViewSet):
         Get available filter options based on current filter state.
         Uses a hierarchical approach: M3U is the parent filter, Group filters based on M3U.
         """
-        # Fast path: no filters supplied - skip DISTINCT over the full streams
-        # table and answer from parent tables via EXISTS semi-joins instead.
         _group_filter_params = (
             "name", "m3u_account", "m3u_account_name",
             "m3u_account_is_active", "tvg_id",
@@ -599,20 +567,15 @@ class StreamViewSet(viewsets.ModelViewSet):
                 ],
             })
 
-        # For group options: we need to bypass the channel_group custom queryset filtering
-        # Store original request params
         original_params = request.query_params
 
-        # Create modified params without channel_group for getting group options
         params_without_group = request.GET.copy()
         params_without_group.pop('channel_group', None)
         params_without_group.pop('channel_group_name', None)
 
-        # Temporarily modify request to exclude channel_group
         request._request.GET = params_without_group
         base_queryset_for_groups = self.get_queryset()
 
-        # Apply filterset (which will apply M3U filters)
         group_filterset = self.filterset_class(
             params_without_group,
             queryset=base_queryset_for_groups
@@ -626,13 +589,11 @@ class StreamViewSet(viewsets.ModelViewSet):
             .distinct()
         )
 
-        # For M3U options: show ALL M3Us (don't filter by anything except name search)
         params_for_m3u = request.GET.copy()
         params_for_m3u.pop('m3u_account', None)
         params_for_m3u.pop('channel_group', None)
         params_for_m3u.pop('channel_group_name', None)
 
-        # Temporarily modify request to exclude filters for M3U options
         request._request.GET = params_for_m3u
         base_queryset_for_m3u = self.get_queryset()
 
@@ -649,7 +610,6 @@ class StreamViewSet(viewsets.ModelViewSet):
             .distinct()
         )
 
-        # Restore original params
         request._request.GET = original_params
 
         return Response({
@@ -693,9 +653,6 @@ class StreamViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-# ─────────────────────────────────────────────────────────
-# 2) Channel Group Management (CRUD)
-# ─────────────────────────────────────────────────────────
 class ChannelGroupViewSet(viewsets.ModelViewSet):
     queryset = ChannelGroup.objects.all()
     serializer_class = ChannelGroupSerializer
@@ -737,15 +694,9 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
         )
 
     def get_queryset(self):
-        # Annotate group metadata for serializer access. List channel totals
-        # are computed separately with one effective-group aggregation query.
-        # m3u_accounts is still prefetched for the nested serializer data.
         user = getattr(self.request, 'user', None)
         self._visible_group_counts = None
 
-        # Non-admins only see groups that contain at least one channel they
-        # can activate (user_level + optional adult hide). Groups themselves are
-        # not profile-scoped, so profile membership is left out here.
         if user is not None and getattr(user, 'user_level', 10) < 10:
             visible = channels_queryset_for_user(
                 Channel.objects.all(), user, profiles=False
@@ -803,13 +754,8 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
 
-        # Evaluate the queryset once so the annotations and prefetch cache are
-        # populated together, then extract IDs from the in-memory objects.
-        # A second .values_list() call would fire a separate SQL query.
         groups = list(queryset)
 
-        # Non-admin path: counts already computed via GROUP BY; skip m3u nest
-        # and stream-count aggregation (provider group tooling is admin-only).
         counts = getattr(self, '_visible_group_counts', None)
         if counts is not None:
             return Response(
@@ -828,8 +774,6 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
 
         group_ids = [g.id for g in groups]
 
-        # Count effective groups in one GROUP BY query rather than using a
-        # correlated count subquery for every group in the list query.
         effective_group_counts = {
             row['gid']: row['c']
             for row in (
@@ -847,9 +791,6 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
         for group in groups:
             group.channel_count = effective_group_counts.get(group.id, 0)
 
-        # Pre-aggregate stream counts for all (account, group) pairs in a
-        # single query so the nested ChannelGroupM3UAccountSerializer never
-        # fires a COUNT per row.
         counts_qs = (
             Stream.objects.filter(channel_group_id__in=group_ids)
             .values('m3u_account_id', 'channel_group_id')
@@ -930,7 +871,6 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
     )
     def cleanup_unused_groups(self, request):
         """Delete unused provider-only groups, optionally including custom groups."""
-        # Find groups with no channels or provider associations using Exists subqueries.
         from .models import Channel, ChannelGroupM3UAccount
 
         has_channels = Channel.objects.annotate(
@@ -964,7 +904,6 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
         deleted_count = unused_groups.count()
         group_names = list(unused_groups.values_list('name', flat=True))
 
-        # Delete the unused groups
         unused_groups.delete()
 
         return Response({
@@ -1018,14 +957,12 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
         """Override destroy to check for associations before deletion"""
         instance = self.get_object()
 
-        # Check if group has associated channels
         if self._has_effective_channels(instance):
             return Response(
                 {"error": "Cannot delete group with associated channels"},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Check if group has M3U account associations
         if instance.provider_m3u_accounts().exists():
             return Response(
                 {"error": "Cannot delete group with M3U account associations"},
@@ -1035,9 +972,6 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
-# ─────────────────────────────────────────────────────────
-# 3) Channel Management (CRUD)
-# ─────────────────────────────────────────────────────────
 class DeferredJoinPaginator(Paginator):
     """
     Sort a narrow id-only query, then load full rows for just that page.
@@ -1064,21 +998,19 @@ class DeferredJoinPaginator(Paginator):
 
 class ChannelPagination(PageNumberPagination):
     django_paginator_class = DeferredJoinPaginator
-    page_size = 50  # Default page size to match frontend default
-    page_size_query_param = "page_size"  # Allow clients to specify page size
-    max_page_size = 10000  # Prevent excessive page sizes
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 10000
 
     def paginate_queryset(self, queryset, request, view=None):
         if not request.query_params.get(self.page_query_param) and not request.query_params.get(
             self.page_size_query_param
         ):
-            return None  # disables pagination, returns full queryset
+            return None
 
         return super().paginate_queryset(queryset, request, view)
 
     def get_paginated_response(self, data):
-        # Match the epg=null filter: an override-only EPG assignment counts
-        # as assigned, so the "No EPG" option tracks what the table shows.
         has_unassigned = Channel.objects.filter(
             override__epg_data__isnull=True,
             epg_data__isnull=True,
@@ -1099,14 +1031,11 @@ class EPGFilter(django_filters.Filter):
         if not value:
             return queryset
 
-        # Split comma-separated values
         values = [v.strip() for v in value.split(',')]
         query = Q()
 
         for val in values:
             if val == 'null':
-                # Effective EPG is null only when both override and channel
-                # epg_data are unset (no override row counts as unset).
                 query |= Q(override__epg_data__isnull=True, epg_data__isnull=True)
             else:
                 query |= effective_related_name_lookup_q(
@@ -1143,7 +1072,6 @@ class ChannelFilter(django_filters.FilterSet):
         )
 
     def filter_effective_channel_group(self, queryset, name, value):
-        # Same comma-OR exact match OrInFilter did, on the effective group.
         query = Q()
         for val in value.split(","):
             query |= effective_related_name_lookup_q(
@@ -1179,7 +1107,6 @@ class EffectiveChannelOrderingFilter(OrderingFilter):
     query-only alias (never selected) that coalesces override over channel.
     """
 
-    # ordering key -> (alias name, Coalesce args)
     EFFECTIVE_ORDER_MAP = {
         "channel_number": ("sort_channel_number", ("override__channel_number", "channel_number")),
         "name": ("sort_name", ("override__name", "name")),
@@ -1237,38 +1164,26 @@ class ChannelViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             channel = serializer.save()
 
-            # Handle channel profile membership
-            # Semantics:
-            # - Omitted (None): add to ALL profiles (backward compatible default)
-            # - Empty array []: add to NO profiles
-            # - Sentinel [0] or 0: add to ALL profiles (explicit)
-            # - [1,2,...]: add to specified profile IDs only
             channel_profile_ids = request.data.get("channel_profile_ids")
             if channel_profile_ids is not None:
-                # Normalize single ID to array
                 if not isinstance(channel_profile_ids, list):
                     channel_profile_ids = [channel_profile_ids]
 
-            # Determine action based on semantics
             if channel_profile_ids is None:
-                # Omitted -> add to all profiles (backward compatible)
                 profiles = ChannelProfile.objects.all()
                 ChannelProfileMembership.objects.bulk_create([
                     ChannelProfileMembership(channel_profile=profile, channel=channel, enabled=True)
                     for profile in profiles
                 ])
             elif isinstance(channel_profile_ids, list) and len(channel_profile_ids) == 0:
-                # Empty array -> add to no profiles
                 pass
             elif isinstance(channel_profile_ids, list) and 0 in channel_profile_ids:
-                # Sentinel 0 -> add to all profiles (explicit)
                 profiles = ChannelProfile.objects.all()
                 ChannelProfileMembership.objects.bulk_create([
                     ChannelProfileMembership(channel_profile=profile, channel=channel, enabled=True)
                     for profile in profiles
                 ])
             else:
-                # Specific profile IDs
                 try:
                     channel_profiles = ChannelProfile.objects.filter(id__in=channel_profile_ids)
                     if len(channel_profiles) != len(channel_profile_ids):
@@ -1306,8 +1221,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         stop_stream = _parse_request_bool(request.query_params.get("stop_stream"))
         if stop_stream:
-            # Stop before super().destroy() so teardown is not inside the
-            # collector's transaction.atomic.
             _stop_proxy_sessions_for_channel_ids([instance.id])
         return super().destroy(request, *args, **kwargs)
 
@@ -1315,9 +1228,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
         return permissions_for_action(self)
 
     def get_queryset(self):
-        # get_ids and summary only need the filter conditions, not the full
-        # object graph. Skipping the select_related joins and the channelstream
-        # prefetch for those actions cuts their DB cost significantly.
         action = getattr(self, "action", None)
         qs = super().get_queryset()
 
@@ -1330,10 +1240,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 "override",
                 "auto_created_by",
             ).prefetch_related(
-                # Default-attr prefetch shares the cache with M2M writes;
-                # a named `to_attr` would isolate it and trigger N+1.
-                # Stream ids and include_streams both read this cache, so a
-                # second prefetch of the streams M2M would load the same rows.
                 Prefetch(
                     "channelstream_set",
                     queryset=ChannelStream.objects.select_related(
@@ -1362,42 +1268,29 @@ class ChannelViewSet(viewsets.ModelViewSet):
             try:
                 profile_id_int = int(channel_profile_id)
             except (ValueError, TypeError):
-                # Ignore invalid profile id values
                 profile_id_int = None
 
             if profile_id_int is not None:
-                # A user limited to assigned profiles can only scope to one of them.
                 if not user_may_use_profile(self.request.user, profile_id_int):
                     return qs.none()
 
                 if show_disabled_param is None:
-                    # Show only enabled channels: channels that have a membership
-                    # record for this profile with enabled=True
-                    # Default is DISABLED (channels without membership are hidden)
                     filters["channelprofilemembership__channel_profile_id"] = profile_id_int
                     filters["channelprofilemembership__enabled"] = True
-                # With show_disabled there is no explicit-profile filter. The
-                # user's own profile scoping below still applies.
 
         if only_streamless:
             q_filters &= Q(streams__isnull=True)
         if only_stale:
-            # Filter channels that have at least one related stream marked as stale
             q_filters &= Q(streams__is_stale=True)
         if only_has_overrides:
             q_filters &= Q(override__isnull=False)
         if only_catchup:
             q_filters &= Q(is_catchup=True)
         if only_radio:
-            # Effective value: the override wins when set.
             q_filters &= Q(override__is_radio=True) | Q(
                 override__is_radio__isnull=True, is_radio=True
             )
 
-        # The hidden-from-output filter applies to list-style reads only;
-        # retrieve / update / delete must still reach a hidden channel by id so
-        # the frontend can unhide. Summary powers the TV Guide and follows
-        # the same hidden semantic as downstream clients.
         if self.action in ("list", "get_ids", "summary"):
             if visibility_filter == "hidden":
                 q_filters &= Q(hidden_from_output=True)
@@ -1409,12 +1302,8 @@ class ChannelViewSet(viewsets.ModelViewSet):
         if q_filters:
             qs = qs.filter(q_filters)
 
-        # Level, adult preference, and assigned profiles apply to every action,
-        # lookups by id included. Admins are never restricted.
         qs = channels_queryset_for_user(qs, self.request.user)
 
-        # DISTINCT when a join (explicit profile filter or stale streams) can
-        # duplicate channel rows. The shared Exists profile filter does not.
         if channel_profile_id or only_stale:
             return qs.distinct()
         return qs
@@ -1425,11 +1314,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
             self.request.query_params.get("include_streams", "false") == "true"
         )
         context["include_streams"] = include_streams
-        # source_stream is only needed by the channel edit form. For get_ids
-        # and summary the channelstream_set prefetch is skipped entirely, so
-        # source_stream cannot be computed without hitting the DB per channel.
-        # For list and write/retrieve paths the prefetch is present, so we
-        # can populate it from memory without extra queries.
         context["include_source_stream"] = action not in (
             "get_ids", "summary"
         ) if (action := getattr(self, "action", None)) else False
@@ -1495,7 +1379,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Extract IDs and validate presence
         channel_updates = {}
         missing_ids = []
 
@@ -1512,12 +1395,10 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Fetch all channels at once (one query)
         channels_dict = {
             c.id: c for c in Channel.objects.filter(id__in=channel_updates.keys())
         }
 
-        # Validate and prepare updates
         validated_updates = []
         errors = []
 
@@ -1531,7 +1412,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 })
                 continue
 
-            # Handle channel_group_id conversion
             if 'channel_group_id' in channel_data:
                 group_id = channel_data['channel_group_id']
                 if group_id is not None:
@@ -1540,7 +1420,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                     except (ValueError, TypeError):
                         channel_data['channel_group_id'] = None
 
-            # Validate with serializer
             serializer = ChannelSerializer(
                 channel, data=channel_data, partial=True
             )
@@ -1559,18 +1438,12 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Capture override intent from the raw payload: presence of the
-        # key distinguishes "no change" from explicit null ("clear"),
-        # which `validated_data` would collapse.
         override_intents = {}
         for channel_data in data:
             if "override" in channel_data:
                 cid = channel_data.get("id")
                 override_intents[cid] = channel_data["override"]
 
-        # Capture hide / unhide transitions before setattr overwrites
-        # the in-memory channels. bulk_update skips post_save, so the
-        # compact-mode assign / release runs explicitly below.
         unhide_transition_ids = [
             channel.id
             for channel, validated_data in validated_updates
@@ -1587,13 +1460,10 @@ class ChannelViewSet(viewsets.ModelViewSet):
             and channel.auto_created_by_id
         ]
 
-        # Apply all updates in a transaction
         with transaction.atomic():
             streams_updates = []
             manual_groups_to_mark = set()
             for channel, validated_data in validated_updates:
-                # Streams (M2M) and override (reverse OneToOne) cannot
-                # ride the setattr loop; handle each separately below.
                 streams = validated_data.pop("streams", None)
                 if streams is not None:
                     streams_updates.append((channel, streams))
@@ -1606,15 +1476,12 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 for key, value in validated_data.items():
                     setattr(channel, key, value)
 
-            # Single bulk_update query instead of individual saves
             channels_to_update = [channel for channel, _ in validated_updates]
             if channels_to_update:
-                # Collect all unique field names from all updates (streams already popped)
                 all_fields = set()
                 for _, validated_data in validated_updates:
                     all_fields.update(validated_data.keys())
 
-                # Only call bulk_update if there are non-M2M fields to update
                 if all_fields:
                     Channel.objects.bulk_update(
                         channels_to_update,
@@ -1626,21 +1493,14 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 try:
                     ChannelGroup.objects.mark_custom(group)
                 except M3UAccount.DoesNotExist:
-                    # The locked account is created by a data migration and
-                    # can be absent from isolated test fixtures.
                     continue
 
-            # On unhide under compact mode, assign a number so the
-            # channel is immediately addressable by clients.
             if unhide_transition_ids:
                 from .compact_numbering import (
                     assign_compact_numbers_for_channels,
                 )
                 assign_compact_numbers_for_channels(unhide_transition_ids)
 
-            # On hide under compact mode, release the channel_number
-            # so the slot is reused. The bulk path bypasses the
-            # post_save signal that handles single-row hides.
             if hide_transition_candidates:
                 from .compact_numbering import (
                     get_group_relation_for_channel,
@@ -1655,20 +1515,14 @@ class ChannelViewSet(viewsets.ModelViewSet):
                     Channel.objects.filter(id__in=ids_to_release).update(
                         channel_number=None
                     )
-                    # Refresh in-memory copies so the response shape
-                    # reflects the cleared numbers.
                     for ch in channels_to_update:
                         if ch.id in ids_to_release:
                             ch.channel_number = None
 
-            # Override (reverse OneToOne) needs a separate write path.
             if override_intents:
                 from apps.channels.models import ChannelOverride
                 from apps.channels.managers import OVERRIDABLE_FIELDS
                 override_fields = OVERRIDABLE_FIELDS
-                # Block override mutations on manual channels. Mixed
-                # selections with override:null are tolerated because
-                # clearing a non-existent row is a no-op.
                 manual_with_override = []
                 for channel, _ in validated_updates:
                     if channel.id not in override_intents:
@@ -1706,7 +1560,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                     if intent is None:
                         channels_to_clear.append(channel.id)
                     elif intent == {}:
-                        # Empty dict means no override intent; treat as no-op.
                         continue
                     else:
                         defaults = {
@@ -1714,8 +1567,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                             for f in override_fields
                             if f in intent
                         }
-                        # Coerce FK aliases (logo, channel_group, ...) to
-                        # the *_id columns ChannelOverride actually stores.
                         for raw, mapped in (
                             ("logo", "logo_id"),
                             ("channel_group", "channel_group_id"),
@@ -1734,10 +1585,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                         channel_id__in=channels_to_clear
                     ).delete()
 
-                # Bulk upsert keeps a 1000-channel batch to two
-                # statements (one INSERT, one UPDATE) instead of the
-                # per-row SELECT + INSERT-or-UPDATE that update_or_create
-                # would generate.
                 if overrides_to_upsert:
                     existing_overrides = {
                         o.channel_id: o
@@ -1786,8 +1633,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                             to_create, batch_size=200
                         )
 
-                    # bulk_* bypasses post_save: drop XMLTV chunk cache and
-                    # queue programme import for newly assigned override EPG.
                     if override_epg_assignment_changed:
                         from apps.output.streaming_chunk_cache import (
                             invalidate_epg_chunk_cache,
@@ -1801,8 +1646,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                             changed_override_epg_ids
                         )
 
-                    # Drop override rows that ended up all-null; an empty
-                    # override would falsely surface as active in the UI.
                     touched_ids = [cid for cid, _ in overrides_to_upsert]
                     empty_overrides = [
                         o for o in ChannelOverride.objects.filter(
@@ -1815,8 +1658,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                             id__in=[o.id for o in empty_overrides]
                         ).delete()
 
-                # Queryset writes leave the reverse-OneToOne cache stale;
-                # clear it so the serializer reads the new override state.
                 touched_channel_ids = {cid for cid, _ in overrides_to_upsert}
                 touched_channel_ids.update(channels_to_clear)
                 if touched_channel_ids:
@@ -1830,7 +1671,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                         if hasattr(channel, "_channel_override_cache"):
                             delattr(channel, "_channel_override_cache")
 
-            # Handle streams M2M updates separately
             for channel, streams in streams_updates:
                 normalized_ids = [
                     stream.id if hasattr(stream, "id") else stream for stream in streams
@@ -1860,7 +1700,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 if to_update:
                     ChannelStream.objects.bulk_update(to_update, ["order"])
 
-        # Return the updated objects (already in memory)
         serialized_channels = ChannelSerializer(
             [channel for channel, _ in validated_updates],
             many=True,
@@ -1908,27 +1747,19 @@ class ChannelViewSet(viewsets.ModelViewSet):
         if not isinstance(replace, str):
             return Response({"error": "replace must be a string"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Convert JS-style named groups to Python (?<name>...) -> (?P<name>...)
         try:
             converted_pattern = re.sub(r"\(\?<([^>]+)>", r"(?P<\1>", pattern)
         except Exception as e:
             return Response({"error": f"Failed to normalize pattern: {e}"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Compile flags
         re_flags = 0
         if "i" in flags_str:
             re_flags |= re.IGNORECASE
-        # Note: 'g' (global) is the default behavior of re.sub; no action needed.
 
-        # Translate common JS replacement tokens to Python
         def translate_js_replacement(rep: str) -> str:
-            # $$ -> $
             rep = rep.replace("$$", "$")
-            # $& -> \g<0>
             rep = rep.replace("$&", r"\g<0>")
-            # $<name> -> \g<name>
             rep = re.sub(r"\$<([A-Za-z_][A-Za-z0-9_]*)>", r"\\g<\1>", rep)
-            # $1 -> \g<1>, $2 -> \g<2>, etc.
             rep = re.sub(r"\$(\d+)", r"\\g<\1>", rep)
             return rep
 
@@ -1938,7 +1769,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
         except Exception as e:
             return Response({"error": f"Invalid regex pattern: {e}"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Fetch channels in one query
         channels = list(Channel.objects.filter(id__in=channel_ids))
         if not channels:
             return Response({"error": "No matching channels found for provided IDs"}, status=status.HTTP_404_NOT_FOUND)
@@ -1949,16 +1779,13 @@ class ChannelViewSet(viewsets.ModelViewSet):
             try:
                 new_name = compiled.sub(replacement_py, current)
             except Exception as e:
-                # Skip problematic replacements but continue processing others
                 logger.warning(f"Regex replacement failed for channel {ch.id}: {e}")
                 continue
 
-            # Only update if name actually changes and remains non-empty
             if new_name != current and new_name.strip():
                 ch.name = new_name
                 changed.append(ch)
 
-        # Apply updates in bulk
         updated_count = 0
         if changed:
             with transaction.atomic():
@@ -1992,7 +1819,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Start the Celery task
         task = set_channels_names_from_epg.delay(channel_ids)
 
         return Response({
@@ -2074,7 +1900,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Start the Celery task
         task = set_channels_tvg_ids_from_epg.delay(channel_ids)
 
         return Response({
@@ -2085,16 +1910,12 @@ class ChannelViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="ids", permission_classes=[IsStandardUser])
     def get_ids(self, request, *args, **kwargs):
-        # Get the filtered queryset
         queryset = self.get_queryset()
 
-        # Apply filtering, search, and ordering
         queryset = self.filter_queryset(queryset)
 
-        # Return only the IDs from the queryset
         channel_ids = queryset.values_list("id", flat=True)
 
-        # JsonResponse skips DRF's renderer pipeline for a flat int list.
         return JsonResponse(list(channel_ids), safe=False)
 
     @action(detail=False, methods=["get"], url_path="summary", permission_classes=[IsStandardUser])
@@ -2314,14 +2135,11 @@ class ChannelViewSet(viewsets.ModelViewSet):
                         {"error": f"Invalid channel id: {cid!r}"},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
-            # Ensure starting_number is processed as a float
             try:
                 channel_num = float(request.data.get("starting_number", 1))
             except (ValueError, TypeError):
                 channel_num = 1.0
 
-            # Preserve request order; write through override for auto-synced
-            # channels so assign changes what the UI actually shows.
             channels_by_id = {
                 channel.id: channel
                 for channel in Channel.objects.filter(
@@ -2384,24 +2202,18 @@ class ChannelViewSet(viewsets.ModelViewSet):
         if name is None:
             name = stream.name
 
-        # Check if client provided a channel_number; if not, use stream_chno or auto-assign
         channel_number = request.data.get("channel_number")
 
         if channel_number is None:
-            # Channel number not provided by client, check stream's channel number or auto-assign
             if stream.stream_chno is not None:
                 channel_number = stream.stream_chno
         elif channel_number == 0:
-            # Special case: 0 means ignore provider numbers and auto-assign
             channel_number = None
         elif channel_number == -1:
-            # Special case: -1 means assign the number after the current highest
-            # (raw numbers and override pins both count).
             highest = max_reserved_channel_number()
             channel_number = (int(highest) + 1) if highest is not None else 1
 
         if channel_number is None:
-            # Still None, auto-assign the next available channel number
             channel_number = Channel.get_next_available_channel_number()
 
 
@@ -2412,11 +2224,8 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 {"error": "channel_number must be an integer."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # Reserve both raw and override pins so we never hand out a number
-        # that is already visible via ChannelOverride.
         if channel_number_is_reserved(channel_number):
             channel_number = Channel.get_next_available_channel_number(channel_number)
-        # Get the tvc_guide_stationid from custom properties if it exists
         stream_custom_props = stream.custom_properties or {}
         tvc_guide_stationid = stream_custom_props.get("tvc-guide-stationid")
 
@@ -2430,12 +2239,10 @@ class ChannelViewSet(viewsets.ModelViewSet):
             "is_radio": stream.is_radio,
         }
 
-        # Only add channel_group_id if the stream has a channel group
         if channel_group:
             channel_data["channel_group_id"] = channel_group.id
 
         if stream.logo_url:
-            # Import validation function
             from apps.channels.tasks import validate_logo_url
             validated_logo_url = validate_logo_url(stream.logo_url)
             if validated_logo_url:
@@ -2444,7 +2251,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 )
                 channel_data["logo_id"] = logo.id
 
-        # Attempt to find existing EPGs with the same tvg-id
         epgs = EPGData.objects.filter(tvg_id=stream.tvg_id)
         if epgs:
             channel_data["epg_data_id"] = epgs.first().id
@@ -2456,38 +2262,26 @@ class ChannelViewSet(viewsets.ModelViewSet):
             channel = serializer.save()
             channel.streams.add(stream)
 
-            # Handle channel profile membership
-            # Semantics:
-            # - Omitted (None): add to ALL profiles (backward compatible default)
-            # - Empty array []: add to NO profiles
-            # - Sentinel [0] or 0: add to ALL profiles (explicit)
-            # - [1,2,...]: add to specified profile IDs only
             channel_profile_ids = request.data.get("channel_profile_ids")
             if channel_profile_ids is not None:
-                # Normalize single ID to array
                 if not isinstance(channel_profile_ids, list):
                     channel_profile_ids = [channel_profile_ids]
 
-            # Determine action based on semantics
             if channel_profile_ids is None:
-                # Omitted -> add to all profiles (backward compatible)
                 profiles = ChannelProfile.objects.all()
                 ChannelProfileMembership.objects.bulk_create([
                     ChannelProfileMembership(channel_profile=profile, channel=channel, enabled=True)
                     for profile in profiles
                 ])
             elif isinstance(channel_profile_ids, list) and len(channel_profile_ids) == 0:
-                # Empty array -> add to no profiles
                 pass
             elif isinstance(channel_profile_ids, list) and 0 in channel_profile_ids:
-                # Sentinel 0 -> add to all profiles (explicit)
                 profiles = ChannelProfile.objects.all()
                 ChannelProfileMembership.objects.bulk_create([
                     ChannelProfileMembership(channel_profile=profile, channel=channel, enabled=True)
                     for profile in profiles
                 ])
             else:
-                # Specific profile IDs
                 try:
                     channel_profiles = ChannelProfile.objects.filter(id__in=channel_profile_ids)
                     if len(channel_profiles) != len(channel_profile_ids):
@@ -2511,7 +2305,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-        # Send WebSocket notification for single channel creation
         from core.utils import send_websocket_update
         send_websocket_update('updates', 'update', {
             'type': 'channels_created',
@@ -2569,12 +2362,10 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Normalize channel_profile_ids to array if single ID provided
         if channel_profile_ids is not None:
             if not isinstance(channel_profile_ids, list):
                 channel_profile_ids = [channel_profile_ids]
 
-        # Start the async task
         task = bulk_create_channels_from_streams.delay(stream_ids, channel_profile_ids, starting_channel_number)
 
         return Response({
@@ -2584,9 +2375,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
             "status": "started"
         }, status=status.HTTP_202_ACCEPTED)
 
-    # ─────────────────────────────────────────────────────────
-    # 6) EPG Fuzzy Matching
-    # ─────────────────────────────────────────────────────────
     @extend_schema(
         methods=["POST"],
         description="Kick off a Celery task that tries to fuzzy-match channels with EPG data. If channel_ids are provided, only those channels will be processed.",
@@ -2603,16 +2391,13 @@ class ChannelViewSet(viewsets.ModelViewSet):
     )
     @action(detail=False, methods=["post"], url_path="match-epg", permission_classes=[IsAdmin])
     def match_epg(self, request):
-        # Get channel IDs from request body if provided
         channel_ids = request.data.get('channel_ids', [])
 
         if channel_ids:
-            # Process only selected channels
             from .tasks import match_selected_channels_epg
             match_selected_channels_epg.delay(channel_ids)
             message = f"EPG matching task initiated for {len(channel_ids)} selected channel(s)."
         else:
-            # Process all channels without EPG (original behavior)
             match_epg_channels.delay()
             message = "EPG matching task initiated for all channels without EPG."
 
@@ -2638,9 +2423,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
             status=status.HTTP_202_ACCEPTED,
         )
 
-    # ─────────────────────────────────────────────────────────
-    # 7) Set EPG and Refresh
-    # ─────────────────────────────────────────────────────────
     @extend_schema(
         methods=["POST"],
         description="Set EPG data for a channel and refresh program data",
@@ -2657,7 +2439,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
         channel = self.get_object()
         epg_data_id = request.data.get("epg_data_id")
 
-        # Handle removing EPG link
         if epg_data_id in (None, "", "0", 0):
             channel.epg_data = None
             channel.save(update_fields=["epg_data"])
@@ -2666,13 +2447,10 @@ class ChannelViewSet(viewsets.ModelViewSet):
             )
 
         try:
-            # Get the EPG data object
             from apps.epg.models import EPGData
 
             epg_data = EPGData.objects.get(pk=epg_data_id)
 
-            # Set the EPG data and save. refresh_epg_programs (post_save) queues
-            # parse_programs_for_tvg_id for non-dummy sources — no second dispatch here.
             channel.epg_data = epg_data
             channel.save(update_fields=["epg_data"])
 
@@ -2680,7 +2458,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
             if epg_data.epg_source.source_type != 'dummy':
                 status_message = "EPG refresh queued"
 
-            # Build response message
             message = f"EPG data set to {epg_data.tvg_id} for channel {channel.name}"
             if status_message:
                 message += f". {status_message}"
@@ -2763,10 +2540,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_200_OK,
                 )
 
-            # Shift the affected range with SQL F() updates on both the
-            # channel and override tables (same cost class as the old
-            # single-table UPDATE), then write only the moved channel's
-            # new effective number through the override-aware helper.
             if old_number is None:
                 shift_effective_channel_numbers(
                     exclude_channel_id=channel.pk,
@@ -2840,7 +2613,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Extract channel IDs upfront
         channel_updates = {}
 
         for assoc in associations:
@@ -2852,12 +2624,10 @@ class ChannelViewSet(viewsets.ModelViewSet):
 
             channel_updates[channel_id] = epg_data_id
 
-        # Batch fetch all channels (single query)
         channels_dict = {
             c.id: c for c in Channel.objects.filter(id__in=channel_updates.keys())
         }
 
-        # Collect channels whose EPG assignment actually changes
         channels_to_update = []
         changed_epg_ids = set()
         for channel_id, epg_data_id in channel_updates.items():
@@ -2874,7 +2644,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
             if epg_data_id:
                 changed_epg_ids.add(epg_data_id)
 
-        # Bulk update all channels (single query)
         if channels_to_update:
             with transaction.atomic():
                 Channel.objects.bulk_update(
@@ -2898,9 +2667,6 @@ class ChannelViewSet(viewsets.ModelViewSet):
         )
 
 
-# ─────────────────────────────────────────────────────────
-# 4) Bulk Delete Streams
-# ─────────────────────────────────────────────────────────
 class BulkDeleteStreamsAPIView(APIView):
     def get_permissions(self):
         return permissions_for_method(self.request)
@@ -2926,9 +2692,6 @@ class BulkDeleteStreamsAPIView(APIView):
         )
 
 
-# ─────────────────────────────────────────────────────────
-# 5) Bulk Delete Channels
-# ─────────────────────────────────────────────────────────
 class BulkDeleteChannelsAPIView(APIView):
     def get_permissions(self):
         return permissions_for_method(self.request)
@@ -2968,9 +2731,6 @@ class BulkDeleteChannelsAPIView(APIView):
         )
 
 
-# ─────────────────────────────────────────────────────────
-# 6) Bulk Delete Logos
-# ─────────────────────────────────────────────────────────
 class BulkDeleteLogosAPIView(APIView):
     def get_permissions(self):
         return permissions_for_method(self.request)
@@ -2996,13 +2756,11 @@ class BulkDeleteLogosAPIView(APIView):
         logo_ids = request.data.get("logo_ids", [])
         delete_files = request.data.get("delete_files", False)
 
-        # Get logos and their usage info before deletion
         logos_to_delete = Logo.objects.filter(id__in=logo_ids)
         total_channels_affected = 0
         local_files_deleted = 0
 
         for logo in logos_to_delete:
-            # Handle file deletion for local files
             if delete_files and logo.url and logo.url.startswith('/data/logos'):
                 try:
                     if os.path.exists(logo.url):
@@ -3019,11 +2777,9 @@ class BulkDeleteLogosAPIView(APIView):
             if logo.channels.exists():
                 channel_count = logo.channels.count()
                 total_channels_affected += channel_count
-                # Remove logo from channels
                 logo.channels.update(logo=None)
                 logger.info(f"Removed logo {logo.name} from {channel_count} channels before deletion")
 
-        # Delete logos
         deleted_count = logos_to_delete.delete()[0]
 
         message = f"Successfully deleted {deleted_count} logos"
@@ -3059,13 +2815,11 @@ class CleanupUnusedLogosAPIView(APIView):
         """Delete all channel logos with no channel associations"""
         delete_files = request.data.get("delete_files", False)
 
-        # Find logos that are not used by any channels
         unused_logos = Logo.objects.filter(channels__isnull=True)
         deleted_count = unused_logos.count()
         logo_names = list(unused_logos.values_list('name', flat=True))
         local_files_deleted = 0
 
-        # Handle file deletion for local files if requested
         if delete_files:
             for logo in unused_logos:
                 if logo.url and logo.url.startswith('/data/logos'):
@@ -3081,7 +2835,6 @@ class CleanupUnusedLogosAPIView(APIView):
                             status=status.HTTP_500_INTERNAL_SERVER_ERROR
                         )
 
-        # Delete the unused logos
         unused_logos.delete()
 
         message = f"Successfully deleted {deleted_count} unused logos"
@@ -3097,14 +2850,13 @@ class CleanupUnusedLogosAPIView(APIView):
 
 
 class LogoPagination(PageNumberPagination):
-    page_size = 50  # Default page size to match frontend default
-    page_size_query_param = "page_size"  # Allow clients to specify page size
-    max_page_size = 1000  # Prevent excessive page sizes
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 1000
 
     def paginate_queryset(self, queryset, request, view=None):
-        # Check if pagination should be disabled for specific requests
         if request.query_params.get('no_pagination') == 'true':
-            return None  # disables pagination, returns full queryset
+            return None
 
         return super().paginate_queryset(queryset, request, view)
 
@@ -3120,7 +2872,6 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         """Optimize queryset with prefetch and add filtering"""
-        # Annotate channel_count and prefetch channels to avoid N+1 in LogoSerializer.
         queryset = (
             Logo.objects
             .annotate(channel_count=Count('channels'))
@@ -3128,26 +2879,22 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
             .order_by('name')
         )
 
-        # Filter by specific IDs
         ids = self.request.query_params.getlist('ids')
         if ids:
             try:
-                # Convert string IDs to integers and filter
                 id_list = [int(id_str) for id_str in ids if id_str.isdigit()]
                 if id_list:
                     queryset = queryset.filter(id__in=id_list)
             except (ValueError, TypeError):
-                pass  # Invalid IDs, return empty queryset
+                pass
                 queryset = Logo.objects.none()
 
-        # Filter by usage
         used_filter = self.request.query_params.get('used', None)
         if used_filter == 'true':
             queryset = queryset.filter(channel_count__gt=0)
         elif used_filter == 'false':
             queryset = queryset.filter(channel_count=0)
 
-        # Filter by name
         name_filter = self.request.query_params.get('name', None)
         if name_filter:
             queryset = queryset.filter(name__icontains=name_filter)
@@ -3177,7 +2924,6 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
         logo = self.get_object()
         delete_file = request.query_params.get('delete_file', 'false').lower() == 'true'
 
-        # Check if it's a local file that should be deleted
         if delete_file and logo.url and logo.url.startswith('/data/logos'):
             try:
                 if os.path.exists(logo.url):
@@ -3190,7 +2936,6 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
                 )
 
-        # Instead of preventing deletion, remove the logo from channels
         if logo.channels.exists():
             channel_count = logo.channels.count()
             logo.channels.update(logo=None)
@@ -3207,7 +2952,6 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
 
         file = request.FILES["file"]
 
-        # Validate file
         try:
             from dispatcharr.utils import validate_logo_file
             validate_logo_file(file)
@@ -3216,7 +2960,6 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
                 {"error": str(e)}, status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Sanitize filename: strip directory components to prevent path traversal
         try:
             file_path = safe_upload_path(file.name, "/data/logos")
         except ValueError:
@@ -3237,20 +2980,16 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
             for chunk in file.chunks():
                 destination.write(chunk)
 
-        # Mark file as processed in Redis to prevent file scanner notifications
         try:
             redis_client = RedisClient.get_client()
             if redis_client:
-                # Use the same key format as the file scanner
                 redis_key = f"processed_file:{file_path}"
-                # Store the actual file modification time to match the file scanner's expectation
                 file_mtime = os.path.getmtime(file_path)
-                redis_client.setex(redis_key, 60 * 60 * 24 * 3, str(file_mtime))  # 3 day TTL
+                redis_client.setex(redis_key, 60 * 60 * 24 * 3, str(file_mtime))
                 logger.debug(f"Marked uploaded logo file as processed in Redis: {file_path} (mtime: {file_mtime})")
         except Exception as e:
             logger.warning(f"Failed to mark logo file as processed in Redis: {e}")
 
-        # Get custom name from request data, fallback to filename
         custom_name = request.data.get('name', '').strip()
         logo_name = custom_name if custom_name else os.path.basename(file_path)
 
@@ -3261,7 +3000,6 @@ class LogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
             },
         )
 
-        # Use get_serializer to ensure proper context
         serializer = self.get_serializer(logo)
         return Response(
             serializer.data,
@@ -3355,7 +3093,6 @@ class GetChannelStreamsAPIView(APIView):
             channels_queryset_for_user(Channel.objects.all(), request.user),
             id=channel_id,
         )
-        # Order the streams by channelstream__order to match the order in the channel view
         streams = channel.streams.all().order_by("channelstream__order")
         serializer = StreamSerializer(
             streams, many=True, context={"request": request}
@@ -3459,9 +3196,6 @@ class UpdateChannelMembershipAPIView(APIView):
 
     def patch(self, request, profile_id, channel_id):
         """Enable or disable a channel for a specific group"""
-        # Scope the fetch to profiles the caller may touch (admin: all,
-        # otherwise their assigned profiles). Auth is the queryset itself,
-        # so there is no second ownership lookup after get_object_or_404.
         user = request.user
         if getattr(user, "user_level", None) == 10:
             profiles = ChannelProfile.objects.all()
@@ -3474,11 +3208,10 @@ class UpdateChannelMembershipAPIView(APIView):
                 channel_profile=channel_profile, channel=channel
             )
         except ChannelProfileMembership.DoesNotExist:
-            # Create the membership if it does not exist (for custom channels)
             membership = ChannelProfileMembership.objects.create(
                 channel_profile=channel_profile,
                 channel=channel,
-                enabled=False  # Default to False, will be updated below
+                enabled=False
             )
 
         serializer = ChannelProfileMembershipSerializer(
@@ -3501,17 +3234,14 @@ class BulkUpdateChannelMembershipAPIView(APIView):
     )
     def patch(self, request, profile_id):
         """Bulk enable or disable channels for a specific profile"""
-        # Get the channel profile
         channel_profile = get_object_or_404(ChannelProfile, id=profile_id)
 
-        # Validate the incoming data using the serializer
         serializer = BulkChannelProfileMembershipSerializer(data=request.data)
 
         if serializer.is_valid():
             updates = serializer.validated_data["channels"]
             channel_ids = [entry["channel_id"] for entry in updates]
 
-            # Validate that all channels exist
             existing_channels = set(
                 Channel.objects.filter(id__in=channel_ids).values_list("id", flat=True)
             )
@@ -3526,13 +3256,11 @@ class BulkUpdateChannelMembershipAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # Get existing memberships
             existing_memberships = ChannelProfileMembership.objects.filter(
                 channel_profile=channel_profile, channel_id__in=channel_ids
             )
             membership_dict = {m.channel_id: m for m in existing_memberships}
 
-            # Prepare lists for bulk operations
             memberships_to_update = []
             memberships_to_create = []
 
@@ -3541,11 +3269,9 @@ class BulkUpdateChannelMembershipAPIView(APIView):
                 enabled_status = entry["enabled"]
 
                 if channel_id in membership_dict:
-                    # Update existing membership
                     membership_dict[channel_id].enabled = enabled_status
                     memberships_to_update.append(membership_dict[channel_id])
                 else:
-                    # Create new membership
                     memberships_to_create.append(
                         ChannelProfileMembership(
                             channel_profile=channel_profile,
@@ -3554,7 +3280,6 @@ class BulkUpdateChannelMembershipAPIView(APIView):
                         )
                     )
 
-            # Perform bulk operations
             with transaction.atomic():
                 if memberships_to_update:
                     ChannelProfileMembership.objects.bulk_update(
@@ -3642,10 +3367,6 @@ def _stop_dvr_clients(channel_uuid, recording_id=None):
             ua_s = ua.decode("utf-8") if isinstance(ua, (bytes, bytearray)) else (ua or "")
             if not (ua_s and "Dispatcharr-DVR" in ua_s):
                 continue
-            # When a recording_id is specified, only stop the client for that recording.
-            # Each run_recording task connects with User-Agent "Dispatcharr-DVR/recording-{id}",
-            # so we can safely target just this recording without affecting others on the channel.
-            # Exact match: recording-4 must not also match recording-42.
             if recording_id is not None and ua_s != dispatcharr_dvr_user_agent(recording_id):
                 continue
             try:
@@ -3655,17 +3376,9 @@ def _stop_dvr_clients(channel_uuid, recording_id=None):
                 logger.debug(f"Failed to stop DVR client {cid} for channel {channel_uuid}: {inner_e}")
         except Exception as inner:
             logger.debug(f"Error while checking client metadata: {inner}")
-    # Do not call ChannelService.stop_channel() here.
-    # Stopping the channel proxy would terminate the source connection which may
-    # be shared with other recordings on the same channel.  The TS proxy server
-    # already detects when client count reaches zero and tears down the channel
-    # cleanly on its own (with the configured shutdown delay).
     return stopped
 
 
-# QueryParamJWTAuthentication supports native <video src> clients that cannot
-# send Authorization headers. Authorization still requires an authenticated
-# user via _playable_recording; these classes only populate request.user.
 RECORDING_PLAYBACK_AUTHENTICATORS = [
     JWTAuthentication,
     ApiKeyAuthentication,
@@ -3710,8 +3423,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         return recordings_queryset_for_user(qs, getattr(self.request, "user", None))
 
     def get_permissions(self):
-        # file/hls use AllowAny so DRF does not reject requests before auth
-        # classes run; _playable_recording enforces authenticated access.
         if self.action in ('file', 'hls'):
             return [AllowAny()]
         if self.action in ('list', 'retrieve'):
@@ -3748,8 +3459,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         ).first()
         if recording is not None:
             return recording, None
-        # Admins are unscoped, so a miss is absence. Everyone else needs one
-        # more lookup to tell a hidden recording (403) from a missing one (404).
         if not is_admin_user(user) and Recording.objects.filter(pk=pk).exists():
             return None, JsonResponse({"error": "Forbidden"}, status=403)
         raise Http404
@@ -3790,7 +3499,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         hls_dir = _resolve_recording_storage_path(cp.get("_hls_dir"))
 
         if not file_path or not os.path.exists(file_path) or os.path.getsize(file_path) == 0:
-            # Redirect to HLS if recording is still in progress
             if hls_dir and os.path.isdir(hls_dir):
                 hls_url = build_absolute_uri_with_port(
                     request, f"/api/channels/recordings/{pk}/hls/index.m3u8"
@@ -3799,7 +3507,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
             if not file_path or not os.path.exists(file_path):
                 raise Http404("Recording file not found")
 
-        # Guess content type
         ext = os.path.splitext(file_path)[1].lower()
         if ext == ".mp4":
             content_type = "video/mp4"
@@ -3827,7 +3534,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
                     yield data
 
         if range_header and range_header.startswith("bytes="):
-            # Parse Range header
             try:
                 range_spec = range_header.split("=", 1)[1]
                 start_str, end_str = range_spec.split("-", 1)
@@ -3848,10 +3554,8 @@ class RecordingViewSet(viewsets.ModelViewSet):
                 resp["Content-Disposition"] = f"inline; filename=\"{file_name}\""
                 return resp
             except Exception:
-                # Fall back to full file if parsing fails
                 pass
 
-        # Full file response
         response = FileResponse(open(file_path, "rb"), content_type=content_type)
         response["Content-Length"] = str(file_size)
         response["Accept-Ranges"] = "bytes"
@@ -3881,9 +3585,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         hls_dir = _resolve_recording_storage_path(cp.get("_hls_dir"))
 
         if not hls_dir or not os.path.isdir(hls_dir):
-            # HLS dir is gone, recording is likely complete.  Redirect to the
-            # permanent MKV endpoint for .m3u8 requests so clients that still
-            # have the HLS URL bookmarked get a useful response.
             file_path = _resolve_recording_storage_path(cp.get("file_path"))
             if seg_path.endswith(".m3u8") and file_path and os.path.exists(file_path) and os.path.getsize(file_path) > 0:
                 file_url = build_absolute_uri_with_port(
@@ -3892,7 +3593,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
                 return HttpResponseRedirect(file_url)
             raise Http404("HLS content not available for this recording")
 
-        # Security: prevent path traversal outside the HLS directory
         safe_dir = os.path.realpath(hls_dir)
         requested = os.path.realpath(os.path.join(hls_dir, seg_path))
         if not requested.startswith(safe_dir + os.sep) and requested != safe_dir:
@@ -3902,8 +3602,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
             raise Http404(f"HLS file not found: {seg_path}")
 
         if seg_path.endswith(".m3u8"):
-            # Rewrite relative segment lines to absolute URLs through this API.
-            # Propagate ?token= only for native <video> clients (see helper).
             base_url = build_absolute_uri_with_port(
                 request, f"/api/channels/recordings/{pk}/hls/"
             )
@@ -3922,9 +3620,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
             return resp
 
         if seg_path.endswith(".ts"):
-            # Refresh the viewer heartbeat in Redis so the Celery task knows an
-            # active client is still fetching segments.  TTL is 20 s, enough for
-            # three 4-second segments plus network margin.
             try:
                 from core.utils import RedisClient
                 _rv = RedisClient.get_client(max_retries=1, retry_interval=0)
@@ -3944,9 +3639,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         cp = instance.custom_properties or {}
         current_status = cp.get("status", "")
 
-        # Reject stop on recordings that are already in a terminal state.
-        # Without this guard, stop() would overwrite "completed" or
-        # "interrupted" with "stopped", losing the original outcome.
         terminal = {"completed", "interrupted", "failed"}
         if current_status in terminal:
             return Response(
@@ -3954,15 +3646,11 @@ class RecordingViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        # Mark as stopped in the DB first so run_recording detects it.
-        # This is the only operation that MUST be synchronous — run_recording reads
-        # the status field to decide whether the stream disconnection was deliberate.
         cp["status"] = "stopped"
         cp["stopped_at"] = str(timezone.now())
         instance.custom_properties = cp
         instance.save(update_fields=["custom_properties"])
 
-        # send_websocket_update offloads async_to_sync to a real OS thread when gevent is active.
         channel_uuid = str(instance.channel.uuid)
         recording_id = instance.id
         task_id = instance.task_id
@@ -3978,9 +3666,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
 
-        # DVR client teardown and task revocation are deferred to a daemon thread
-        # because they have occasional slow paths (Redis timeouts, Celery control
-        # broadcasts) that would otherwise add 5-15 s to the HTTP response time.
         def _background_stop():
             try:
                 stopped = _stop_dvr_clients(channel_uuid, recording_id=recording_id)
@@ -4036,12 +3721,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
             )
 
         new_end_time = instance.end_time + timedelta(minutes=extra_minutes)
-        # Use queryset .update() to bypass pre_save/post_save signals.
-        # This avoids the pre_save signal revoking the scheduled/running
-        # Celery task.  The running task's 2-second polling loop re-reads
-        # end_time from the DB and extends its deadline dynamically.
-        # If the task hasn't started yet (still in Beat's queue), it will
-        # read the updated end_time from the DB on its first poll cycle.
         Recording.objects.filter(pk=instance.pk).update(end_time=new_end_time)
 
         try:
@@ -4083,8 +3762,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
                     rec.channel.name, program, channel_logo_id=rec.channel.logo_id,
                 )
 
-                # Refresh and merge to avoid overwriting concurrent changes.
-                # Only upgrade — never replace a real poster with a channel logo fallback.
                 rec.refresh_from_db()
                 fresh_cp = rec.custom_properties or {}
                 updated = False
@@ -4139,7 +3816,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Strip whitespace; treat blank strings as "no change"
         clean_title = str(title).strip() if title is not None else None
         clean_desc = str(description).strip() if description is not None else None
 
@@ -4194,16 +3870,12 @@ class RecordingViewSet(viewsets.ModelViewSet):
         recording_id = instance.pk
         channel_name = instance.channel.name
 
-        # Capture paths before deletion. Resolve under /data/recordings so a
-        # poisoned custom_properties value cannot escape that tree.
         cp = instance.custom_properties or {}
         rec_status = cp.get("status", "")
         file_path = _resolve_recording_storage_path(cp.get("file_path"))
         hls_dir = _resolve_recording_storage_path(cp.get("_hls_dir"))
         channel_uuid = str(instance.channel.uuid)
 
-        # Stop writes "stopped" before remux. remux_success is only set at finalize,
-        # so a delete in that gap still needs recording_end (cancelled).
         _awaiting_finalize = (
             rec_status == "recording"
             or (rec_status == "stopped" and "remux_success" not in cp)
@@ -4230,10 +3902,8 @@ class RecordingViewSet(viewsets.ModelViewSet):
             except Exception as e:
                 logger.error(f"Could not log recording end event for cancelled recording {recording_id}: {e}")
 
-        # 1. Delete the DB record (also fires post_delete → revoke_task_on_delete)
         response = super().destroy(request, *args, **kwargs)
 
-        # 2. Notify frontends immediately
         try:
             from core.utils import send_websocket_update
             send_websocket_update('updates', 'update', {
@@ -4246,7 +3916,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
 
-        # 3. Defer slow teardown to a background thread.
         recordings_root = os.path.normpath(RECORDINGS_STORAGE_ROOT)
 
         def _safe_remove(path: str):
@@ -4270,7 +3939,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
             except Exception as ex:
                 logger.warning(f"Failed to delete HLS directory {path}: {ex}")
 
-        # Clean up empty parent directories up to the recordings root to prevent orphaned folders from accumulating over time.
 
         def _prune_empty_parents(path: str):
             if not path or not isinstance(path, str):
@@ -4294,10 +3962,6 @@ class RecordingViewSet(viewsets.ModelViewSet):
                 logger.debug(f"Unable to prune empty parents for {path}: {ex}")
 
         def _background_cancel():
-            # Stop this recording's DVR client when it was streaming or was just
-            # stopped (stop() writes "stopped" before its background teardown
-            # finishes). Completed/upcoming deletes have no client to tear down;
-            # _stop_dvr_clients exact-matches by recording id either way.
             if rec_status in ("recording", "stopped"):
                 try:
                     stopped = _stop_dvr_clients(channel_uuid, recording_id=recording_id)
@@ -4308,14 +3972,9 @@ class RecordingViewSet(viewsets.ModelViewSet):
                 except Exception as e:
                     logger.debug(f"Unable to stop DVR clients for cancelled recording: {e}")
 
-            # Best-effort file cleanup in case run_recording already exited
-            # before the DB delete.
             _safe_remove(file_path)
             _safe_rmtree(hls_dir)
 
-            # If removing the file/HLS dir leaves the show/season folder
-            # empty, clean those up too.  Both paths share the same parent
-            # in normal layouts, but run the prune for each just in case.
             _prune_empty_parents(file_path)
             _prune_empty_parents(hls_dir)
 
@@ -4367,7 +4026,6 @@ class ComskipConfigAPIView(APIView):
             logger.error(f"Failed to save uploaded comskip.ini: {e}")
             return Response({"error": "Unable to save file"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        # Persist path setting so DVR processing picks it up immediately
         CoreSettings.set_dvr_comskip_custom_path(dest_path)
 
         return Response({"success": True, "path": dest_path, "exists": os.path.exists(dest_path)})
@@ -4472,7 +4130,6 @@ class SeriesRulesAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # Coerce / validate optional pinned channel
         pinned_channel_id = None
         if channel_id not in (None, ""):
             try:
@@ -4501,9 +4158,6 @@ class SeriesRulesAPIView(APIView):
             rule_record["epg_source_id"] = epg_source_id
 
         rules = CoreSettings.get_dvr_series_rules()
-        # Upsert by (tvg_id, title, epg_source_id). Re-saving a legacy
-        # unsourced rule from the editor with a source selected upgrades
-        # that rule in place rather than creating a second copy.
         incoming_source = epg_source_id
         existing = next(
             (
@@ -4530,9 +4184,6 @@ class SeriesRulesAPIView(APIView):
         else:
             rules.append(rule_record)
         CoreSettings.set_dvr_series_rules(rules)
-        # Note: frontend calls the evaluate endpoint explicitly after creating
-        # the rule, so do NOT fire evaluate_series_rules.delay() here to
-        # avoid a race that creates duplicate recordings.
         return Response({"success": True, "rules": rules})
 
     @extend_schema(
@@ -4562,9 +4213,6 @@ class SeriesRulesAPIView(APIView):
                 return False
             if epg_source_id is None:
                 return True
-            # Recordings carry program.epg_source_id even when the rule does
-            # not. A DVR "entire series" delete forwards that id and must
-            # still match the unsourced rule.
             rule_source = parse_optional_epg_source_id(r.get("epg_source_id"))
             return rule_source is None or rule_source == epg_source_id
 
@@ -4690,11 +4338,8 @@ class SeriesRulePreviewAPIView(APIView):
 
         qs = qs.distinct().order_by("start_time")
 
-        # Apply "new" filter in Python (custom_properties JSON lookup), but only
-        # over the bounded result set we already filtered down to.
         try:
             with transaction.atomic():
-                # Small overshoot so mode=new filtering still has room to trim.
                 candidates = list(qs[:limit * 4])
         except DataError as exc:
             return Response(
@@ -4752,7 +4397,6 @@ class EvaluateSeriesRulesAPIView(APIView):
     )
     def post(self, request):
         tvg_id = request.data.get("tvg_id")
-        # Run synchronously so UI sees results immediately
         result = evaluate_series_rules_impl(str(tvg_id)) if tvg_id else evaluate_series_rules_impl()
         return Response({"success": True, **result})
 

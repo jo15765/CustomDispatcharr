@@ -227,34 +227,22 @@ const LiveGroupFilter = ({
   const [logoModalOpen, setLogoModalOpen] = useState(false);
   const [currentEditingGroupId, setCurrentEditingGroupId] = useState(null);
   const [configuringGroupId, setConfiguringGroupId] = useState(null);
-  // Snapshot of the configuring group's state taken when the Configure
-  // modal opens. Cancel restores from this; Done discards it.
+
   const configureSnapshotRef = useRef(null);
-  // Merged per-group conflict state: { id: { hasChannelConflict: bool } }
-  // sourced from the debounced /numbers-in-range/ scan plus an in-memory
-  // overlap check against other groups' ranges in modal state.
+
   const [groupConflicts, setGroupConflicts] = useState({});
   const conflictTimersRef = useRef({});
-  // Aborts the previous /numbers-in-range/ call so a slow response cannot
-  // overwrite newer state.
+
   const conflictAbortRef = useRef({});
-  // Conflict state split by source ('occupant' DB scan vs 'form' overlap).
-  // The render-time `hasChannelConflict` is `occupant || form`; tracking
-  // both lets the sweep refresh form-overlap synchronously while only
-  // firing the DB scan when a group's own range changes.
+
   const conflictSourcesRef = useRef({});
-  // Signature of each group's conflict-relevant fields from the last sweep.
-  // The sweep skips the (debounced) DB scan when the signature is
-  // unchanged, so unrelated state changes do not fan out HTTP requests.
+
   const lastConflictSigRef = useRef({});
-  // Per-group regex preview state mirroring the /streams/regex-preview/
-  // payload (find/filter results, counts, scan_limit_hit). Cached by
-  // pattern args; cache lifetime = modal lifetime.
+
   const [regexPreviewState, setRegexPreviewState] = useState({});
   const regexPreviewTimersRef = useRef({});
   const regexPreviewCacheRef = useRef({});
-  // Aborts the previous regex preview request so out-of-order responses
-  // cannot stomp newer state.
+
   const regexPreviewAbortRef = useRef({});
   const configuringGroup = configuringGroupId
     ? groupStates.find((g) => g.channel_group === configuringGroupId)
@@ -272,8 +260,6 @@ const LiveGroupFilter = ({
     [setGroupStates]
   );
 
-  // Update one source ('occupant' or 'form') of a group's conflict
-  // tracking and re-merge into the public `groupConflicts` state.
   const setConflictSource = (groupId, source, value) => {
     const prev = conflictSourcesRef.current[groupId] || {
       occupant: false,
@@ -288,19 +274,6 @@ const LiveGroupFilter = ({
     }));
   };
 
-  // Debounced /numbers-in-range/ scan; sets `occupant` conflict source
-  // when any returned channel is not this group's own auto-sync output.
-  //
-  // Design: three refs (timer, abort, signature) cooperate to keep the
-  // request volume tied to user intent rather than render frequency.
-  // The timer debounces fast keystrokes; the abort controller cancels
-  // any in-flight request so a slow response cannot stomp newer state;
-  // and the parent sweep effect skips this scheduler entirely when a
-  // group's start/end signature has not changed since the last sweep.
-  // The conflict result is split into 'occupant' (DB scan) and 'form'
-  // (in-memory range overlap with sibling groups) sources so the sweep
-  // can refresh form-overlap synchronously without firing HTTP for
-  // groups that did not change.
   const scheduleConflictScan = (
     groupId,
     rawStart,
@@ -335,7 +308,7 @@ const LiveGroupFilter = ({
         );
         setConflictSource(groupId, 'occupant', unexpected.length > 0);
       } catch (e) {
-        // Aborted by a newer keystroke; the newer call will replace state.
+
         if (e?.name === 'AbortError') return;
         throw e;
       }
@@ -343,16 +316,12 @@ const LiveGroupFilter = ({
   };
 
   useEffect(() => {
-    // Clear pending timers and abort in-flight conflict-scan requests on
-    // unmount so a late response cannot setState on an unmounted component.
+
     return () => {
       abortTimers(conflictTimersRef, conflictAbortRef);
     };
   }, []);
 
-  // Sweep effect: recomputes form-overlap in-memory for every group
-  // (cheap). The HTTP-bound DB scan only runs for groups whose own
-  // range fields changed since the last sweep.
   useEffect(() => {
     const ranges = new Map();
     for (const g of groupStates) {
@@ -363,9 +332,7 @@ const LiveGroupFilter = ({
     for (const g of groupStates) {
       const range = ranges.get(g.channel_group);
       if (!range) {
-        // Group out of scope (disabled, mode flipped, or start blanked).
-        // Abort any in-flight scan so its late response cannot stamp a
-        // stale 'occupant' value onto the cleared state.
+
         if (conflictTimersRef.current[g.channel_group]) {
           clearTimeout(conflictTimersRef.current[g.channel_group]);
           delete conflictTimersRef.current[g.channel_group];
@@ -401,17 +368,9 @@ const LiveGroupFilter = ({
         );
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [groupStates]);
 
-  // Debounced regex preview fetcher. Each call computes a cache key from
-  // the group + pattern args; identical arg sets reuse the cached result
-  // instantly. Distinct keys schedule a backend round-trip 500ms after
-  // the last change so the user can finish typing before the request
-  // fires. Backend caps in-memory iteration at 5000 streams per call so
-  // groups with tens of thousands of streams stay performant. Three
-  // independent patterns are supported per call: find/replace, include
-  // filter, exclude filter.
   const scheduleRegexPreview = (group, opts) => {
     const groupId = group.channel_group;
     const find = opts.find || '';
@@ -424,9 +383,7 @@ const LiveGroupFilter = ({
       excludeResult: null,
       loading: false,
     };
-    // Clear any pending request whenever the inputs settle on a state that
-    // does not require a backend round-trip (all-empty or cache hit).
-    // Otherwise a 500ms-old timer would still fire and stomp the new state.
+
     const cancelPending = () => {
       if (regexPreviewTimersRef.current[groupId]) {
         clearTimeout(regexPreviewTimersRef.current[groupId]);
@@ -442,8 +399,7 @@ const LiveGroupFilter = ({
       setRegexPreviewState((prev) => ({ ...prev, [groupId]: emptyState }));
       return;
     }
-    // Account ID in the cache key so previews stay correct when the
-    // user switches between accounts that share a group name.
+
     const accountId = playlist?.id ?? '';
     const cacheKey = `${accountId}|${groupId}|${find}|${replace}|${match}|${exclude}`;
     const cached = regexPreviewCacheRef.current[cacheKey];
@@ -522,10 +478,6 @@ const LiveGroupFilter = ({
     };
   }, []);
 
-  // When the gear modal opens (or its open group changes), trigger a
-  // preview fetch using whatever patterns are already saved on that
-  // group. Subsequent edits to the patterns trigger their own scheduled
-  // fetches via the field handlers.
   useEffect(() => {
     if (!configuringGroup) return;
     const cp = configuringGroup.custom_properties || {};
@@ -538,22 +490,19 @@ const LiveGroupFilter = ({
         cp.name_match_exclude_regex || ''
       )
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [configuringGroup?.channel_group]);
 
-  // Ensure logos are loaded when component mounts
   useEffect(() => {
     ensureLogosLoaded();
   }, [ensureLogosLoaded]);
 
-  // Fetch stream profiles when component mounts
   useEffect(() => {
     if (streamProfiles.length === 0) {
       fetchStreamProfiles();
     }
   }, [streamProfiles.length, fetchStreamProfiles]);
 
-  // Fetch EPG sources when component mounts
   useEffect(() => {
     const fetchEPGSources = async () => {
       try {
@@ -566,9 +515,6 @@ const LiveGroupFilter = ({
     fetchEPGSources();
   }, []);
 
-  // Build group state once per playlist, not on every prop reference change.
-  // The parent re-renders this component on WebSocket sync-progress updates,
-  // which would otherwise blow away in-progress edits while the modal is open.
   const lastInitKey = useRef(null);
   useEffect(() => {
     if (Object.keys(channelGroups).length === 0) {
@@ -634,9 +580,6 @@ const LiveGroupFilter = ({
           const next = { ...state, auto_channel_sync: turningOn };
           if (!turningOn) return next;
 
-          // Pick a sensible start when enabling auto-sync: max of other
-          // groups' end (or start) plus 1, so multiple groups don't all
-          // default to 1. Skipped if a non-default start is already set.
           const currentStart = state.auto_sync_channel_start;
           if (currentStart && currentStart > 1) return next;
 
@@ -667,9 +610,7 @@ const LiveGroupFilter = ({
   );
 
   const openConfigure = useCallback((group) => {
-    // Snapshot at open time so Cancel can restore pre-edit state.
-    // custom_properties needs a one-level clone since the rest of group
-    // state is flat.
+
     configureSnapshotRef.current = {
       ...group,
       custom_properties: {
@@ -679,7 +620,6 @@ const LiveGroupFilter = ({
     setConfiguringGroupId(group.channel_group);
   }, []);
 
-  // Handle logo selection from LogoForm
   const handleLogoSuccess = ({ logo }) => {
     if (logo && logo.id && currentEditingGroupId !== null) {
       setGroupStates((prev) =>
@@ -823,10 +763,7 @@ const LiveGroupFilter = ({
         </SimpleGrid>
       </Box>
 
-      {/* Per-group Configure modal. Holds the Advanced Options MultiSelect
-          and all its conditional fields so the inline row only renders the
-          core Sync toggle, Numbering Mode, and Start/End inputs regardless
-          of how many advanced options are active. */}
+      {}
       <GroupConfigureModal
         opened={!!configuringGroup}
         onDone={() => {
@@ -834,9 +771,7 @@ const LiveGroupFilter = ({
           setConfiguringGroupId(null);
         }}
         onCancel={() => {
-          // Revert this group's in-memory edits to the open-time
-          // snapshot. Other groups' unsaved edits in groupStates are
-          // untouched.
+
           if (configureSnapshotRef.current) {
             applyGroupChange(configureSnapshotRef.current);
           }
@@ -870,7 +805,7 @@ const LiveGroupFilter = ({
         )}
       </GroupConfigureModal>
 
-      {/* Logo Upload Modal */}
+      {}
       {logoModalOpen && (
         <ErrorBoundary inline>
           <Suspense fallback={<Loader />}>

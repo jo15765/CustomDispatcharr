@@ -2,7 +2,6 @@
 
 echo "🔍 Checking for GPU acceleration devices..."
 
-# Helper function for device access checks
 check_dev() {
     local dev=$1
     if [ -e "$dev" ]; then
@@ -16,7 +15,6 @@ check_dev() {
     fi
 }
 
-# Initialize device detection flags
 ANY_GPU_DEVICES_FOUND=false
 DRI_DEVICES_FOUND=false
 NVIDIA_FOUND=false
@@ -24,27 +22,22 @@ NVIDIA_GPU_IN_LSPCI=false
 INTEL_GPU_IN_LSPCI=false
 AMD_GPU_IN_LSPCI=false
 
-# Check for all GPU types in hardware via lspci
 if command -v lspci >/dev/null 2>&1; then
-    # Check for NVIDIA GPUs
     if lspci | grep -i "NVIDIA" | grep -i "VGA\|3D\|Display" >/dev/null; then
         NVIDIA_GPU_IN_LSPCI=true
         NVIDIA_MODEL=$(lspci | grep -i "NVIDIA" | grep -i "VGA\|3D\|Display" | head -1 | sed -E 's/.*: (.*) \[.*/\1/' | sed 's/Corporation //')
     fi
 
-    # Check for Intel GPUs - making sure it's not already detected as NVIDIA
     if lspci | grep -i "Intel" | grep -v "NVIDIA" | grep -i "VGA\|3D\|Display" >/dev/null; then
         INTEL_GPU_IN_LSPCI=true
         INTEL_MODEL=$(lspci | grep -i "Intel" | grep -v "NVIDIA" | grep -i "VGA\|3D\|Display" | head -1 | sed -E 's/.*: (.*) \[.*/\1/' | sed 's/Corporation //')
     fi
 
-    # Check for AMD GPUs - making sure it's not already detected as NVIDIA or Intel
     if lspci | grep -i "AMD\|ATI\|Advanced Micro Devices" | grep -v "NVIDIA\|Intel" | grep -i "VGA\|3D\|Display" >/dev/null; then
         AMD_GPU_IN_LSPCI=true
         AMD_MODEL=$(lspci | grep -i "AMD\|ATI\|Advanced Micro Devices" | grep -v "NVIDIA\|Intel" | grep -i "VGA\|3D\|Display" | head -1 | sed -E 's/.*: (.*) \[.*/\1/' | sed 's/Corporation //' | sed 's/Technologies //')
     fi
 
-    # Display detected GPU hardware
     if [ "$NVIDIA_GPU_IN_LSPCI" = true ]; then
         echo "🔍 Hardware detection: NVIDIA GPU ($NVIDIA_MODEL)"
     fi
@@ -56,7 +49,6 @@ if command -v lspci >/dev/null 2>&1; then
     fi
 fi
 
-# Silently check for any GPU devices first
 for dev in /dev/dri/renderD* /dev/dri/card* /dev/nvidia*; do
     if [ -e "$dev" ]; then
         ANY_GPU_DEVICES_FOUND=true
@@ -64,9 +56,7 @@ for dev in /dev/dri/renderD* /dev/dri/card* /dev/nvidia*; do
     fi
 done
 
-# Only if devices might exist, show detailed checks
 if [ "$ANY_GPU_DEVICES_FOUND" = true ]; then
-    # Check Intel/AMD VAAPI devices
     echo "🔍 Checking for VAAPI device nodes (Intel/AMD)..."
     for dev in /dev/dri/renderD* /dev/dri/card*; do
         if [ -e "$dev" ]; then
@@ -75,7 +65,6 @@ if [ "$ANY_GPU_DEVICES_FOUND" = true ]; then
         fi
     done
 
-    # Check NVIDIA device nodes
     echo "🔍 Checking for NVIDIA device nodes..."
     for dev in /dev/nvidia*; do
         if [ -e "$dev" ]; then
@@ -84,7 +73,6 @@ if [ "$ANY_GPU_DEVICES_FOUND" = true ]; then
         fi
     done
 
-    # Show GPU device availability messages
     if [ "$NVIDIA_FOUND" = false ] && [ "$NVIDIA_GPU_IN_LSPCI" = true ]; then
         log_line WARNING "⚠️ No NVIDIA device nodes available despite hardware detection."
         echo "   You may be able to use VAAPI for hardware acceleration, but NVENC/CUDA won't be available."
@@ -93,7 +81,6 @@ if [ "$ANY_GPU_DEVICES_FOUND" = true ]; then
         echo "ℹ️ No NVIDIA device nodes found under /dev."
     fi
 
-    # Check for Intel/AMD GPUs that might not be fully accessible
     if [ "$DRI_DEVICES_FOUND" = false ] && [ "$INTEL_GPU_IN_LSPCI" = true ]; then
         log_line WARNING "⚠️ Intel GPU detected in hardware but no DRI devices found."
         echo "   Hardware acceleration will not be available."
@@ -104,11 +91,9 @@ if [ "$ANY_GPU_DEVICES_FOUND" = true ]; then
         echo "   Make sure /dev/dri/ devices are properly mapped to the container."
     fi
 else
-    # No GPU devices found, skip the detailed checks
     echo "❌ No GPU acceleration devices detected in this container."
     echo "ℹ️ Checking for potential configuration issues..."
 
-    # Check if the host might have GPUs that aren't passed to the container
     if command -v lspci >/dev/null 2>&1; then
         if lspci | grep -i "VGA\|3D\|Display" | grep -i "NVIDIA\|Intel\|AMD" >/dev/null; then
             log_line WARNING "⚠️ Host system appears to have GPU hardware, but no devices are accessible to the container."
@@ -124,18 +109,15 @@ else
 
     echo "📋 =================================================="
     echo "✅ GPU detection script complete. No GPUs available for hardware acceleration."
-    # Don't exit the container - just return from this script
     return 0 2>/dev/null || true
 fi
 
-# Check group membership for GPU access - context-aware based on hardware
 echo "🔍 Checking user group memberships and device access..."
 VIDEO_GID=$(getent group video | cut -d: -f3)
 RENDER_GID=$(getent group render | cut -d: -f3)
 NVIDIA_CONTAINER_TOOLKIT_FOUND=false
 NVIDIA_ENV_MISMATCH=false
 
-# Improved device access check function
 check_user_device_access() {
     local device=$1
     local user=$2
@@ -148,12 +130,10 @@ check_user_device_access() {
             return 1
         fi
     else
-        # Device doesn't exist, no need to report here
         return 2
     fi
 }
 
-# Direct device access verification for DRI (Intel/AMD)
 echo "🔍 Verifying if $POSTGRES_USER has direct access to GPU devices..."
 HAS_DRI_ACCESS=false
 DRI_ACCESS_COUNT=0
@@ -169,7 +149,6 @@ for dev in /dev/dri/renderD* /dev/dri/card*; do
     fi
 done
 
-# Direct device access verification for NVIDIA
 HAS_NVIDIA_ACCESS=false
 NVIDIA_ACCESS_COUNT=0
 NVIDIA_DEVICE_COUNT=0
@@ -184,7 +163,6 @@ for dev in /dev/nvidia*; do
     fi
 done
 
-# Summary of device access
 if [ $DRI_DEVICE_COUNT -gt 0 ]; then
     if [ $DRI_ACCESS_COUNT -eq $DRI_DEVICE_COUNT ]; then
         echo "✅ User $POSTGRES_USER has access to all DRI devices ($DRI_ACCESS_COUNT/$DRI_DEVICE_COUNT)"
@@ -209,7 +187,6 @@ if [ $NVIDIA_DEVICE_COUNT -gt 0 ]; then
     fi
 fi
 
-# Check for traditional group memberships (as additional information)
 USER_IN_VIDEO_GROUP=false
 USER_IN_RENDER_GROUP=false
 
@@ -227,11 +204,8 @@ if [ -n "$RENDER_GID" ]; then
     fi
 fi
 
-# Check if NVIDIA Container Toolkit is present through environment or CLI tool
-# IMPORTANT: Only mark as found if both env vars AND actual NVIDIA devices exist
 if [ "$NVIDIA_FOUND" = true ] && command -v nvidia-container-cli >/dev/null 2>&1; then
     NVIDIA_CONTAINER_TOOLKIT_FOUND=true
-# Check for environment variables set by NVIDIA Container Runtime, but only if NVIDIA hardware exists
 elif [ "$NVIDIA_FOUND" = true ] && [ -n "$NVIDIA_VISIBLE_DEVICES" ] && [ -n "$NVIDIA_DRIVER_CAPABILITIES" ]; then
     NVIDIA_CONTAINER_TOOLKIT_FOUND=true
     echo "✅ NVIDIA Container Toolkit detected (via environment variables)."
@@ -240,15 +214,11 @@ elif [ -n "$NVIDIA_VISIBLE_DEVICES" ] && [ -n "$NVIDIA_DRIVER_CAPABILITIES" ] &&
     NVIDIA_ENV_MISMATCH=true
 fi
 
-# Removed duplicate video group checks here - consolidated into the earlier checks that include GID
 
-# Check NVIDIA Container Toolkit support
 echo "🔍 Checking NVIDIA container runtime support..."
 
-# More reliable detection of NVIDIA Container Runtime
 NVIDIA_RUNTIME_ACTIVE=false
 
-# Method 1: Check for nvidia-container-cli tool
 if command -v nvidia-container-cli >/dev/null 2>&1; then
     NVIDIA_RUNTIME_ACTIVE=true
     echo "✅ NVIDIA Container Runtime detected (nvidia-container-cli found)."
@@ -260,19 +230,16 @@ if command -v nvidia-container-cli >/dev/null 2>&1; then
     fi
 fi
 
-# Method 2: Check for NVIDIA Container Runtime specific files
 if [ -e "/dev/.nv" ] || [ -e "/.nv" ] || [ -e "/.nvidia-container-runtime" ]; then
     NVIDIA_RUNTIME_ACTIVE=true
     echo "✅ NVIDIA Container Runtime files detected."
 fi
 
-# Method 3: Check cgroup information for NVIDIA
 if grep -q "nvidia" /proc/self/cgroup 2>/dev/null; then
     NVIDIA_RUNTIME_ACTIVE=true
     echo "✅ NVIDIA Container Runtime cgroups detected."
 fi
 
-# Final verdict based on hardware AND runtime with improved messaging
 if [ "$NVIDIA_FOUND" = true ] && ([ "$NVIDIA_RUNTIME_ACTIVE" = true ] || [ "$NVIDIA_CONTAINER_TOOLKIT_FOUND" = true ]); then
     echo "✅ NVIDIA Container Runtime is properly configured with hardware access."
 elif [ "$NVIDIA_FOUND" = true ] && [ "$NVIDIA_RUNTIME_ACTIVE" = false ] && [ "$NVIDIA_CONTAINER_TOOLKIT_FOUND" = false ]; then
@@ -291,7 +258,6 @@ else
     echo "⚠️ No GPU acceleration devices detected. CPU-only transcoding will be used."
 fi
 
-# Run nvidia-smi if available
 if command -v nvidia-smi >/dev/null 2>&1; then
     echo "🔍 Running nvidia-smi to verify GPU visibility..."
     if nvidia-smi >/dev/null 2>&1; then
@@ -304,10 +270,8 @@ else
     echo "ℹ️ nvidia-smi not installed or not in PATH."
 fi
 
-# Show relevant environment variables with contextual suggestions
 echo "🔍 Checking GPU-related environment variables..."
 
-# Set flags based on device detection
 DRI_DEVICES_FOUND=false
 for dev in /dev/dri/renderD* /dev/dri/card*; do
     if [ -e "$dev" ];then
@@ -316,18 +280,14 @@ for dev in /dev/dri/renderD* /dev/dri/card*; do
     fi
 done
 
-# Give contextual suggestions based on detected hardware
 if [ "$DRI_DEVICES_FOUND" = true ]; then
-    # Detect Intel/AMD GPU model - skip this if we already detected GPUs earlier
     if [ "$NVIDIA_GPU_IN_LSPCI" = false ] && [ "$INTEL_GPU_IN_LSPCI" = false ] && [ "$AMD_GPU_IN_LSPCI" = false ] && command -v lspci >/dev/null 2>&1; then
         GPU_INFO=$(lspci -nn | grep -i "VGA\|Display" | head -1)
         if [ -n "$GPU_INFO" ]; then
             echo "🔍 Detected GPU: $GPU_INFO"
-            # Extract model for cleaner display in summary
             GPU_MODEL=$(echo "$GPU_INFO" | sed -E 's/.*: (.*) \[.*/\1/' | sed 's/Corporation //' | sed 's/Technologies //')
         fi
     else
-        # Use already detected GPU model info
         if [ "$NVIDIA_GPU_IN_LSPCI" = true ]; then
             GPU_MODEL=$NVIDIA_MODEL
         elif [ "$INTEL_GPU_IN_LSPCI" = true ]; then
@@ -340,23 +300,18 @@ if [ "$DRI_DEVICES_FOUND" = true ]; then
     if [ -n "$GPU_MODEL" ]; then
         echo "🔍 GPU model: $GPU_MODEL"
     fi
-    # Check for LIBVA_DRIVER_NAME environment variable
     if [ -n "$LIBVA_DRIVER_NAME" ]; then
         echo "ℹ️ LIBVA_DRIVER_NAME is set to '$LIBVA_DRIVER_NAME'"
         echo "   Note: If you experience issues with hardware acceleration, try removing this"
         echo "   environment variable to let the system auto-detect the appropriate driver."
     else
-        # Check if we can detect the GPU type
         if command -v lspci >/dev/null 2>&1; then
             echo "ℹ️ VAAPI driver auto-detection is usually reliable. Settings below only needed if you experience issues."
 
-            # Create variables to store recommended driver and supported methods
             INTEL_RECOMMENDED_DRIVER=""
             INTEL_SUPPORTS_QSV=false
 
-            # Use the Intel model information we already captured
             if [ "$INTEL_GPU_IN_LSPCI" = true ] && [ -n "$INTEL_MODEL" ]; then
-                # Check for newer Intel generations that use iHD
                 if echo "$INTEL_MODEL" | grep -q -E "Arc|Xe|Alchemist|Tiger|Alder|Raptor|Meteor|Gen1[2-9]"; then
                     echo "💡 Detected Intel GPU that supports iHD (e.g. Gen12+/Arc/Xe)"
                     echo "   Recommended: LIBVA_DRIVER_NAME=iHD"
@@ -375,16 +330,14 @@ if [ "$DRI_DEVICES_FOUND" = true ]; then
                     echo "   Recommended: Set LIBVA_DRIVER_NAME=i965"
                     echo "   Note: Only set this environment variable if hardware acceleration doesn't work by default"
                     INTEL_RECOMMENDED_DRIVER="i965"
-                    # Older Intel GPUs support QSV through i965 driver but with more limitations
                     INTEL_SUPPORTS_QSV=false
                 else
-                    # Generic Intel case - we're not fully confident in our recommendation
                     echo "💡 Unable to definitively identify Intel GPU generation"
                     echo "   Try auto-detection first (no environment variable)"
                     echo "   If issues occur: Try LIBVA_DRIVER_NAME=iHD first (newer GPUs)"
                     echo "   If that fails: Try LIBVA_DRIVER_NAME=i965 (older GPUs)"
-                    INTEL_RECOMMENDED_DRIVER="unknown" # Mark as unknown rather than assuming
-                    INTEL_SUPPORTS_QSV="maybe" # Mark as maybe instead of assuming true
+                    INTEL_RECOMMENDED_DRIVER="unknown"
+                    INTEL_SUPPORTS_QSV="maybe"
                 fi
             elif [ "$AMD_GPU_IN_LSPCI" = true ]; then
                 echo "💡 If auto-detection fails: Set LIBVA_DRIVER_NAME=radeonsi for AMD GPUs"
@@ -403,32 +356,25 @@ if [ "$DRI_DEVICES_FOUND" = true ]; then
     fi
 fi
 
-# Check FFmpeg hardware acceleration support
 echo "🔍 Checking FFmpeg hardware acceleration capabilities..."
 if command -v ffmpeg >/dev/null 2>&1; then
     HWACCEL=$(ffmpeg -hide_banner -hwaccels 2>/dev/null | grep -v "Hardware acceleration methods:" || echo "None found")
 
-    # Initialize variables to store compatible and missing methods
     COMPATIBLE_METHODS=""
     MISSING_METHODS=""
 
-    # Format the list of hardware acceleration methods in a more readable way
     echo "🔍 Available FFmpeg hardware acceleration methods:"
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-    # Process the list into a more readable format with relevance indicators
     if [ -n "$HWACCEL" ] && [ "$HWACCEL" != "None found" ]; then
-        # First, show methods compatible with detected hardware
         echo "  📌 Compatible with your hardware:"
         COMPATIBLE_FOUND=false
 
         for method in $HWACCEL; do
-            # Skip if it's just the header line or empty
             if [ "$method" = "Hardware" ] || [ -z "$method" ]; then
                 continue
             fi
 
-            # Check if this method is relevant to detected hardware
             IS_COMPATIBLE=false
             DESCRIPTION=""
 
@@ -447,7 +393,6 @@ if command -v ffmpeg >/dev/null 2>&1; then
                 fi
             fi
 
-            # Display compatible methods and store for summary
             if [ "$IS_COMPATIBLE" = true ]; then
                 COMPATIBLE_FOUND=true
                 COMPATIBLE_METHODS="$COMPATIBLE_METHODS $method"
@@ -459,17 +404,14 @@ if command -v ffmpeg >/dev/null 2>&1; then
             echo "    ❌ No compatible acceleration methods found for your hardware"
         fi
 
-        # Then show all other available methods
         echo "  📌 Other available methods (not compatible with detected hardware):"
         OTHER_FOUND=false
 
         for method in $HWACCEL; do
-            # Skip if it's just the header line or empty
             if [ "$method" = "Hardware" ] || [ -z "$method" ]; then
                 continue
             fi
 
-            # Check if this method is relevant to detected hardware
             IS_COMPATIBLE=false
 
             if [ "$NVIDIA_FOUND" = true ] && [[ "$method" =~ ^(cuda|cuvid|nvenc|nvdec)$ ]]; then
@@ -480,7 +422,6 @@ if command -v ffmpeg >/dev/null 2>&1; then
                 IS_COMPATIBLE=true
             fi
 
-            # Display other methods that aren't compatible
             if [ "$IS_COMPATIBLE" = false ]; then
                 OTHER_FOUND=true
                 echo "    ℹ️ $method"
@@ -491,13 +432,11 @@ if command -v ffmpeg >/dev/null 2>&1; then
             echo "    None"
         fi
 
-        # Show expected methods that are missing
         echo "  📌 Missing methods that should be available for your hardware:"
         MISSING_FOUND=false
 
-        # Check for NVIDIA methods if NVIDIA GPU is detected
         if [ "$NVIDIA_FOUND" = true ]; then
-            EXPECTED_NVIDIA="cuda" # cuvid nvenc nvdec" keeping these in case future support is added
+            EXPECTED_NVIDIA="cuda"
             for method in $EXPECTED_NVIDIA; do
                 if ! echo "$HWACCEL" | grep -q "$method"; then
                     MISSING_FOUND=true
@@ -507,7 +446,6 @@ if command -v ffmpeg >/dev/null 2>&1; then
             done
         fi
 
-        # Check for Intel methods if Intel GPU is detected
         if [ "$INTEL_GPU_IN_LSPCI" = true ] && [ "$DRI_DEVICES_FOUND" = true ]; then
             if [ "$INTEL_SUPPORTS_QSV" = true ] && ! echo "$HWACCEL" | grep -q "qsv"; then
                 MISSING_FOUND=true
@@ -522,7 +460,6 @@ if command -v ffmpeg >/dev/null 2>&1; then
             fi
         fi
 
-        # Check for AMD methods if AMD GPU is detected
         if [ "$AMD_GPU_IN_LSPCI" = true ] && [ "$DRI_DEVICES_FOUND" = true ]; then
             if ! echo "$HWACCEL" | grep -q "vaapi"; then
                 MISSING_FOUND=true
@@ -539,18 +476,15 @@ if command -v ffmpeg >/dev/null 2>&1; then
     fi
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-    # Show hardware-appropriate method summary using the already gathered information
     if [ -n "$COMPATIBLE_METHODS" ]; then
         echo "✅ Hardware-appropriate acceleration methods available:$COMPATIBLE_METHODS"
     fi
 
-    # Show missing expected methods
     if [ -n "$MISSING_METHODS" ]; then
         log_line WARNING "⚠️ Expected acceleration methods not found:$MISSING_METHODS"
         echo "   This might indicate missing libraries or improper driver configuration."
     fi
 
-    # Display specific cases of interest (simplify using previously captured information)
     if [ "$NVIDIA_FOUND" = true ] && ! echo "$COMPATIBLE_METHODS" | grep -q "cuda\|nvenc\|cuvid"; then
         log_line WARNING "⚠️ NVIDIA GPU detected but no NVIDIA acceleration methods available."
         echo "   Ensure ffmpeg is built with NVIDIA support and required libraries are installed."
@@ -565,10 +499,8 @@ else
     log_line WARNING "⚠️ FFmpeg not found in PATH."
 fi
 
-# Provide a final summary of the hardware acceleration setup
 echo "📋 ===================== SUMMARY ====================="
 
-# Identify which GPU type is active and working
 if [ "$NVIDIA_FOUND" = true ] && (nvidia-smi >/dev/null 2>&1 || [ -n "$NVIDIA_VISIBLE_DEVICES" ]); then
     if [ -n "$NVIDIA_MODEL" ]; then
         echo "🔰 NVIDIA GPU: $NVIDIA_MODEL"
@@ -586,7 +518,6 @@ if [ "$NVIDIA_FOUND" = true ] && (nvidia-smi >/dev/null 2>&1 || [ -n "$NVIDIA_VI
         echo "⚠️ NVIDIA setup method: DIRECT DEVICE MAPPING (functional but not optimal)"
     fi
 
-    # Add device accessibility status
     if [ $NVIDIA_DEVICE_COUNT -gt 0 ]; then
         if [ $NVIDIA_ACCESS_COUNT -eq $NVIDIA_DEVICE_COUNT ]; then
             echo "✅ Device access: ALL NVIDIA DEVICES ACCESSIBLE ($NVIDIA_ACCESS_COUNT/$NVIDIA_DEVICE_COUNT)"
@@ -596,11 +527,9 @@ if [ "$NVIDIA_FOUND" = true ] && (nvidia-smi >/dev/null 2>&1 || [ -n "$NVIDIA_VI
         fi
     fi
 
-    # Display FFmpeg NVIDIA acceleration methods in more detail
     if echo "$COMPATIBLE_METHODS" | grep -q "cuda\|nvenc\|cuvid"; then
         echo "✅ FFmpeg NVIDIA acceleration: AVAILABLE"
 
-        # Show detailed breakdown of available NVIDIA methods
         NVIDIA_METHODS=$(echo "$COMPATIBLE_METHODS" | grep -o '\(cuda\|cuvid\|nvenc\|nvdec\)')
         echo "   Available NVIDIA methods: $NVIDIA_METHODS"
         echo "   Recommended for: Video transcoding with NVIDIA GPUs"
@@ -611,7 +540,6 @@ if [ "$NVIDIA_FOUND" = true ] && (nvidia-smi >/dev/null 2>&1 || [ -n "$NVIDIA_VI
         fi
     fi
 elif [ "$NVIDIA_GPU_IN_LSPCI" = true ] && [ "$DRI_DEVICES_FOUND" = true ]; then
-    # NVIDIA through DRI only (suboptimal but possible)
     if [ -n "$NVIDIA_MODEL" ]; then
         echo "🔰 NVIDIA GPU: $NVIDIA_MODEL (SUBOPTIMALLY CONFIGURED)"
     else
@@ -621,7 +549,6 @@ elif [ "$NVIDIA_GPU_IN_LSPCI" = true ] && [ "$DRI_DEVICES_FOUND" = true ]; then
     echo "   - VAAPI acceleration may work for some tasks"
     echo "   - NVENC/CUDA acceleration is NOT available"
 
-    # Add device accessibility status
     if [ $DRI_DEVICE_COUNT -gt 0 ]; then
         if [ $DRI_ACCESS_COUNT -eq $DRI_DEVICE_COUNT ]; then
             echo "✅ Device access: ALL DRI DEVICES ACCESSIBLE ($DRI_ACCESS_COUNT/$DRI_DEVICE_COUNT)"
@@ -648,7 +575,6 @@ elif [ "$NVIDIA_GPU_IN_LSPCI" = true ] && [ "$DRI_DEVICES_FOUND" = true ]; then
         log_line WARNING "⚠️ FFmpeg VAAPI acceleration: NOT DETECTED"
     fi
 elif [ "$DRI_DEVICES_FOUND" = true ]; then
-    # Intel/AMD detection with model if available
     if [ -n "$GPU_MODEL" ]; then
         echo "🔰 GPU: $GPU_MODEL"
     elif [ -n "$LIBVA_DRIVER_NAME" ]; then
@@ -659,7 +585,6 @@ elif [ "$DRI_DEVICES_FOUND" = true ]; then
         echo "   couldn't identify specific model. This doesn't necessarily indicate a problem."
     fi
 
-    # Add device accessibility status
     if [ $DRI_DEVICE_COUNT -gt 0 ]; then
         if [ $DRI_ACCESS_COUNT -eq $DRI_DEVICE_COUNT ]; then
             echo "✅ Device access: ALL DRI DEVICES ACCESSIBLE ($DRI_ACCESS_COUNT/$DRI_DEVICE_COUNT)"
@@ -670,14 +595,11 @@ elif [ "$DRI_DEVICES_FOUND" = true ]; then
         fi
     fi
 
-    # Display FFmpeg VAAPI acceleration method with more details
     if echo "$COMPATIBLE_METHODS" | grep -q "vaapi"; then
         echo "✅ FFmpeg VAAPI acceleration: AVAILABLE"
 
-        # Add recommended usage information
         echo "   Recommended for: General video transcoding with Intel/AMD GPUs"
 
-        # Add recommended driver information for Intel GPUs
         if [ "$INTEL_GPU_IN_LSPCI" = true ] && [ -n "$INTEL_RECOMMENDED_DRIVER" ]; then
             if [ "$INTEL_RECOMMENDED_DRIVER" = "unknown" ]; then
                 echo "ℹ️ Uncertain about recommended VAAPI driver for this Intel GPU"

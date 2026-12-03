@@ -1,4 +1,3 @@
-# core/models.py
 
 import logging
 import os
@@ -110,7 +109,6 @@ class StreamProfile(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        # user_agent is the profile's request header, not the stream command.
         _enforce_locked_profile(self, {"user_agent"})
         super().save(*args, **kwargs)
 
@@ -132,11 +130,10 @@ class StreamProfile(models.Model):
                         f"Cannot modify {field_name} on a protected profile."
                     )
 
-                # Ensure user_agent ForeignKey updates correctly
                 if field_name == "user_agent" and isinstance(
                     new_value, cls._meta.get_field("user_agent").related_model
                 ):
-                    new_value = new_value.pk  # Convert object to ID if needed
+                    new_value = new_value.pk
 
                 setattr(instance, field_name, new_value)
 
@@ -173,16 +170,14 @@ class StreamProfile(models.Model):
             "{tvgId}": tvg_id if tvg_id else "",
         }
 
-        # Split the command and iterate through each part to apply replacements
         cmd = [self.command] + [
             self._replace_in_part(part, replacements)
-            for part in shlex_split(self.parameters) # use shlex to handle quoted strings
+            for part in shlex_split(self.parameters)
         ]
 
         return cmd
 
     def _replace_in_part(self, part, replacements):
-        # Iterate through the replacements and replace each part of the string
         for key, value in replacements.items():
             part = part.replace(key, value)
         return part
@@ -251,7 +246,6 @@ def scrub_output_profile_id(profile_id):
     except (TypeError, ValueError):
         return
 
-    # Match int or string forms stored in JSON.
     users = User.objects.exclude(custom_properties=None).filter(
         Q(**{f"custom_properties__{USER_OUTPUT_PROFILE_PROP_KEY}": profile_id_int})
         | Q(**{f"custom_properties__{USER_OUTPUT_PROFILE_PROP_KEY}": str(profile_id_int)})
@@ -284,7 +278,6 @@ def scrub_output_profile_id(profile_id):
         )
 
 
-# Setting group keys
 STREAM_SETTINGS_KEY = "stream_settings"
 DVR_SETTINGS_KEY = "dvr_settings"
 BACKUP_SETTINGS_KEY = "backup_settings"
@@ -292,7 +285,6 @@ PROXY_SETTINGS_KEY = "proxy_settings"
 NETWORK_ACCESS_KEY = "network_access"
 SYSTEM_SETTINGS_KEY = "system_settings"
 EPG_SETTINGS_KEY = "epg_settings"
-# Guide-history defaults. Every day limit is clamped to 0..EPG_DAYS_LIMIT.
 EPG_HISTORY_MIN_DAYS_DEFAULT = 1
 EPG_HISTORY_MAX_DAYS_DEFAULT = 30
 EPG_DAYS_LIMIT = 365
@@ -303,26 +295,15 @@ EpgHistoryPolicy = namedtuple(
 USER_LIMITS_SETTINGS_KEY = "user_limit_settings"
 REVERSE_PROXY_AUTH_KEY = "reverse_proxy_auth"
 
-# Redis cache for CoreSettings JSON groups. Primary invalidation is post_save /
-# post_delete; TTL is a safety net if a writer bypasses signals.
-# A version key is bumped on invalidate so a concurrent miss cannot re-poison
-# Redis with a stale DB snapshot after delete.
 _GROUP_CACHE_PREFIX = "coresettings:group:"
 _GROUP_CACHE_VER_PREFIX = "coresettings:groupver:"
 _GROUP_CACHE_TTL_SECONDS = 300
 
-# Resolved default User-Agent string. Invalidated when stream settings change
-# or any UserAgent row is saved/deleted.
 _DEFAULT_USER_AGENT_CACHE_KEY = "coresettings:default_user_agent"
 _DEFAULT_USER_AGENT_CACHE_VER_KEY = "coresettings:default_user_agent:ver"
 
-# Locked Redirect StreamProfile primary key. Stable once seeded; TTL is a
-# safety net. Empty string in cache means "not found" (distinct from miss).
 _REDIRECT_STREAM_PROFILE_ID_CACHE_KEY = "coresettings:redirect_stream_profile_id"
 
-# Connectivity / timeout only. ResponseError (WRONGTYPE) and similar must still
-# propagate. Note: redis-py's AuthenticationError / AuthorizationError subclass
-# ConnectionError, so helpers re-raise those after the catch.
 _GROUP_CACHE_BACKEND_ERRORS = (
     RedisConnectionError,
     RedisTimeoutError,
@@ -332,16 +313,11 @@ _GROUP_CACHE_BACKEND_ERRORS = (
 )
 _GROUP_CACHE_RERAISE_ERRORS = (RedisAuthenticationError, RedisAuthorizationError)
 
-# Distinct from a normal cache miss (None) so version-guard compares never
-# collapse to None == None after a backend failure.
 _CACHE_BACKEND_ERROR = object()
 
 _GROUP_CACHE_ERROR_LOG_INTERVAL_SECONDS = 60
 _last_group_cache_error_log_at = 0.0
 
-# Opt out of the settings Redis cache and read Postgres instead. The AIO
-# entrypoint sets this for migrate (Redis is not up yet); other callers can
-# set it whenever they need the same bypass.
 _SKIP_REDIS_CACHE_ENV = "DISPATCHARR_SKIP_REDIS_CACHE"
 
 
@@ -448,8 +424,6 @@ class CoreSettings(models.Model):
     def invalidate_default_user_agent_cache(cls):
         """Drop the cached default User-Agent string (all workers share Redis)."""
         cls._cache_delete(_DEFAULT_USER_AGENT_CACHE_KEY)
-        # Monotonic bump so an in-flight miss fill skips cache.set.
-        # timeout=None: never expire (version must outlive the string entry).
         cls._cache_set(
             _DEFAULT_USER_AGENT_CACHE_VER_KEY, time.time_ns(), timeout=None
         )
@@ -458,14 +432,10 @@ class CoreSettings(models.Model):
     def invalidate_group_cache(cls, key):
         """Drop the cached JSON for a settings group (all workers share Redis)."""
         cls._cache_delete(cls.group_cache_key(key))
-        # Monotonic bump so in-flight _get_group fills skip cache.set.
-        # timeout=None: never expire (version must outlive group entries).
         cls._cache_set(cls.group_cache_ver_key(key), time.time_ns(), timeout=None)
         if key == STREAM_SETTINGS_KEY:
-            # Default UA id lives in stream settings; drop the resolved string.
             cls.invalidate_default_user_agent_cache()
         if key == PROXY_SETTINGS_KEY:
-            # Proxy workers also keep a short process-local copy.
             try:
                 from apps.proxy.config import BaseConfig
 
@@ -484,7 +454,6 @@ class CoreSettings(models.Model):
             value = defaults
         return value
 
-    # Helper methods to get/set grouped settings
     @classmethod
     def _get_group(cls, key, defaults=None):
         """Get a settings group, returning defaults if not found.
@@ -505,8 +474,6 @@ class CoreSettings(models.Model):
         if isinstance(cached, dict):
             return copy.deepcopy(cached)
 
-        # Backend errors are not normal misses: read DB and skip fill so a
-        # flapping backend cannot collapse the version guard to None == None.
         if cached is _CACHE_BACKEND_ERROR:
             return copy.deepcopy(cls._load_group_value(key, defaults))
 
@@ -516,8 +483,6 @@ class CoreSettings(models.Model):
 
         value = copy.deepcopy(cls._load_group_value(key, defaults))
 
-        # Skip fill if an invalidate landed during the DB read (avoids
-        # re-caching a stale snapshot for the full TTL).
         ver_after = cls._cache_get(ver_key)
         if ver_after is _CACHE_BACKEND_ERROR or ver_after != ver_before:
             return value
@@ -538,7 +503,6 @@ class CoreSettings(models.Model):
         obj.save()
         return current
 
-    # Stream Settings
     @classmethod
     def get_stream_settings(cls):
         """Get all stream-related settings."""
@@ -601,7 +565,6 @@ class CoreSettings(models.Model):
         if isinstance(cached, str) and cached:
             return cached
 
-        # Backend errors are not normal misses: resolve and skip fill.
         if cached is _CACHE_BACKEND_ERROR:
             return cls._load_default_user_agent_string()
 
@@ -611,7 +574,6 @@ class CoreSettings(models.Model):
 
         value = cls._load_default_user_agent_string()
 
-        # Skip fill if an invalidate landed during the DB read.
         ver_after = cls._cache_get(_DEFAULT_USER_AGENT_CACHE_VER_KEY)
         if ver_after is _CACHE_BACKEND_ERROR or ver_after != ver_before:
             return value
@@ -646,7 +608,6 @@ class CoreSettings(models.Model):
         cached = cls._cache_get(_REDIRECT_STREAM_PROFILE_ID_CACHE_KEY)
         if cached is _CACHE_BACKEND_ERROR:
             return cls._load_redirect_stream_profile_id()
-        # Hit: int/str id, or "" sentinel for not found. Miss is None.
         if cached is not None:
             if cached == "":
                 return None
@@ -697,7 +658,6 @@ class CoreSettings(models.Model):
     def get_auto_import_mapped_files(cls):
         return cls.get_system_settings().get("auto_import_mapped_files")
 
-    # EPG Settings
     @classmethod
     def get_epg_settings(cls):
         """Get all EPG-related settings."""
@@ -758,7 +718,6 @@ class CoreSettings(models.Model):
     def get_epg_match_ignore_custom(cls):
         return cls._safe_string_list(cls.get_epg_settings().get("epg_match_ignore_custom", []))
 
-    # DVR Settings
     @classmethod
     def get_dvr_settings(cls):
         """Get all DVR-related settings."""
@@ -810,7 +769,6 @@ class CoreSettings(models.Model):
     @classmethod
     def get_dvr_comskip_hw_accel(cls):
         hw = cls.get_dvr_settings().get("comskip_hw_accel", "none")
-        # Legacy "qsv" never worked with the bundled binary; treat as hwassist.
         if hw == "qsv":
             return "hwassist"
         return hw if hw in ("none", "cuvid", "hwassist") else "none"
@@ -846,7 +804,6 @@ class CoreSettings(models.Model):
         cls._update_group(DVR_SETTINGS_KEY, "DVR Settings", {"series_rules": clean})
         return clean
 
-    # Proxy Settings
     @classmethod
     def get_proxy_settings(cls):
         """Get proxy settings."""
@@ -870,7 +827,6 @@ class CoreSettings(models.Model):
         """CIDR allowlists per endpoint type (UI, STREAMS, XC_API, M3U_EPG, ...)."""
         return cls._get_group(NETWORK_ACCESS_KEY, {})
 
-    # Reverse Proxy Auth
     @classmethod
     def get_reverse_proxy_auth_settings(cls):
         """Header-based sign-in handed off by a trusted reverse proxy."""
@@ -879,7 +835,6 @@ class CoreSettings(models.Model):
             "header": "",
         })
 
-    # System Settings
     @classmethod
     def get_system_settings(cls):
         """Get all system-related settings."""
@@ -899,7 +854,6 @@ class CoreSettings(models.Model):
     @classmethod
     def get_catchup_enabled(cls):
         """Whether catch-up / timeshift is enabled system-wide (default True)."""
-        # Stored as a JSON boolean by System Settings; default on when unset.
         return cls.get_system_settings().get("catchup_enabled", True) is not False
 
     @classmethod
@@ -1026,8 +980,6 @@ class SystemNotification(models.Model):
         DEVELOPER = 'developer', 'Developer Notification'
         PLUGIN_MANIFEST = 'plugin_manifest', 'Plugin System Notification'
 
-    # Unique identifier for the notification (e.g., 'version-0.19.0', 'setting-proxy-buffer')
-    # This allows deduplication and targeted dismissals
     notification_key = models.CharField(max_length=255, unique=True, db_index=True)
 
     notification_type = models.CharField(
@@ -1042,7 +994,6 @@ class SystemNotification(models.Model):
         default=Priority.NORMAL
     )
 
-    # Source of the notification (system-generated vs developer-defined)
     source = models.CharField(
         max_length=20,
         choices=Source.choices,
@@ -1053,16 +1004,12 @@ class SystemNotification(models.Model):
     title = models.CharField(max_length=255)
     message = models.TextField()
 
-    # Optional action data (e.g., setting key/value for recommendations, release URL for versions)
     action_data = models.JSONField(default=dict, blank=True)
 
-    # Whether this notification is currently active
     is_active = models.BooleanField(default=True, db_index=True)
 
-    # Admin-only notifications require admin privileges to view
     admin_only = models.BooleanField(default=False)
 
-    # Auto-expire after this date (null = never expires)
     expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1141,7 +1088,6 @@ class NotificationDismissal(models.Model):
     )
     dismissed_at = models.DateTimeField(auto_now_add=True)
 
-    # Optional: track if user accepted/applied the recommendation
     action_taken = models.CharField(max_length=50, blank=True, null=True)
 
     class Meta:

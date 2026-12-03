@@ -1,4 +1,4 @@
-// Modal.js
+
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   TextInput,
@@ -29,8 +29,6 @@ import { showNotification } from '../../utils/notificationUtils.js';
 import API from '../../api.js';
 import useEPGsStore from '../../store/epgs';
 
-// Countries are fetched with lineups from the backend on component mount.
-// Fallback list used if the API call fails.
 const SD_COUNTRIES_FALLBACK = [
   { value: 'USA', label: 'United States' },
   { value: 'CAN', label: 'Canada' },
@@ -58,8 +56,6 @@ const mapSDCountries = (data) => {
   return mapped.length > 0 ? mapped : null;
 };
 
-// ESPN HD logo previews — packaged as static URLs so no API call is needed.
-// These are publicly accessible S3 URLs that don't require authentication.
 const SD_LOGO_PREVIEW_BASE =
   'https://schedulesdirect-api20141201-logos.s3.dualstack.us-east-1.amazonaws.com/stationLogos/s32645';
 const SD_LOGO_STYLES = [
@@ -115,7 +111,6 @@ const SD_POSTER_STYLES = [
 const autoApplyEpgLogosEnabled = (customProperties) =>
   !!(customProperties || {}).auto_apply_epg_logos;
 
-// ─── Auto-apply EPG logos (XMLTV + SD) ─────────────────────────────────────
 const AutoApplyEpgLogosSwitch = ({
   sourceId,
   customProperties,
@@ -158,7 +153,6 @@ const AutoApplyEpgLogosSwitch = ({
   );
 };
 
-// ─── SD Settings: Logo style selector + Poster toggle ───────────────────────
 const SDSettings = ({ sourceId, customProperties }) => {
   const storeCustomProps = useEPGsStore((s) =>
     sourceId ? s.epgs[sourceId]?.custom_properties : null
@@ -175,7 +169,6 @@ const SDSettings = ({ sourceId, customProperties }) => {
   );
   const [saving, setSaving] = useState(false);
 
-  // Sync from store (preferred) or parent props when the form opens or settings save
   useEffect(() => {
     const newCp = storeCustomProps || customProperties || {};
     setLogoStyle(newCp.logo_style || 'dark');
@@ -308,7 +301,6 @@ const SDSettings = ({ sourceId, customProperties }) => {
   );
 };
 
-// ─── SD Lineup Manager ─────────────────────────────────────────────────────
 const SDLineupManager = ({ sourceId }) => {
   const [countries, setCountries] = useState(SD_COUNTRIES_FALLBACK);
   const [activeLineups, setActiveLineups] = useState([]);
@@ -335,7 +327,7 @@ const SDLineupManager = ({ sourceId }) => {
         setLineupNotice(data.notice || null);
         const mappedCountries = mapSDCountries(data.countries);
         if (mappedCountries) setCountries(mappedCountries);
-        // Always update changesRemaining from server — includes null (unknown) and 0 (locked)
+
         if (data.changes_remaining !== undefined) {
           setChangesRemaining(data.changes_remaining);
         }
@@ -378,7 +370,6 @@ const SDLineupManager = ({ sourceId }) => {
       const result = await API.addSDLineup(sourceId, lineup.lineup);
       if (!result) return;
 
-      // Update changesRemaining from response
       if (
         result.changes_remaining !== undefined &&
         result.changes_remaining !== null
@@ -388,7 +379,7 @@ const SDLineupManager = ({ sourceId }) => {
 
       if (result.error === 'daily_limit_reached') {
         setChangesRemaining(0);
-        await fetchActiveLineups(); // reload to get reset_at from server
+        await fetchActiveLineups();
         return;
       }
 
@@ -480,7 +471,7 @@ const SDLineupManager = ({ sourceId }) => {
         </Badge>
       </Group>
 
-      {/* Active lineups */}
+      {}
       {loadingLineups ? (
         <Group justify="center" py="sm">
           <Loader size="sm" />
@@ -528,7 +519,7 @@ const SDLineupManager = ({ sourceId }) => {
         </Box>
       )}
 
-      {/* Search section */}
+      {}
       <Text size="xs" fw={500} c="dimmed" mb="xs" tt="uppercase">
         Add a lineup
       </Text>
@@ -682,7 +673,6 @@ const SDLineupManager = ({ sourceId }) => {
   );
 };
 
-// ─── Main EPG Form ──────────────────────────────────────────────────────────
 const EPG = ({ epg = null, isOpen, onClose }) => {
   const [sourceType, setSourceType] = useState('xmltv');
   const [scheduleType, setScheduleType] = useState('interval');
@@ -778,7 +768,7 @@ const EPG = ({ epg = null, isOpen, onClose }) => {
       setSavedEpgId(null);
       setSdCustomProps(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [epg]);
 
   const handleSourceTypeChange = (value) => {
@@ -812,7 +802,7 @@ const EPG = ({ epg = null, isOpen, onClose }) => {
       >
         <form onSubmit={form.onSubmit(onSubmit)}>
           <Group justify="space-between" align="top" wrap="nowrap">
-            {/* Left Column */}
+            {}
             <Stack gap="md" style={{ flex: 1, minWidth: 0 }}>
               <TextInput
                 id="name"

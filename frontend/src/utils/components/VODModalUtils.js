@@ -24,7 +24,6 @@ export const getTechnicalDetails = (selectedProvider, defaultVOD) => {
     };
   }
 
-  // Try movie/episode content first
   const content = selectedProvider.movie || selectedProvider.episode;
   if (content && hasValidTechnicalDetails(content)) {
     return {
@@ -34,7 +33,6 @@ export const getTechnicalDetails = (selectedProvider, defaultVOD) => {
     };
   }
 
-  // Try provider object directly
   if (hasValidTechnicalDetails(selectedProvider)) {
     return {
       bitrate: selectedProvider.bitrate,
@@ -43,7 +41,6 @@ export const getTechnicalDetails = (selectedProvider, defaultVOD) => {
     };
   }
 
-  // Try custom_properties.detailed_info
   const detailedInfo = extractFromDetailedInfo(
     selectedProvider.custom_properties
   );
@@ -51,7 +48,6 @@ export const getTechnicalDetails = (selectedProvider, defaultVOD) => {
     return detailedInfo;
   }
 
-  // Fallback to defaultVOD
   return {
     bitrate: defaultVOD?.bitrate,
     video: defaultVOD?.video,

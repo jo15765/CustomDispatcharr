@@ -96,7 +96,6 @@ class XCGetSeriesInfoTests(TestCase):
         return xc_get_series_info(request, self.user, str(series_id))
 
     def test_returns_all_active_provider_episodes(self):
-        # XC clients get a unified catalog across every provider of the series.
         info = self._info(self.series.id)
         self.assertIn(0, info['episodes'])
         self.assertIn(1, info['episodes'])
@@ -131,7 +130,6 @@ class XCGetSeriesInfoTests(TestCase):
         movie_image = info['episodes'][1][0]['info']['movie_image']
         self.assertIn('/api/vod/episodes/', movie_image)
         self.assertIn('kind=movie_image', movie_image)
-        # Proxied URL embeds a hash of the preferred (high-priority) source URL.
         from hashlib import md5
         expected_v = md5(b'https://cdn.example.com/high.jpg').hexdigest()[:8]
         self.assertIn(f'v={expected_v}', movie_image)
@@ -152,7 +150,7 @@ class XCGetSeriesInfoTests(TestCase):
                 container_extension='mkv',
             )
 
-        self._info(self.series.id)  # warm
+        self._info(self.series.id)
 
         with CaptureQueriesContext(connection) as ctx:
             info = self._info(self.series.id)
@@ -163,5 +161,4 @@ class XCGetSeriesInfoTests(TestCase):
             if 'from "vod_m3uepisoderelation"' in q['sql'].lower()
             or "from vod_m3uepisoderelation" in q['sql'].lower()
         ]
-        # One bulk relation fetch (episode list may JOIN the table separately).
         self.assertEqual(len(relation_queries), 1)

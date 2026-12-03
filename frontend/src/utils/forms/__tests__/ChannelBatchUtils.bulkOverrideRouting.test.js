@@ -1,8 +1,6 @@
-// @vitest-environment jsdom
+
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock API.bulkUpdateChannels so we can assert on the body shape the
-// helper sends. We're testing routing logic, not network behavior.
 vi.mock('../../../api.js', () => ({
   default: {
     bulkUpdateChannels: vi.fn(async (body) => ({ ok: true, body })),
@@ -19,10 +17,7 @@ describe('updateChannelsWithOverrideRouting (manual finding #4)', () => {
   });
 
   it('routes override-able fields to override.X for auto-created channels', async () => {
-    // User-reported: bulk-edit "name" on auto-channels lost the change
-    // on next sync because it wrote Channel.name (raw) instead of
-    // override.name. The Pencil indicator never appeared because no
-    // override row was created.
+
     const channelsById = {
       1: { id: 1, auto_created: true },
       2: { id: 2, auto_created: true },
@@ -91,8 +86,7 @@ describe('updateChannelsWithOverrideRouting (manual finding #4)', () => {
   });
 
   it('always-raw fields (hidden_from_output, user_level, is_adult) bypass override routing', async () => {
-    // hidden_from_output is a status flag, not a value override - it goes to
-    // Channel.hidden_from_output directly even on auto-created channels.
+
     const channelsById = {
       1: { id: 1, auto_created: true },
     };
@@ -108,13 +102,11 @@ describe('updateChannelsWithOverrideRouting (manual finding #4)', () => {
   });
 
   it('falls back to raw when channelsById lookup is missing the row', async () => {
-    // Defensive: if the channel store doesn't have the row (paginated
-    // off, recent creation), default behavior should not crash and
-    // should not silently drop the change.
+
     await updateChannelsWithOverrideRouting(
       [99],
       { name: 'Defensive' },
-      {} // empty lookup
+      {}
     );
     const body = API.bulkUpdateChannels.mock.calls[0][0];
     expect(body).toEqual([{ id: 99, name: 'Defensive' }]);

@@ -157,7 +157,6 @@ class DvrAccessApiTests(TestCase):
 
     def test_view_list_is_scoped_to_channel_profiles(self):
         profile = ChannelProfile.objects.create(name=f"dvr-prof-{uuid4().hex[:6]}")
-        # New profiles auto-get memberships for all channels; disable the other.
         ChannelProfileMembership.objects.filter(
             channel_profile=profile, channel=self.other_channel
         ).update(enabled=False)
@@ -294,7 +293,6 @@ class DvrAccessApiTests(TestCase):
         )
         self.assertEqual(denied.status_code, 403)
 
-        # In scope the gate passes; this recording simply has no file yet.
         in_scope = self.client.get(f"/api/channels/recordings/{self.recording.id}/file/")
         self.assertEqual(in_scope.status_code, 404)
 

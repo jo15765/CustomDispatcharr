@@ -2,7 +2,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Field } from '../Field';
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     TextInput: ({ label, description, value, onChange, type, placeholder }) => (
@@ -676,7 +675,7 @@ describe('Field', () => {
       render(<Field field={field} value="" onChange={mockOnChange} />);
 
       expect(screen.getByLabelText('Test')).toBeInTheDocument();
-      // No description should be present
+
     });
   });
 

@@ -38,7 +38,6 @@ export default {
   },
 };
 
-// Custom debounce hook
 export function useDebounce(value, delay = 500, callback = null) {
   const [debouncedValue, setDebouncedValue] = useState(value);
   const isFirstRender = useRef(true);
@@ -47,14 +46,13 @@ export function useDebounce(value, delay = 500, callback = null) {
   useEffect(() => {
     const currentValueStr = JSON.stringify(value);
 
-    // Skip if value hasn't actually changed (prevents unnecessary state updates)
     if (previousValueRef.current === currentValueStr) {
       return;
     }
 
     const handler = setTimeout(() => {
       setDebouncedValue(value);
-      // Only fire callback if not the first render
+
       if (callback && !isFirstRender.current) {
         callback();
       }
@@ -62,13 +60,12 @@ export function useDebounce(value, delay = 500, callback = null) {
       previousValueRef.current = currentValueStr;
     }, delay);
 
-    return () => clearTimeout(handler); // Cleanup timeout on unmount or value change
+    return () => clearTimeout(handler);
   }, [value, delay]);
 
   return debouncedValue;
 }
 
-// Format a failed API response for toast display.
 const ERROR_BODY_MAX_CHARS = 200;
 
 const STATUS_LABELS = {
@@ -156,7 +153,6 @@ export const formatApiError = (error) => {
   const text =
     typeof body === 'string' ? body.trim() : body == null ? '' : String(body);
 
-  // Sniff leading '<' only when Content-Type is missing.
   const contentType = (
     response?.headers?.get?.('content-type') || ''
   ).toLowerCase();
@@ -198,7 +194,7 @@ export const copyToClipboard = async (value, options = {}) => {
   let success = false;
 
   if (navigator.clipboard) {
-    // Modern method, using navigator.clipboard
+
     try {
       await navigator.clipboard.writeText(value);
       success = true;
@@ -208,7 +204,7 @@ export const copyToClipboard = async (value, options = {}) => {
   }
 
   if (!success) {
-    // Fallback method for environments without clipboard support
+
     try {
       const textarea = document.createElement('textarea');
       textarea.value = value;
@@ -223,7 +219,6 @@ export const copyToClipboard = async (value, options = {}) => {
     }
   }
 
-  // Show notification if enabled
   if (showNotification) {
     notifications.show({
       title: success ? successTitle : failureTitle,
@@ -239,7 +234,7 @@ export const setCustomProperty = (input, key, value, serialize = false) => {
   let obj;
 
   if (input == null) {
-    // matches null or undefined
+
     obj = {};
   } else if (typeof input === 'string') {
     try {
@@ -248,7 +243,7 @@ export const setCustomProperty = (input, key, value, serialize = false) => {
       obj = {};
     }
   } else if (typeof input === 'object' && !Array.isArray(input)) {
-    obj = { ...input }; // shallow copy
+    obj = { ...input };
   } else {
     obj = {};
   }

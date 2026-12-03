@@ -82,9 +82,6 @@ const LogoRowActions = ({ theme, row, editLogo, handleDeleteLogo }) => {
 const LogosTable = () => {
   const theme = useMantineTheme();
 
-  /**
-   * STORES
-   */
   const {
     logos,
     fetchAllLogos,
@@ -93,9 +90,6 @@ const LogosTable = () => {
     isLoading: storeLoading,
   } = useLogosStore();
 
-  /**
-   * useState
-   */
   const [selectedLogo, setSelectedLogo] = useState(null);
   const [logoModalOpen, setLogoModalOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -119,11 +113,10 @@ const LogosTable = () => {
   const [paginationString, setPaginationString] = useState('');
   const tableRef = React.useRef(null);
 
-  // Debounce the name filter
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedNameFilter(filters.name);
-    }, 300); // 300ms delay
+    }, 300);
 
     return () => clearTimeout(timer);
   }, [filters.name]);
@@ -132,25 +125,20 @@ const LogosTable = () => {
     return getFilteredLogos(logos, debouncedNameFilter, filters.used);
   }, [logos, debouncedNameFilter, filters.used]);
 
-  // Get paginated data
   const paginatedData = useMemo(() => {
     const startIndex = pagination.pageIndex * pagination.pageSize;
     const endIndex = startIndex + pagination.pageSize;
     return data.slice(startIndex, endIndex);
   }, [data, pagination.pageIndex, pagination.pageSize]);
 
-  // Calculate unused logos count
   const unusedLogosCount = useMemo(() => {
     const allLogos = Object.values(logos || {});
     return allLogos.filter((logo) => !logo.is_used).length;
   }, [logos]);
 
-  /**
-   * Functions
-   */
   const clearSelections = useCallback(() => {
     setSelectedRows(new Set());
-    // Clear table's internal selection state if table is initialized
+
     if (tableRef.current?.setSelectedTableIds) {
       tableRef.current.setSelectedTableIds([]);
     }
@@ -161,7 +149,7 @@ const LogosTable = () => {
       setIsLoading(true);
       try {
         await deleteLogo(id, deleteFile);
-        await fetchAllLogos(); // Refresh all logos to maintain full view
+        await fetchAllLogos();
         showNotification({
           title: 'Success',
           message: 'Logo deleted successfully',
@@ -178,7 +166,7 @@ const LogosTable = () => {
         setDeleteTarget(null);
         setLogoToDelete(null);
         setIsBulkDelete(false);
-        clearSelections(); // Clear selections
+        clearSelections();
         setIsLoading(false);
       }
     },
@@ -192,7 +180,7 @@ const LogosTable = () => {
       setIsLoading(true);
       try {
         await deleteLogos(Array.from(selectedRows), deleteFiles);
-        await fetchAllLogos(); // Refresh all logos to maintain full view
+        await fetchAllLogos();
 
         showNotification({
           title: 'Success',
@@ -208,7 +196,7 @@ const LogosTable = () => {
       } finally {
         setConfirmDeleteOpen(false);
         setIsBulkDelete(false);
-        clearSelections(); // Clear selections
+        clearSelections();
         setIsLoading(false);
       }
     },
@@ -232,7 +220,6 @@ const LogosTable = () => {
           color: 'green',
         });
 
-        // Force refresh all logos after cleanup to maintain full view
         await fetchAllLogos(true);
       } catch {
         showNotification({
@@ -243,7 +230,7 @@ const LogosTable = () => {
       } finally {
         setIsCleaningUp(false);
         setConfirmCleanupOpen(false);
-        clearSelections(); // Clear selections after cleanup
+        clearSelections();
       }
     },
     [fetchAllLogos, clearSelections]
@@ -302,12 +289,10 @@ const LogosTable = () => {
     setConfirmCleanupOpen(true);
   }, []);
 
-  // Clear selections when logos data changes (e.g., after filtering)
   useEffect(() => {
     clearSelections();
   }, [data.length, clearSelections]);
 
-  // Update pagination when pageSize changes
   useEffect(() => {
     setPagination((prev) => ({
       ...prev,
@@ -315,7 +300,6 @@ const LogosTable = () => {
     }));
   }, [pageSize]);
 
-  // Calculate pagination string
   useEffect(() => {
     const startItem = pagination.pageIndex * pagination.pageSize + 1;
     const endItem = Math.min(
@@ -325,14 +309,10 @@ const LogosTable = () => {
     setPaginationString(`${startItem} to ${endItem} of ${data.length}`);
   }, [pagination.pageIndex, pagination.pageSize, data.length]);
 
-  // Calculate page count
   const pageCount = useMemo(() => {
     return Math.ceil(data.length / pagination.pageSize);
   }, [data.length, pagination.pageSize]);
 
-  /**
-   * useMemo
-   */
   const columns = useMemo(
     () => [
       {
@@ -499,7 +479,7 @@ const LogosTable = () => {
   const closeLogoForm = () => {
     setSelectedLogo(null);
     setLogoModalOpen(false);
-    // Don't automatically refresh - only refresh if data was actually changed via onLogoSuccess
+
   };
 
   const onLogoSuccess = useCallback(
@@ -509,15 +489,14 @@ const LogosTable = () => {
       const { type, logo } = result;
 
       if (type === 'update' && logo) {
-        // For updates, just update the specific logo in the store
+
         updateLogo(logo);
       } else if ((type === 'create' || type === 'upload') && logo) {
-        // For creates, add the new logo to the store
-        // Note: uploads are handled automatically by API.uploadLogo, so this path is rarely used
+
         addLogo(logo);
       } else {
-        // Fallback: if we don't have logo data for some reason, refresh all
-        await fetchAllLogos(); // Use fetchAllLogos to maintain full view
+
+        await fetchAllLogos();
       }
     },
     [updateLogo, addLogo, fetchAllLogos]
@@ -541,7 +520,7 @@ const LogosTable = () => {
     setPagination((prev) => ({
       ...prev,
       pageSize: newPageSize,
-      pageIndex: 0, // Reset to first page
+      pageIndex: 0,
     }));
   };
 
@@ -560,13 +539,13 @@ const LogosTable = () => {
     columns,
     data: paginatedData,
     allRowIds: paginatedData.map((logo) => logo.id),
-    enablePagination: false, // Disable internal pagination since we're handling it manually
+    enablePagination: false,
     enableRowSelection: true,
     enableRowVirtualization: false,
     renderTopToolbar: false,
     manualSorting: false,
     manualFiltering: false,
-    manualPagination: true, // Enable manual pagination
+    manualPagination: true,
     onRowSelectionChange: onRowSelectionChange,
     headerCellRenderFns: {
       actions: renderHeaderCell,
@@ -577,7 +556,6 @@ const LogosTable = () => {
     },
   });
 
-  // Store table reference for clearing selections
   React.useEffect(() => {
     tableRef.current = table;
   }, [table]);
@@ -601,7 +579,7 @@ const LogosTable = () => {
               borderRadius: 'var(--mantine-radius-md)',
             }}
           >
-            {/* Top toolbar */}
+            {}
             <Box
               style={{
                 display: 'flex',
@@ -686,7 +664,7 @@ const LogosTable = () => {
               </Group>
             </Box>
 
-            {/* Table container */}
+            {}
             <Box
               style={{
                 position: 'relative',
@@ -706,7 +684,7 @@ const LogosTable = () => {
                 </div>
               </Box>
 
-              {/* Pagination Controls */}
+              {}
               <Box
                 style={{
                   position: 'sticky',

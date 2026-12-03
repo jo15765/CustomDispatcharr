@@ -23,8 +23,6 @@ import API from '../../../api.js';
 describe('M3uUtils', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── expDateFromPlaylist / expDateKey ───────────────────────────────────────
-
   describe('expDateFromPlaylist', () => {
     it('returns null for null, undefined, and empty string', () => {
       expect(expDateFromPlaylist(null)).toBeNull();
@@ -59,8 +57,6 @@ describe('M3uUtils', () => {
     });
   });
 
-  // ── updatePlaylist ─────────────────────────────────────────────────────────────
-
   describe('updatePlaylist', () => {
     it('calls API.updatePlaylist with merged id, values, and file', () => {
       const playlist = { id: 1 };
@@ -90,8 +86,6 @@ describe('M3uUtils', () => {
     });
   });
 
-  // ── addPlaylist ────────────────────────────────────────────────────────────────
-
   describe('addPlaylist', () => {
     it('calls API.addPlaylist with merged values and file', async () => {
       const file = new File([''], 'playlist.m3u');
@@ -114,8 +108,6 @@ describe('M3uUtils', () => {
     });
   });
 
-  // ── getPlaylist ────────────────────────────────────────────────────────────────
-
   describe('getPlaylist', () => {
     it('calls API.getPlaylist with the playlist id', async () => {
       API.getPlaylist.mockResolvedValue({ id: 3 });
@@ -130,8 +122,6 @@ describe('M3uUtils', () => {
     });
   });
 
-  // ── refreshPlaylist ────────────────────────────────────────────────────────────
-
   describe('refreshPlaylist', () => {
     it('calls API.refreshPlaylist with the playlist id', async () => {
       API.refreshPlaylist.mockResolvedValue(undefined);
@@ -145,8 +135,6 @@ describe('M3uUtils', () => {
       expect(result).toEqual(undefined);
     });
   });
-
-  // ── prepareSubmitValues ────────────────────────────────────────────────────────
 
   describe('prepareSubmitValues', () => {
     describe('exp_date handling', () => {

@@ -30,11 +30,10 @@ class M3UAccountAdmin(admin.ModelAdmin):
     inlines = [M3UFilterInline]
     actions = ["activate_accounts", "deactivate_accounts"]
 
-    # Handle both ForeignKey and ManyToManyField cases for UserAgent
     def user_agent_display(self, obj):
-        if hasattr(obj, "user_agent"):  # ForeignKey case
+        if hasattr(obj, "user_agent"):
             return obj.user_agent.user_agent if obj.user_agent else "None"
-        elif hasattr(obj, "user_agents"):  # ManyToManyField case
+        elif hasattr(obj, "user_agents"):
             return ", ".join([ua.user_agent for ua in obj.user_agents.all()]) or "None"
         return "None"
 
@@ -66,9 +65,8 @@ class M3UAccountAdmin(admin.ModelAdmin):
     def deactivate_accounts(self, request, queryset):
         queryset.update(is_active=False)
 
-    # Add ManyToManyField for Django Admin (if applicable)
     if hasattr(M3UAccount, "user_agents"):
-        filter_horizontal = ("user_agents",)  # Only for ManyToManyField
+        filter_horizontal = ("user_agents",)
 
 
 @admin.register(M3UFilter)
@@ -106,7 +104,6 @@ class M3UAccountProfileAdmin(admin.ModelAdmin):
         """Display account status from custom properties"""
         status = obj.get_account_status()
         if status:
-            # Create colored status display
             color_map = {
                 'Active': 'green',
                 'Expired': 'red',
@@ -155,7 +152,6 @@ class M3UAccountProfileAdmin(admin.ModelAdmin):
         
         html_parts = []
         
-        # User Info
         user_info = obj.custom_properties.get('user_info', {})
         if user_info:
             html_parts.append("<h3>User Information:</h3>")
@@ -171,7 +167,6 @@ class M3UAccountProfileAdmin(admin.ModelAdmin):
                 html_parts.append(f"<li><strong>{key}:</strong> {value}</li>")
             html_parts.append("</ul>")
         
-        # Server Info
         server_info = obj.custom_properties.get('server_info', {})
         if server_info:
             html_parts.append("<h3>Server Information:</h3>")
@@ -180,7 +175,6 @@ class M3UAccountProfileAdmin(admin.ModelAdmin):
                 html_parts.append(f"<li><strong>{key}:</strong> {value}</li>")
             html_parts.append("</ul>")
         
-        # Last Refresh
         last_refresh = obj.custom_properties.get('last_refresh')
         if last_refresh:
             html_parts.append(f"<p><strong>Last Refresh:</strong> {last_refresh}</p>")

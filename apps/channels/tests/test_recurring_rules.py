@@ -11,12 +11,6 @@ from core.models import CoreSettings
 
 class RecurringRecordingRuleTasksTests(TestCase):
     def test_sync_recurring_rule_creates_and_purges_recordings(self):
-        # sync_recurring_rule_impl interprets a rule's start_time/end_time as wall-clock
-        # time in the system's configured timezone (not necessarily UTC), so build and
-        # verify the expected schedule in that same timezone rather than assuming
-        # get_current_timezone() is UTC. Deriving the weekday from the same shifted
-        # moment used for start_time also avoids flakiness when the offset rolls over a
-        # day boundary (e.g. running near midnight).
         tz = ZoneInfo(CoreSettings.get_system_time_zone())
         now_local = timezone.now().astimezone(tz)
         channel = Channel.objects.create(channel_number=1, name='Test Channel')

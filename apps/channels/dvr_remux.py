@@ -34,7 +34,6 @@ from apps.channels.dvr_ts import (
 
 logger = logging.getLogger(__name__)
 
-# Shared ceiling for HLS finalize
 HLS_REMUX_TIMEOUT_SECONDS = 30 * 60
 
 
@@ -109,7 +108,6 @@ def _output_nonempty(path):
     return bool(path) and os.path.exists(path) and os.path.getsize(path) > 0
 
 
-# FFmpeg always prints this preamble; it is never the reason a run failed.
 _FFMPEG_BANNER_PREFIXES = (
     "ffmpeg version",
     "built with",
@@ -123,25 +121,15 @@ _FFMPEG_BANNER_PREFIXES = (
     "libswresample",
 )
 
-# One region's ffprobe is capped so a hung probe cannot spend the whole remux budget.
 _PROBE_TIMEOUT_SECONDS = 30
 
-# Stable audio encoders in this FFmpeg build, codec name -> encoder name.
-# None until a listing succeeds (a failed listing is retried, never cached).
-# Experimental encoders are left out.
 _audio_encoder_cache = None
 
-# Probed codec names that are re-encoded under a different codec id. LATM AAC
-# (common on DVB sources) comes back as plain AAC, so a region in that codec
-# can never be copied next to re-encoded regions.
 _AUDIO_CODEC_ALIASES = {"aac_latm": "aac"}
 
-# name -> channel count, from ``ffmpeg -layouts``. None until a listing succeeds.
 _layout_channel_counts_cache = None
-# codec -> declared max channels. None means the encoder help lists no layouts.
 _encoder_channel_limit_cache = {}
 
-# Bitrates (kbps) the MP2 encoder accepts. Other values fail to open the encoder.
 _MP2_BITRATES_MPEG1 = (32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384)
 _MP2_BITRATES_MPEG2 = (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
 
@@ -184,8 +172,6 @@ def _run_ffmpeg_with_budget(cmd, log_label, step_label, deadline):
         )
         return None
     try:
-        # errors="replace": ffmpeg echoes stream metadata (service names, titles)
-        # to stderr, and a stray non-UTF-8 byte must not abort a finished remux.
         return subprocess.run(
             cmd,
             stdout=subprocess.PIPE,
@@ -245,7 +231,7 @@ def _run_ffmpeg_fed_with_budget(
         logger.error(f"{log_label}: {step_label} could not start ffmpeg: {exc}")
         return None
     for read_fd, _write_fd, _chunks in side_feeds:
-        os.close(read_fd)  # the child holds its own copy
+        os.close(read_fd)
 
     state = {"read_error": None, "stopped_early": False}
     stderr_parts = []
@@ -289,7 +275,7 @@ def _run_ffmpeg_fed_with_budget(
         try:
             source.close()
         except ValueError:
-            pass  # a feeder is still inside the generator; the process is gone
+            pass
 
     if timed_out:
         logger.error(
@@ -352,7 +338,6 @@ def _split_hls_regions(m3u8_path):
                 current.append((line, uri))
             continue
         if line.startswith("#") and not line.startswith("#EXT-X-ENDLIST"):
-            # Per-segment tags are not playlist-wide header lines.
             if not any(
                 line.startswith(p) for p in (
                     "#EXT-X-BYTERANGE", "#EXT-X-KEY", "#EXT-X-MAP",
@@ -506,7 +491,6 @@ def _section_entries(section, slots=None):
     return entries, carried
 
 
-# Bytes of a section read to learn its audio shape. ffprobe analyzes about 5 MB.
 _PROBE_BYTES = 8 * 1024 * 1024
 
 
@@ -620,14 +604,12 @@ def _audio_encoders():
         if len(parts) < 3:
             continue
         flags, name = parts[0], parts[1]
-        # flags[3] is the experimental marker. Skip anull and the legend row.
         if len(flags) < 6 or flags[0] != "A" or flags[3] == "X":
             continue
         if name == "anull" or name.startswith("="):
             continue
         match = re.search(r"\(codec ([^)]+)\)\s*$", line)
         codec = match.group(1).strip() if match else name
-        # Prefer the encoder whose name is the codec (aac, not libfdk_aac).
         if codec not in encoders or name == codec:
             encoders[codec] = name
     _audio_encoder_cache = encoders
@@ -813,7 +795,6 @@ def _slot_targets(hls_dir, sections, deadline, log_label):
         carrying = [s for s in sections if s.present(slot)]
         if not carrying:
             continue
-        # A mixed section holds two sources, so a clean one is the better witness.
         section = next((s for s in carrying if not s.mixed), carrying[0])
         if id(section) not in probed:
             remaining = max(deadline - time.monotonic(), 0)
@@ -947,8 +928,6 @@ def _build_section_remux_cmd(
         if sample_rate > 0:
             cmd.extend([f"-ar:a:{out_index}", str(sample_rate)])
         cmd.extend([f"-b:a:{out_index}", _audio_bitrate_arg(target)])
-        # Never longer than the section's video: a capture flushed at its end,
-        # for one, holds more audio than video in its last segment.
         trim = f"atrim=end={seconds:.3f}"
         if slot in side_rank:
             cmd.extend([f"-filter:a:{out_index}", f"asetpts=N/SR/TB,{trim}"])
@@ -1078,9 +1057,6 @@ def _section_repair(
                         "retrying with audio re-encoded"
                     )
                     continue
-                # Without a result, the step already logged why nothing ran (a
-                # program map that cannot be rewritten, an unreadable segment,
-                # or the budget).
                 outcome = (
                     "did not finish" if result is None
                     else f"failed (rc={result.returncode}). "
@@ -1096,12 +1072,9 @@ def _section_repair(
         temp_paths.append(concat_list)
         with open(concat_list, "w") as f:
             for path in section_outputs:
-                # Absolute paths; quoting is safe for spaces.
                 escaped = path.replace("'", r"'\''")
                 f.write(f"file '{escaped}'\n")
 
-        # Without an explicit map ffmpeg keeps one audio stream and drops
-        # the rest, which would turn a multi-audio recording into stereo.
         concat_result = _run_ffmpeg_with_budget(
             [
                 "ffmpeg", "-y",
@@ -1163,9 +1136,6 @@ def _try_mp4_intermediate(
         pass
 
     try:
-        # No explicit ``-bsf:a aac_adtstoasc``: the MP4 muxer adds it on its
-        # own for AAC streams, and forcing it makes every non-AAC source
-        # (AC-3, E-AC-3, MP2) fail with EINVAL before a single packet is copied.
         mp4_result = _run_ffmpeg_with_budget(
             _build_hls_playlist_remux_cmd(m3u8_path, intermediate_mp4),
             log_label,
@@ -1286,7 +1256,6 @@ def remux_hls_to_mkv(m3u8_path, output_path, log_label, recording_id):
             sections, force_reencode,
         )
         if repaired:
-            # Section count lives here. Callers also see RemuxResult.repaired.
             logger.info(
                 f"{log_label}: section repair succeeded "
                 f"({len(sections)} section(s))"
@@ -1327,8 +1296,6 @@ def remux_hls_to_mkv(m3u8_path, output_path, log_label, recording_id):
     if adts_failed and repair(True):
         return RemuxResult(True, False, True)
     if adts_failed:
-        # Repair could not run (segments unreadable) or failed. MP4 may still
-        # succeed for some sources; for AAC ADTS it often fails the same way.
         logger.warning(
             f"{log_label}: section repair after ADTS failed; "
             "attempting MP4-intermediate fallback"

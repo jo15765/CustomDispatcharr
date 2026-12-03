@@ -1,4 +1,6 @@
 import logging
+import subprocess
+import sys
 import traceback
 from celery import shared_task
 from django.core.management import call_command
@@ -17,7 +19,6 @@ def _cleanup_old_backups(retention_count: int) -> int:
     if len(backups) <= retention_count:
         return 0
 
-    # Backups are sorted newest first, so delete from the end
     to_delete = backups[retention_count:]
     deleted = 0
 
@@ -64,6 +65,19 @@ def restore_backup_task(self, filename: str):
         services.restore_backup(backup_file)
         logger.info(f"[RESTORE] Running migrations after restore...")
         call_command('migrate', '--noinput', verbosity=1)
+        logger.info("[RESTORE] Refreshing database statistics")
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE")
+        logger.info("[RESTORE] Putting the bundled plugins back over any restored copies")
+        seed = subprocess.run(
+            [sys.executable, "/app/docker/seed_bundled_plugins.py", "--after-restore"],
+            capture_output=True,
+            text=True,
+        )
+        if seed.returncode != 0:
+            logger.error("[RESTORE] Bundled plugin restore failed: %s", seed.stderr)
+            raise RuntimeError(seed.stderr or "Could not restore the bundled plugins")
         logger.info(f"[RESTORE] Task {self.request.id} completed successfully")
         return {
             "status": "completed",
@@ -84,11 +98,9 @@ def scheduled_backup_task(self, retention_count: int = 0):
     try:
         logger.info(f"[SCHEDULED] Starting scheduled backup task {self.request.id}")
 
-        # Create backup
         backup_file = services.create_backup()
         logger.info(f"[SCHEDULED] Backup created: {backup_file.name}")
 
-        # Cleanup old backups if retention is set
         deleted = 0
         if retention_count > 0:
             deleted = _cleanup_old_backups(retention_count)

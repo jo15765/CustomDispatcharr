@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as LogosTableUtils from '../LogosTableUtils';
 
-// ── Dependency mocks ────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     deleteLogo: vi.fn(),
@@ -15,7 +14,6 @@ import API from '../../../api.js';
 describe('LogosTableUtils', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── getFilteredLogos ────────────────────────────────────────────────────────
   describe('getFilteredLogos', () => {
     const logos = {
       1: { id: 1, name: 'ABC Logo', is_used: true },
@@ -103,7 +101,6 @@ describe('LogosTableUtils', () => {
     });
   });
 
-  // ── deleteLogo ──────────────────────────────────────────────────────────────
   describe('deleteLogo', () => {
     it('calls API.deleteLogo with id and deleteFile', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -119,7 +116,6 @@ describe('LogosTableUtils', () => {
     });
   });
 
-  // ── deleteLogos ─────────────────────────────────────────────────────────────
   describe('deleteLogos', () => {
     it('calls API.deleteLogos with ids and deleteFiles', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -135,7 +131,6 @@ describe('LogosTableUtils', () => {
     });
   });
 
-  // ── cleanupUnusedLogos ──────────────────────────────────────────────────────
   describe('cleanupUnusedLogos', () => {
     it('calls API.cleanupUnusedLogos with deleteFiles=true', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -151,7 +146,6 @@ describe('LogosTableUtils', () => {
     });
   });
 
-  // ── generateUsageLabel ──────────────────────────────────────────────────────
   describe('generateUsageLabel', () => {
     describe('single type — channels only', () => {
       it('returns singular "channel" for 1 channel', () => {

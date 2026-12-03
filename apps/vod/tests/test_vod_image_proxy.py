@@ -132,8 +132,6 @@ class VODImageProxyHelpersTestCase(TestCase):
         self.assertEqual(art["movie_image"], "https://cdn.example.com/relation.jpg")
 
     def test_relation_artwork_from_basic_data_stream_icon(self):
-        # Every movie/series relation stores the raw list-sync payload under
-        # basic_data, refreshed on every sync even without an advanced fetch.
         art = prefer_relation_artwork(
             {"basic_data": {"stream_icon": "https://cdn.example.com/icon.jpg"}},
             {},
@@ -400,7 +398,6 @@ class VODImageProxyEndpointTestCase(TestCase):
             is_active=True,
             priority=50,
         )
-        # Shared object has a stale still; lower-priority account wrote it later.
         self.episode.custom_properties = {
             "movie_image": "https://cdn.example.com/stale.jpg",
         }

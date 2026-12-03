@@ -95,13 +95,12 @@ class FakeRedis:
             return None
         return deadline - self._now()
 
-    def scan_iter(self, match=None, count=None):  # noqa: ARG002
+    def scan_iter(self, match=None, count=None):
         self._purge_expired()
         import fnmatch
 
         keys = list(self._strings) + list(self._lists)
         if match:
-            # Redis glob: * matches anything
             pattern = match
             for key in keys:
                 if fnmatch.fnmatch(key, pattern):
@@ -243,7 +242,6 @@ class StreamingChunkCacheTests(TestCase):
             invalidate_epg_chunk_cache()
 
         self.assertEqual(redis.get(EPG_CACHE_GENERATION_KEY), b"2")
-        # Retired entries are left to expire so in-flight readers keep their data.
         self.assertTrue(redis.exists("epg_content:all:anonymous:d=0:g=0:ready"))
         self.assertTrue(redis.exists("epg_content:all:anonymous:d=0:g=0:chunks"))
 
@@ -316,7 +314,6 @@ class StreamingChunkCacheTests(TestCase):
 
         self.assertEqual(in_flight, "".join(document))
         self.assertEqual(later, "".join(document))
-        # The retired build finished intact under its own key.
         self.assertEqual(redis.llen(_chunks_key("epg_content:test:g=0")), len(document))
 
     def test_new_leader_after_invalidate_does_not_share_chunk_list(self):
@@ -369,7 +366,7 @@ class StreamingChunkCacheTests(TestCase):
 
         def forbidden_source():
             raise AssertionError("follower must not rebuild")
-            yield  # pragma: no cover
+            yield
 
         leader = iter(
             stream_cached_response(
@@ -428,7 +425,7 @@ class StreamingChunkCacheTests(TestCase):
 
         def forbidden_source():
             raise AssertionError("ready hit must not rebuild")
-            yield  # pragma: no cover
+            yield
 
         self._set_expiry_at(redis, "cache:ready-ttl", time.monotonic() + 0.05)
         body = _consume(
@@ -463,7 +460,7 @@ class StreamingChunkCacheTests(TestCase):
 
         def forbidden_source():
             raise AssertionError("ready hit must not rebuild")
-            yield  # pragma: no cover
+            yield
 
         with patch(
             "apps.output.streaming_chunk_cache.time.monotonic", fake_mono
@@ -485,8 +482,6 @@ class StreamingChunkCacheTests(TestCase):
                 ).streaming_content
             )
             body = [next(stream)]
-            # Still before expiry, but past the refresh interval so the next
-            # iteration extends TTLs before reading more chunks.
             self._set_expiry_at(redis, "cache:ready-slow", 1001.5)
             clock["now"] = 1001.0
             body.extend(stream)
@@ -516,7 +511,7 @@ class StreamingChunkCacheTests(TestCase):
 
         def forbidden_source():
             raise AssertionError("follower must not rebuild")
-            yield  # pragma: no cover
+            yield
 
         with (
             patch("apps.output.streaming_chunk_cache.time.monotonic", fake_mono),

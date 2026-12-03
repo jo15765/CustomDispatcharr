@@ -16,8 +16,6 @@ def normalize_server_url(url):
     parsed = urlparse(url.strip())
     path = parsed.path.rstrip('/')
 
-    # XC API endpoints are always .php files; legitimate base paths never are.
-    # Stripping the trailing segment when it ends in .php handles any pasted API URL.
     last_segment = path.rsplit('/', 1)[-1]
     if last_segment.endswith('.php'):
         path = path[:-(len(last_segment) + 1)] if '/' in path else ''
@@ -34,7 +32,6 @@ class Client:
         self.password = password
         self.user_agent = user_agent
 
-        # Fix: Properly handle all possible user_agent input types
         if user_agent:
             if isinstance(user_agent, str):
                 user_agent_string = user_agent
@@ -46,11 +43,9 @@ class Client:
         else:
             user_agent_string = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 
-        # Create persistent session
         self.session = requests.Session()
         self.session.headers.update({'User-Agent': user_agent_string})
 
-        # Configure connection pooling
         adapter = requests.adapters.HTTPAdapter(
             pool_connections=1,
             pool_maxsize=2,
@@ -77,13 +72,11 @@ class Client:
             response = self.session.get(url, params=params, timeout=60)
             response.raise_for_status()
 
-            # Check if response is empty
             if not response.content:
                 error_msg = f"XC API returned empty response from {url}"
                 logger.error(error_msg)
                 raise ValueError(error_msg)
 
-            # Check for common blocking responses before trying to parse JSON
             response_text = response.text.strip()
             if response_text.lower() in ['blocked', 'forbidden', 'access denied', 'unauthorized']:
                 error_msg = f"XC API request blocked by server from {url}. Response: {response_text}"
@@ -98,13 +91,11 @@ class Client:
                 logger.error(error_msg)
                 logger.error(f"JSON decode error: {str(json_err)}")
 
-                # Check if it looks like an HTML error page
                 if response_text.startswith('<'):
                     logger.error("Response appears to be HTML - server may be returning an error page")
 
                 raise ValueError(error_msg)
 
-            # Check for XC-specific error responses
             if isinstance(data, dict) and data.get('user_info') is None and 'error' in data:
                 error_msg = f"XC API Error: {data.get('error', 'Unknown error')}"
                 logger.error(error_msg)
@@ -117,7 +108,6 @@ class Client:
             logger.error(f"Request details: URL={url}, Params={params}")
             raise
         except ValueError as e:
-            # This could be from JSON parsing or our explicit raises
             logger.error(f"XC API Invalid response: {str(e)}")
             raise
         except Exception as e:
@@ -155,12 +145,11 @@ class Client:
 
         from datetime import datetime
 
-        # Extract relevant account information
         user_info = self.server_info.get('user_info', {})
         server_info = self.server_info.get('server_info', {})
 
         account_info = {
-            'last_refresh': datetime.utcnow().isoformat() + 'Z',  # Explicit UTC with Z suffix
+            'last_refresh': datetime.utcnow().isoformat() + 'Z',
             'auth_timestamp': datetime.utcnow().timestamp(),
             'user_info': {
                 'username': user_info.get('username'),
@@ -256,7 +245,6 @@ class Client:
                 'username': self.username,
                 'password': self.password,
                 'action': 'get_live_streams'
-                # No category_id = get all streams
             }
 
             streams = self._make_request(endpoint, params)
@@ -470,7 +458,7 @@ class Client:
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Exit the context manager and cleanup resources"""
         self.close()
-        return False  # Don't suppress exceptions
+        return False
 
     def __del__(self):
         """Ensure session is closed when object is destroyed"""

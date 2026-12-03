@@ -19,7 +19,6 @@ class PluginLogoAcceptHeaderTests(TestCase):
             logo_path.write_bytes(logo_bytes)
 
             with patch.dict(os.environ, {"DISPATCHARR_PLUGINS_DIR": plugins_dir}):
-                # PluginManager is a singleton; reset so it picks up the env path.
                 from apps.plugins.loader import PluginManager
 
                 PluginManager._instance = None

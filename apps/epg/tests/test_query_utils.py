@@ -383,7 +383,6 @@ class RegexExtensionPostgresTests(TestCase):
         )
 
     def test_quoted_phrase_next_to_other_text_does_not_raise(self):
-        # The joined term is "Devils at the", which is a substring of the title.
         titles = set(
             ProgramData.objects.filter(
                 parse_text_query('title', '"Devils at" the')
@@ -399,7 +398,6 @@ class RegexExtensionPostgresTests(TestCase):
             'title', r'(?<league>x)', use_regex=True
         )
         self.assertIsNotNone(error)
-        # A valid pattern that matches no row still compiles.
         self.assertIsNone(
             validate_program_text_query(
                 'title', r'^no-such-program-title$', use_regex=True

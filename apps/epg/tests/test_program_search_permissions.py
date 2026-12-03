@@ -66,9 +66,6 @@ class ProgramSearchChannelScopeTests(TestCase):
         self.high, self.high_program = channel_with_program(
             4, "High", user_level=5
         )
-        # A second channel on the same guide as "Allowed". The program is
-        # returned because the user can reach "Allowed", but this channel must
-        # not be listed alongside it.
         self.shared_outside = Channel.objects.create(
             channel_number=5, name="SharedOutside", epg_data=self.allowed.epg_data
         )

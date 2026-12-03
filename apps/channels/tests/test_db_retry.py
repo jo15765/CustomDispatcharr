@@ -19,9 +19,6 @@ from apps.channels.models import Channel, Recording
 from apps.channels.tasks import _db_retry
 
 
-# ---------------------------------------------------------------------------
-# _db_retry unit tests
-# ---------------------------------------------------------------------------
 
 class DbRetryTests(TestCase):
     """Tests for the _db_retry() exponential backoff helper."""
@@ -171,9 +168,6 @@ class DbRetryTests(TestCase):
         mock_sleep.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# run_recording idempotency guard retry tests
-# ---------------------------------------------------------------------------
 
 class IdempotencyGuardRetryTests(TestCase):
     """The run_recording idempotency guard retries any Exception before fail-closed."""
@@ -187,7 +181,6 @@ class IdempotencyGuardRetryTests(TestCase):
             channel=self.channel,
             start_time=now,
             end_time=now + timedelta(minutes=30),
-            # Terminal status so run_recording exits right after the guard passes
             custom_properties={"status": "completed"},
         )
 
@@ -281,9 +274,6 @@ class IdempotencyGuardRetryTests(TestCase):
         self.assertIn("RuntimeError", joined)
 
 
-# ---------------------------------------------------------------------------
-# Final metadata save retry integration tests
-# ---------------------------------------------------------------------------
 
 class FinalMetadataSaveRetryTests(TestCase):
     """The final recording metadata save must retry on transient DB errors."""
@@ -303,7 +293,6 @@ class FinalMetadataSaveRetryTests(TestCase):
             end_time=now + timedelta(hours=1),
             custom_properties={"status": "recording"},
         )
-        # Directly call _db_retry to save metadata as run_recording does
         cp = rec.custom_properties.copy()
         cp["status"] = "completed"
         cp["ended_at"] = str(now)
@@ -350,9 +339,6 @@ class FinalMetadataSaveRetryTests(TestCase):
         self.assertEqual(rec.custom_properties["status"], "completed")
 
 
-# ---------------------------------------------------------------------------
-# Initial connection retry tests
-# ---------------------------------------------------------------------------
 
 class InitialConnectionRetryTests(TestCase):
     """Verify that the DVR task's reconnection logic retries the same
@@ -371,9 +357,6 @@ class InitialConnectionRetryTests(TestCase):
         self.assertIn("_dvr_build_ffmpeg_cmd", source)
 
 
-# ---------------------------------------------------------------------------
-# recover_recordings_on_startup retry tests
-# ---------------------------------------------------------------------------
 
 class RecoveryRetryTests(TestCase):
     """DB operations in recover_recordings_on_startup must use _db_retry."""
@@ -394,7 +377,6 @@ class RecoveryRetryTests(TestCase):
             end_time=now + timedelta(minutes=30),
             custom_properties={},
         )
-        # Simulate what recovery does: mark interrupted, then save with retry
         cp = rec.custom_properties or {}
         cp["status"] = "interrupted"
         cp["interrupted_reason"] = "server_restarted"

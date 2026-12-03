@@ -32,11 +32,8 @@ class StreamBuffer(DiscontinuitySidecarMixin):
 
         self.chunk_ttl = ConfigHelper.redis_chunk_ttl()
 
-        # PAT/PMT locations per chunk, shared by every output reading this
-        # buffer so each chunk is scanned once, not once per output.
         self.psi_scan_cache = PsiScanCache()
 
-        # Initialize from Redis if available
         if self.redis_client and channel_id:
             try:
                 current_index = self.redis_client.get(self.buffer_index_key)
@@ -47,28 +44,20 @@ class StreamBuffer(DiscontinuitySidecarMixin):
                 logger.error(f"Error initializing buffer from Redis: {e}")
 
         self._write_buffer = bytearray()
-        self.target_chunk_size = ConfigHelper.get('BUFFER_CHUNK_SIZE', TS_PACKET_SIZE * 5644)  # ~1MB default
+        self.target_chunk_size = ConfigHelper.get('BUFFER_CHUNK_SIZE', TS_PACKET_SIZE * 5644)
 
-        # Sorted-set key for chunk receive-timestamps (time-based positioning)
         self.chunk_timestamps_key = chunk_timestamps_key or (RedisKeys.chunk_timestamps(channel_id) if channel_id else "")
-        # Sidecar: chunk indices where a source discontinuity begins. Optional for
-        # profile output buffers that do not participate in failover marking.
         if discontinuities_key is not None:
             self.discontinuities_key = discontinuities_key
         elif channel_id and buffer_index_key is None:
-            # Default input buffer only; custom-keyed buffers opt in explicitly.
             self.discontinuities_key = RedisKeys.buffer_discontinuities(channel_id)
         else:
             self.discontinuities_key = ""
 
-        # After mark_discontinuity(): stamp discontinuity_indicator on the first
-        # packet of each PID until the first post-mark Redis chunk is written.
         self._disc_stamp_active = False
         self._disc_stamped_pids = set()
         self._disc_mark_index = 0
 
-        # Register Lua scripts once — subsequent calls use EVALSHA (just the
-        # SHA hash) instead of sending the full script text on every invocation.
         if self.redis_client:
             self._find_oldest_chunk_sha = self.redis_client.register_script(
                 self._FIND_OLDEST_CHUNK_LUA
@@ -80,7 +69,6 @@ class StreamBuffer(DiscontinuitySidecarMixin):
             self._find_oldest_chunk_sha = None
             self._find_chunk_by_time_sha = None
 
-        # Track timers for proper cleanup
         self.stopping = False
         self.fill_timers = []
         self.chunk_available = gevent.event.Event()
@@ -91,25 +79,19 @@ class StreamBuffer(DiscontinuitySidecarMixin):
             return False
 
         try:
-            # Accumulate partial packets between chunks
             if not hasattr(self, '_partial_packet'):
                 self._partial_packet = bytearray()
 
-            # Lock the full operation to prevent race with reset_buffer_position
             writes_done = 0
             with self.lock:
-                # Combine with any previous partial packet
                 combined_data = bytearray(self._partial_packet) + bytearray(chunk)
 
-                # Calculate complete packets
                 complete_packets_size = (len(combined_data) // self.TS_PACKET_SIZE) * self.TS_PACKET_SIZE
 
                 if complete_packets_size == 0:
-                    # Not enough data for a complete packet
                     self._partial_packet = combined_data
                     return True
 
-                # Split into complete packets and remainder
                 complete_packets = bytes(combined_data[:complete_packets_size])
                 self._partial_packet = bytearray(combined_data[complete_packets_size:])
 
@@ -118,10 +100,8 @@ class StreamBuffer(DiscontinuitySidecarMixin):
                         complete_packets, self._disc_stamped_pids
                     )
 
-                # Add completed packets to write buffer
                 self._write_buffer.extend(complete_packets)
 
-                # Only write to Redis when we have enough data for an optimized chunk
                 while len(self._write_buffer) >= self.target_chunk_size:
                     chunk_data = bytes(self._write_buffer[:self.target_chunk_size])
                     del self._write_buffer[:self.target_chunk_size]
@@ -131,8 +111,8 @@ class StreamBuffer(DiscontinuitySidecarMixin):
             if writes_done > 0:
                 logger.debug(f"Added {writes_done} chunks ({self.target_chunk_size} bytes each) to Redis for channel {self.channel_id} at index {self.index}")
 
-            self.chunk_available.set()  # Signal that new data is available
-            self.chunk_available.clear()  # Reset for next notification
+            self.chunk_available.set()
+            self.chunk_available.clear()
 
             return True
 
@@ -175,8 +155,6 @@ class StreamBuffer(DiscontinuitySidecarMixin):
 
         self.index = chunk_index
 
-        # First Redis chunk after a discontinuity mark finishes the in-band
-        # stamping pass (PAT/PMT/A/V first packets are already in this chunk).
         if self._disc_stamp_active and chunk_index > self._disc_mark_index:
             self._disc_stamp_active = False
 
@@ -202,8 +180,6 @@ class StreamBuffer(DiscontinuitySidecarMixin):
         try:
             with self.lock:
                 flushed = self._flush_write_buffer_unlocked()
-                # Incomplete trailing bytes belong to the old source and must
-                # not be prepended to the new source's first packet.
                 if hasattr(self, '_partial_packet'):
                     self._partial_packet = bytearray()
 
@@ -232,7 +208,6 @@ class StreamBuffer(DiscontinuitySidecarMixin):
         """Write any pending complete packets even if under target_chunk_size."""
         if not self._write_buffer:
             return False
-        # Write buffer is always packet-aligned by construction.
         aligned = len(self._write_buffer) - (len(self._write_buffer) % self.TS_PACKET_SIZE)
         if aligned <= 0:
             self._write_buffer = bytearray()
@@ -290,21 +265,16 @@ class StreamBuffer(DiscontinuitySidecarMixin):
                 logger.error("Redis not available, cannot retrieve chunks")
                 return None
 
-            # Calculate range to retrieve
             start_id = start_index + 1
             end_id = start_id + count
 
-            # Get current buffer position
             current_index = int(self.redis_client.get(self.buffer_index_key) or 0)
 
-            # If requesting beyond current buffer, return what we have
             if start_id > current_index:
                 return []
 
-            # Cap end at current buffer position
             end_id = min(end_id, current_index + 1)
 
-            # Directly fetch from Redis using pipeline
             pipe = self.redis_client.pipeline()
             for idx in range(start_id, end_id):
                 chunk_key = f"{self.buffer_prefix}{idx}"
@@ -312,15 +282,12 @@ class StreamBuffer(DiscontinuitySidecarMixin):
 
             results = pipe.execute()
 
-            # Keep the Redis index with each hit. A missing key is a hole,
-            # not a shift of every later chunk.
             indexed = [
                 (idx, result)
                 for idx, result in zip(range(start_id, end_id), results)
                 if result is not None
             ]
 
-            # Update local index if needed
             if indexed and indexed[-1][0] > self.index:
                 self.index = indexed[-1][0]
 
@@ -332,15 +299,13 @@ class StreamBuffer(DiscontinuitySidecarMixin):
 
     def stop(self):
         """Stop the buffer and cancel all timers"""
-        # Set stopping flag first to prevent new timer creation
         self.stopping = True
 
-        # Cancel all pending timers
         timers_cancelled = 0
         for timer in list(self.fill_timers):
             try:
-                if timer and not timer.dead:  # Changed from timer.is_alive()
-                    timer.kill()  # Changed from timer.cancel()
+                if timer and not timer.dead:
+                    timer.kill()
                     timers_cancelled += 1
             except Exception as e:
                 logger.error(f"Error canceling timer: {e}")
@@ -348,7 +313,6 @@ class StreamBuffer(DiscontinuitySidecarMixin):
         if timers_cancelled:
             logger.info(f"Cancelled {timers_cancelled} buffer timers for channel {self.channel_id}")
 
-        # Clear timer list
         self.fill_timers.clear()
 
         try:
@@ -379,49 +343,31 @@ class StreamBuffer(DiscontinuitySidecarMixin):
         batches until that target, the 2MB cap, the per-call chunk ceiling,
         or the buffer head.
         """
-        # Define limits
-        MIN_CHUNKS = 3                      # Minimum chunks to read for efficiency
-        MAX_CHUNKS = 20                     # Max chunks per Redis read
-        MAX_CHUNKS_PER_CALL = 100           # Ceiling across top-up batches (bounds round-trips)
-        TARGET_SIZE = 1024 * 1024           # Keep reading small chunks until ~1MB
-        MAX_SIZE = 2 * 1024 * 1024          # Do not append a further batch past this
+        MIN_CHUNKS = 3
+        MAX_CHUNKS = 20
+        MAX_CHUNKS_PER_CALL = 100
+        TARGET_SIZE = 1024 * 1024
+        MAX_SIZE = 2 * 1024 * 1024
 
-        # Calculate how far behind we are
         chunks_behind = self.index - client_index
 
-        # Determine optimal chunk count
         if chunks_behind <= MIN_CHUNKS:
-            # Not much data, retrieve what's available
             chunk_count = max(1, chunks_behind)
         elif chunks_behind <= MAX_CHUNKS:
-            # Reasonable amount behind, catch up completely
             chunk_count = chunks_behind
         else:
-            # Way behind. First read is one batch; the loop below tops up
-            # when those chunks are still under the size target.
             chunk_count = MAX_CHUNKS
 
-        # Retrieve chunks. Each entry is (redis_index, bytes); holes are omitted.
         indexed = self._get_chunks_exact_indexed(client_index, chunk_count)
         if indexed is None:
-            # Transient Redis failure: keep the caller's index so the next
-            # attempt retries the same range instead of skipping past it.
             return [], client_index
 
-        # Check if we got significantly fewer chunks than expected (likely due to expiration)
-        # Only check if we expected multiple chunks and got none or very few
         if not indexed and chunk_count > 3 and chunks_behind > 10:
-            # Chunks are missing. Signal the caller to skip forward.
             logger.debug(f"Chunks missing for client at index {client_index}, buffer at {self.index} ({chunks_behind} behind)")
             return [], client_index
 
-        # Check total size
         total_size = sum(len(c) for _idx, c in indexed)
 
-        # The first batch is capped at MAX_CHUNKS, so a run of small chunks
-        # can sit under the 1MB target with more data still buffered. Keep
-        # reading one batch at a time. A failed read (None) stops without
-        # skipping ahead; an empty one is a hole and is advanced over.
         while (
             total_size < TARGET_SIZE
             and chunks_behind > chunk_count
@@ -442,22 +388,10 @@ class StreamBuffer(DiscontinuitySidecarMixin):
                 break
             indexed.extend(more_chunks)
             total_size += additional_size
-            # Requested span, not hit count, so a hole is not read again.
             chunk_count += additional
 
         return indexed, client_index + chunk_count
 
-    # Lua script that runs an atomic binary search on the Redis server.
-    # Chunks expire in FIFO order (same TTL, sequential writes), so the
-    # alive range is contiguous: [oldest_surviving .. buffer_head].
-    # Binary search finds the boundary in O(log N) EXISTS calls with zero
-    # round-trips between steps and no TOCTOU races (Lua scripts are atomic).
-    #
-    # ARGV[1] = key prefix  (e.g. "live:channel:<id>:input:buffer:chunk:")
-    # ARGV[2] = low index   (client_index + 1, first chunk the client needs)
-    # ARGV[3] = high index  (buffer head, most recent chunk)
-    #
-    # Returns: the index of the oldest existing chunk, or -1 if none exist.
     _FIND_OLDEST_CHUNK_LUA = """
     local prefix = ARGV[1]
     local low    = tonumber(ARGV[2])
@@ -502,15 +436,13 @@ class StreamBuffer(DiscontinuitySidecarMixin):
         if not self.redis_client:
             return None
 
-        low = client_index + 1   # First chunk the client needs
-        high = self.index        # Latest chunk written
+        low = client_index + 1
+        high = self.index
 
         if low > high:
             return None
 
         try:
-            # Uses EVALSHA under the hood — sends only the SHA hash,
-            # not the full script text, on every call after the first.
             result = self._find_oldest_chunk_sha(
                 args=[
                     self.buffer_prefix,
@@ -522,22 +454,12 @@ class StreamBuffer(DiscontinuitySidecarMixin):
             if result == -1:
                 return None
 
-            # Return result - 1 so local_index points to one before the
-            # first available chunk (matching the "last consumed" convention).
             return int(result) - 1
 
         except Exception as e:
             logger.error(f"Error running find_oldest_chunk Lua script for channel {self.channel_id}: {e}")
             return None
 
-    # ------------------------------------------------------------------
-    # Lua script: atomic reverse-scan of the chunk_timestamps sorted set.
-    # Finds the chunk whose receive-timestamp is closest to (but <=) a
-    # target wall-clock time.  Returns the chunk index or -1.
-    #
-    # KEYS[1] = chunk_timestamps sorted-set key
-    # ARGV[1] = target timestamp  (time.time() - desired_seconds_behind)
-    # ------------------------------------------------------------------
     _FIND_CHUNK_BY_TIME_LUA = """
     local ts_key  = KEYS[1]
     local target  = tonumber(ARGV[1])
@@ -574,13 +496,11 @@ class StreamBuffer(DiscontinuitySidecarMixin):
                 args=[target_time],
             )
             if result is None or int(result) == -1:
-                # No chunk old enough — fall back to the oldest available chunk
                 oldest = self.redis_client.zrange(self.chunk_timestamps_key, 0, 0)
                 if oldest:
-                    return max(0, int(oldest[0]) - 1)  # "last consumed" convention
+                    return max(0, int(oldest[0]) - 1)
                 return None
 
-            # Return index - 1 so next read starts at that chunk
             return max(0, int(result) - 1)
 
         except Exception as e:

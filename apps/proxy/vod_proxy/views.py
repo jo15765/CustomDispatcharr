@@ -71,7 +71,6 @@ def _parse_timeshift_params(request):
     utc_end = request.GET.get('utc_end') or request.GET.get('end') or request.GET.get('playlistend')
     offset = request.GET.get('offset') or request.GET.get('seek') or request.GET.get('t')
 
-    # VLC specific timeshift parameters
     if not utc_start and not offset:
         if 'timestamp' in request.GET:
             offset = request.GET.get('timestamp')
@@ -148,8 +147,6 @@ def _find_resumable_vod_session(
         if not matches:
             return None
 
-        # Idle first from the scan. Re-check Redis before taking one: another
-        # request may have started a stream on it since the scan.
         idle = [match.session_id for match in matches if not match.active]
         running = [match.session_id for match in matches if match.active]
         still_idle = []
@@ -163,7 +160,6 @@ def _find_resumable_vod_session(
         if still_idle:
             return still_idle[0]
 
-        # HEAD never waits on a stream that is still running.
         if not running or not wait_for_active:
             return None
 
@@ -186,9 +182,6 @@ def _find_resumable_vod_session(
         return None
 
 
-# How long a client may keep the session-mint 301. Long enough for a long
-# playback; short enough that a stale session_id does not stick forever in a
-# browser redirect cache.
 VOD_SESSION_REDIRECT_CACHE_SECONDS = 6 * 3600
 
 
@@ -353,14 +346,6 @@ def _get_content_and_relation(content_type, content_id, preferred_m3u_account_id
         if content_type == 'movie':
             content_obj = Movie.objects.filter(uuid=content_id).first()
             if content_obj is None and preferred_stream_id:
-                # UUIDs are regenerated when process_movie_batch
-                # (apps/vod/tasks.py) creates duplicate vod_movie records
-                # during refresh. stream_id is stable (unique per
-                # (m3u_account, stream_id)) so it's a safe fallback for
-                # previously-cached external player URLs. Strictest-match
-                # first: prefer the requested account, then any active
-                # account by priority (matches the existing
-                # relation-selection ordering below).
                 rel = None
                 if preferred_m3u_account_id:
                     rel = (
@@ -396,9 +381,6 @@ def _get_content_and_relation(content_type, content_id, preferred_m3u_account_id
                 )
             logger.info(f"[CONTENT-FOUND] Movie: {content_obj.name} (ID: {content_obj.id})")
 
-            # Materialise the active relations once (single DB hit), ordered by
-            # priority. Selection below is done in memory, and the full ordered
-            # list is returned so the caller can fail over without re-querying.
             candidates = list(
                 content_obj.m3u_relations
                 .filter(m3u_account__is_active=True)
@@ -433,9 +415,6 @@ def _get_content_and_relation(content_type, content_id, preferred_m3u_account_id
         elif content_type == 'episode':
             content_obj = Episode.objects.filter(uuid=content_id).first()
             if content_obj is None and preferred_stream_id:
-                # Same rationale as the movie branch above: episode UUIDs
-                # are regenerated when process_series_batch creates
-                # duplicate vod_episode records during refresh.
                 rel = None
                 if preferred_m3u_account_id:
                     rel = (
@@ -471,9 +450,6 @@ def _get_content_and_relation(content_type, content_id, preferred_m3u_account_id
                 )
             logger.info(f"[CONTENT-FOUND] Episode: {content_obj.name} (ID: {content_obj.id}, Series: {content_obj.series.name})")
 
-            # Materialise the active relations once (single DB hit), ordered by
-            # priority. Selection below is done in memory, and the full ordered
-            # list is returned so the caller can fail over without re-querying.
             candidates = list(
                 content_obj.m3u_relations
                 .filter(m3u_account__is_active=True)
@@ -506,7 +482,6 @@ def _get_content_and_relation(content_type, content_id, preferred_m3u_account_id
             return content_obj, relation, candidates
 
         elif content_type == 'series':
-            # For series, get the first episode
             series = get_object_or_404(Series, uuid=content_id)
             logger.info(f"[CONTENT-FOUND] Series: {series.name} (ID: {series.id})")
             episode = series.episodes.first()
@@ -516,7 +491,6 @@ def _get_content_and_relation(content_type, content_id, preferred_m3u_account_id
 
             logger.info(f"[CONTENT-FOUND] First episode: {episode.name} (ID: {episode.id})")
 
-            # Materialise once (single DB hit), ordered by priority; select in memory.
             candidates = list(
                 episode.m3u_relations
                 .filter(m3u_account__is_active=True)
@@ -631,8 +605,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
                 **profile_filters
             ).select_related('m3u_account__user_agent').first()
             if not selected_profile and restrict_to_profile_ids is not None:
-                # Requested/default profile isn't in the allowlist; fall back to
-                # any allowed profile on this account rather than failing outright.
                 profile_filters.pop("id", None)
                 profile_filters.pop("is_default", None)
                 selected_profile = M3UAccountProfile.objects.filter(
@@ -640,7 +612,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
                 ).select_related('m3u_account__user_agent').first()
             return (selected_profile, 0) if selected_profile else None
 
-        # Check if this session already has an active connection
         if session_id:
             persistent_connection_key = f"vod_persistent_connection:{session_id}"
             connection_data = redis_client.hgetall(persistent_connection_key)
@@ -661,7 +632,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
                             m3u_account=m3u_account,
                             is_active=True
                         )
-                        # Get current connections for logging
                         profile_connections_key = f"profile_connections:{existing_profile.id}"
                         current_connections = int(redis_client.get(profile_connections_key) or 0)
 
@@ -676,7 +646,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
                         f"[PROFILE-SELECTION] Session {session_id} exists but has no profile ID stored"
                     )
 
-        # If specific profile requested, try to use it
         if profile_id and (
             restrict_to_profile_ids is None or profile_id in restrict_to_profile_ids
         ):
@@ -697,7 +666,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
             except M3UAccountProfile.DoesNotExist:
                 logger.warning(f"[PROFILE-SELECTION] Requested profile {profile_id} not found")
 
-        # Get active profiles ordered by priority (default first)
         m3u_profiles = M3UAccountProfile.objects.filter(
             m3u_account=m3u_account,
             is_active=True
@@ -708,8 +676,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
         default_profile = m3u_profiles.filter(is_default=True).first()
         if not default_profile:
             if restrict_to_profile_ids is not None:
-                # No allowed profile is flagged default; fall through to
-                # capacity-order the allowed set instead of failing outright.
                 profiles = list(m3u_profiles)
                 if not profiles:
                     logger.error(f"[PROFILE-SELECTION] No allowed profile found for M3U account {m3u_account.id}")
@@ -718,7 +684,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
                 logger.error(f"[PROFILE-SELECTION] No default profile found for M3U account {m3u_account.id}")
                 return None
         else:
-            # Check profiles in order: default first, then others
             profiles = [default_profile] + list(m3u_profiles.filter(is_default=False))
 
         for profile in profiles:
@@ -733,7 +698,6 @@ def _get_m3u_profile(m3u_account, profile_id, session_id=None, restrict_to_profi
                     f"(profile={current_connections}/{profile.max_streams})"
                 )
 
-        # All profiles are at capacity - return None to trigger error response
         logger.error(f"[PROFILE-SELECTION] All profiles at capacity for M3U account {m3u_account.id}, rejecting request")
         return None
 
@@ -797,23 +761,18 @@ def stream_vod(
 
         utc_start, utc_end, offset = _parse_timeshift_params(request)
 
-        # Session ID now comes from URL path parameter
-        # Remove legacy query parameter extraction since we're using path-based routing
 
-        # Extract Range header for seeking support
         range_header = request.META.get('HTTP_RANGE')
 
         logger.info(f"[VOD-TIMESHIFT] Timeshift params - utc_start: {utc_start}, utc_end: {utc_end}, offset: {offset}")
         logger.info(f"[VOD-SESSION] Session ID: {session_id}")
 
-        # Log all query parameters for debugging
         if request.GET:
             logger.debug(f"[VOD-PARAMS] All query params: {dict(request.GET)}")
 
         if range_header:
             logger.info(f"[VOD-RANGE] Range header: {range_header}")
 
-            # Parse the range to understand what position VLC is seeking to
             try:
                 if 'bytes=' in range_header:
                     range_part = range_header.replace('bytes=', '')
@@ -832,7 +791,6 @@ def stream_vod(
             except Exception as e:
                 logger.warning(f"[VOD-SEEK] Could not parse range header: {e}")
 
-            # Simple seek detection - track rapid requests
             current_time = time.time()
             request_key = f"{client_ip}:{content_type}:{content_id}"
 
@@ -853,13 +811,6 @@ def stream_vod(
             request
         )
 
-        # First request (no session_id): resume the viewer's own session when
-        # there is one, otherwise decide Redirect vs mint. A reconnect, or a
-        # seek made by starting a new connection from the original URL, should
-        # keep using the session it belongs to rather than hopping to the
-        # provider or minting a second session that would need a second
-        # provider slot. Resuming redirects the client to that session's own
-        # URL, so later Range/seek requests keep targeting the right session.
         if not session_id:
             resumed_session_id = _find_resumable_vod_session(
                 content_type,
@@ -884,8 +835,6 @@ def stream_vod(
                 )
 
             if CoreSettings.is_default_stream_profile_redirect():
-                # 301 to provider (no session mint, no slot hold, no probe).
-                # Capacity still gates provider selection.
                 from apps.m3u.utils import get_allowed_m3u_profiles
 
                 selected = _select_vod_stream(
@@ -916,9 +865,6 @@ def stream_vod(
                 request, new_session_id, profile_id=profile_id, user=user
             )
 
-        # Resolve user from Redis session mapping when the streaming request
-        # arrives without auth credentials (token was stripped from redirect URL).
-        # Only needed on the first streaming request - skip if connection already exists.
         if user is None:
             try:
                 _r = RedisClient.get_client()
@@ -966,13 +912,10 @@ def stream_vod(
             f"(max_streams: {m3u_profile.max_streams}, current: {current_connections})"
         )
 
-        # Get connection manager (Redis-backed for multi-worker support)
         connection_manager = MultiWorkerVODConnectionManager.get_instance()
 
-        # Release ORM checkout before returning a long-lived StreamingHttpResponse.
         close_old_connections()
 
-        # Stream the content with session-based connection reuse
         logger.info("[VOD-STREAM] Calling connection manager to stream content")
         response = connection_manager.stream_content_with_session(
             session_id=session_id,
@@ -1014,7 +957,6 @@ def head_vod(request, content_type, content_id, session_id=None, profile_id=None
     logger.info(f"[VOD-HEAD] HEAD request: {content_type}/{content_id}, session: {session_id}, profile: {profile_id}")
 
     try:
-        # Get client info for M3U profile selection
         client_ip, client_user_agent = get_client_info(request)
         logger.info(f"[VOD-HEAD] Client info - IP: {client_ip}, User-Agent: {client_user_agent[:50] if client_user_agent else 'None'}...")
 
@@ -1026,10 +968,6 @@ def head_vod(request, content_type, content_id, session_id=None, profile_id=None
 
         utc_start, utc_end, offset = _parse_timeshift_params(request)
 
-        # Like GET, a bare URL looks for the viewer's own idle session first so
-        # FUSE's HEAD then GET stay on the same id. A HEAD holds no stream, so
-        # it never waits on a running one. With Redirect and no match, hop to
-        # the provider; otherwise mint a session for the metadata response.
         if not session_id:
             matched_session_id = _find_resumable_vod_session(
                 content_type,
@@ -1086,7 +1024,6 @@ def head_vod(request, content_type, content_id, session_id=None, profile_id=None
             else:
                 session_url = f"{'/'.join(path_parts)}/{session_id}"
         else:
-            # Session already in URL, construct the current session URL
             session_url = request.path
             logger.info(f"[VOD-HEAD] Using existing session: {session_id}")
 
@@ -1111,61 +1048,49 @@ def head_vod(request, content_type, content_id, session_id=None, profile_id=None
         m3u_profile = selected["m3u_profile"]
         final_stream_url = selected["final_stream_url"]
 
-        # Make a small range GET request to get content length since providers don't support HEAD
-        # We'll use a tiny range to minimize data transfer but get the headers we need
-        # Use M3U account's user agent as primary, client user agent as fallback
         m3u_user_agent = (
             m3u_account.get_user_agent_string() if m3u_account else None
         )
         headers = {
             'User-Agent': m3u_user_agent or client_user_agent or dispatcharr_user_agent(),
             'Accept': '*/*',
-            'Range': 'bytes=0-1'  # Request only first 2 bytes
+            'Range': 'bytes=0-1'
         }
 
         logger.info(f"[VOD-HEAD] Making small range GET request to provider: {final_stream_url}")
         response = requests.get(final_stream_url, headers=headers, timeout=30, allow_redirects=True, stream=True)
 
-        # Check for range support - should be 206 for partial content
         if response.status_code == 206:
-            # Parse Content-Range header to get total file size
             content_range = response.headers.get('Content-Range', '')
             if content_range:
-                # Content-Range: bytes 0-1/1234567890
                 total_size = content_range.split('/')[-1]
                 logger.info(f"[VOD-HEAD] Got file size from Content-Range: {total_size}")
             else:
                 logger.warning(f"[VOD-HEAD] No Content-Range header in 206 response")
                 total_size = response.headers.get('Content-Length', '0')
         elif response.status_code == 200:
-            # Server doesn't support range requests, use Content-Length from full response
             total_size = response.headers.get('Content-Length', '0')
             logger.info(f"[VOD-HEAD] Server doesn't support ranges, got Content-Length: {total_size}")
         else:
             logger.error(f"[VOD-HEAD] Provider GET request failed: {response.status_code}")
             return HttpResponse("Provider error", status=response.status_code)
 
-        # Close the small range request - we don't need to keep this connection
         response.close()
 
-        # Store the total content length in Redis for the persistent connection to use
         try:
             r = RedisClient.get_client()
             content_length_key = f"vod_content_length:{session_id}"
-            r.set(content_length_key, total_size, ex=1800)  # Store for 30 minutes
+            r.set(content_length_key, total_size, ex=1800)
             logger.info(f"[VOD-HEAD] Stored total content length {total_size} for session {session_id}")
         except Exception as e:
             logger.error(f"[VOD-HEAD] Failed to store content length in Redis: {e}")
 
-        # HEAD only reports length and the session URL. The first GET creates
-        # the persistent connection.
         provider_content_type = response.headers.get('Content-Type')
 
         if provider_content_type:
             content_type_header = provider_content_type
             logger.info(f"[VOD-HEAD] Using provider Content-Type: {content_type_header}")
         else:
-            # Provider didn't send Content-Type, infer from URL
             inferred_content_type = infer_content_type_from_url(final_stream_url)
             if inferred_content_type:
                 content_type_header = inferred_content_type
@@ -1176,13 +1101,11 @@ def head_vod(request, content_type, content_id, session_id=None, profile_id=None
 
         logger.info(f"[VOD-HEAD] Provider response - Total Size: {total_size}, Type: {content_type_header}")
 
-        # Create response with content length and session URL header
         head_response = HttpResponse()
         head_response['Content-Length'] = total_size
         head_response['Content-Type'] = content_type_header
         head_response['Accept-Ranges'] = 'bytes'
 
-        # Custom header with session URL for FUSE
         head_response['X-Session-URL'] = session_url
         head_response['X-Dispatcharr-Session'] = session_id
 
@@ -1200,7 +1123,6 @@ def build_vod_stats_data(redis_client):
     Used by both the vod_stats API view and the WebSocket push in _do_vod_stats_update.
     """
     try:
-        # Get all VOD persistent connections (consolidated data)
         pattern = "vod_persistent_connection:*"
         cursor = 0
         connections = []
@@ -1214,20 +1136,16 @@ def build_vod_stats_data(redis_client):
                     connection_data = redis_client.hgetall(key)
 
                     if connection_data:
-                        # Extract session ID from key
                         session_id = key.replace('vod_persistent_connection:', '')
 
-                        # Decode Redis hash data
                         combined_data = {}
                         for k, v in connection_data.items():
                             combined_data[k] = v
 
-                        # Get content info from the connection data (using correct field names)
                         content_type = combined_data.get('content_obj_type', 'unknown')
                         content_uuid = combined_data.get('content_uuid', 'unknown')
                         client_id = session_id
 
-                        # Get content info with enhanced metadata
                         content_name = "Unknown"
                         content_metadata = {}
                         try:
@@ -1235,24 +1153,17 @@ def build_vod_stats_data(redis_client):
                                 content_obj = Movie.objects.select_related('logo').get(uuid=content_uuid)
                                 content_name = content_obj.name
 
-                                # Get duration from content object
                                 duration_secs = None
                                 if hasattr(content_obj, 'duration_secs') and content_obj.duration_secs:
                                     duration_secs = content_obj.duration_secs
 
-                                # If we don't have duration_secs, try to calculate it from file size and position data
                                 if not duration_secs:
                                     file_size_bytes = int(combined_data.get('total_content_size', 0))
                                     last_seek_byte = int(combined_data.get('last_seek_byte', 0))
                                     last_seek_percentage = float(combined_data.get('last_seek_percentage', 0.0))
 
-                                    # Calculate position if we have the required data
                                     if file_size_bytes and file_size_bytes > 0 and last_seek_percentage > 0:
-                                        # If we know the seek percentage and current time position, we can estimate duration
-                                        # But we need to know the current time position in seconds first
-                                        # For now, let's use a rough estimate based on file size and typical bitrates
-                                        # This is a fallback - ideally duration should be in the database
-                                        estimated_duration = 6000  # 100 minutes as default for movies
+                                        estimated_duration = 6000
                                         duration_secs = estimated_duration
 
                                 content_metadata = {
@@ -1269,14 +1180,12 @@ def build_vod_stats_data(redis_client):
                                 content_obj = Episode.objects.select_related('series', 'series__logo').get(uuid=content_uuid)
                                 content_name = f"{content_obj.series.name} - {content_obj.name}"
 
-                                # Get duration from content object
                                 duration_secs = None
                                 if hasattr(content_obj, 'duration_secs') and content_obj.duration_secs:
                                     duration_secs = content_obj.duration_secs
 
-                                # If we don't have duration_secs, estimate for episodes
                                 if not duration_secs:
-                                    estimated_duration = 2400  # 40 minutes as default for episodes
+                                    estimated_duration = 2400
                                     duration_secs = estimated_duration
 
                                 content_metadata = {
@@ -1297,7 +1206,6 @@ def build_vod_stats_data(redis_client):
                         except:
                             pass
 
-                        # Get M3U profile information
                         m3u_profile_info = {}
                         m3u_profile_id = combined_data.get('m3u_profile_id')
                         if m3u_profile_id:
@@ -1315,32 +1223,26 @@ def build_vod_stats_data(redis_client):
                             except Exception as e:
                                 logger.warning(f"Could not fetch M3U profile {m3u_profile_id}: {e}")
 
-                        # Also try to get profile info from stored data if database lookup fails
                         if not m3u_profile_info and combined_data.get('m3u_profile_name'):
                             m3u_profile_info = {
                                 'profile_name': combined_data.get('m3u_profile_name', 'Unknown Profile'),
                                 'm3u_profile_id': combined_data.get('m3u_profile_id'),
-                                'account_name': 'Unknown Account'  # We don't store account name directly
+                                'account_name': 'Unknown Account'
                             }
 
-                        # Calculate estimated current position based on seek percentage or last known position
                         last_known_position = int(combined_data.get('position_seconds', 0))
                         last_position_update = combined_data.get('last_position_update')
                         last_seek_percentage = float(combined_data.get('last_seek_percentage', 0.0))
                         last_seek_timestamp = float(combined_data.get('last_seek_timestamp', 0.0))
                         estimated_position = last_known_position
 
-                        # If we have seek percentage and content duration, calculate position from that
                         if last_seek_percentage > 0 and content_metadata.get('duration_secs'):
                             try:
                                 duration_secs = int(content_metadata['duration_secs'])
-                                # Calculate position from seek percentage
                                 seek_position = int((last_seek_percentage / 100) * duration_secs)
 
-                                # If we have a recent seek timestamp, add elapsed time since seek
                                 if last_seek_timestamp > 0:
                                     elapsed_since_seek = current_time - last_seek_timestamp
-                                    # Add elapsed time but don't exceed content duration
                                     estimated_position = min(
                                         seek_position + int(elapsed_since_seek),
                                         duration_secs
@@ -1350,17 +1252,14 @@ def build_vod_stats_data(redis_client):
                             except (ValueError, TypeError):
                                 pass
                         elif last_position_update and content_metadata.get('duration_secs'):
-                            # Fallback: use time-based estimation from position_seconds
                             try:
                                 update_timestamp = float(last_position_update)
                                 elapsed_since_update = current_time - update_timestamp
-                                # Add elapsed time to last known position, but don't exceed content duration
                                 estimated_position = min(
                                     last_known_position + int(elapsed_since_update),
                                     int(content_metadata['duration_secs'])
                                 )
                             except (ValueError, TypeError):
-                                # If timestamp parsing fails, fall back to last known position
                                 estimated_position = last_known_position
 
                         connection_info = {
@@ -1376,18 +1275,16 @@ def build_vod_stats_data(redis_client):
                             'connected_at': combined_data.get('created_at'),
                             'last_activity': combined_data.get('last_activity'),
                             'm3u_profile_id': m3u_profile_id,
-                            'position_seconds': estimated_position,  # Use estimated position
-                            'last_known_position': last_known_position,  # Include raw position for debugging
-                            'last_position_update': last_position_update,  # Include timestamp for frontend use
+                            'position_seconds': estimated_position,
+                            'last_known_position': last_known_position,
+                            'last_position_update': last_position_update,
                             'bytes_sent': int(combined_data.get('bytes_sent', 0)),
-                            # Seek/range information for position calculation and frontend display
                             'last_seek_byte': int(combined_data.get('last_seek_byte', 0)),
                             'last_seek_percentage': float(combined_data.get('last_seek_percentage', 0.0)),
                             'total_content_size': int(combined_data.get('total_content_size', 0)),
                             'last_seek_timestamp': float(combined_data.get('last_seek_timestamp', 0.0))
                         }
 
-                        # Calculate connection duration
                         duration_calculated = False
                         if connection_info['connected_at']:
                             try:
@@ -1398,23 +1295,19 @@ def build_vod_stats_data(redis_client):
                             except:
                                 pass
 
-                        # Fallback: use last_activity if connected_at is not available
                         if not duration_calculated and connection_info['last_activity']:
                             try:
                                 last_activity_time = float(connection_info['last_activity'])
-                                # Estimate connection duration using client_id timestamp if available
                                 if connection_info['client_id'].startswith('vod_'):
-                                    # Extract timestamp from client_id (format: vod_timestamp_random)
                                     parts = connection_info['client_id'].split('_')
                                     if len(parts) >= 2:
-                                        client_start_time = float(parts[1]) / 1000.0  # Convert ms to seconds
+                                        client_start_time = float(parts[1]) / 1000.0
                                         duration = current_time - client_start_time
                                         connection_info['duration'] = int(duration)
                                         duration_calculated = True
                             except:
                                 pass
 
-                        # Final fallback
                         if not duration_calculated:
                             connection_info['duration'] = 0
 
@@ -1426,7 +1319,6 @@ def build_vod_stats_data(redis_client):
             if cursor == 0:
                 break
 
-        # Group connections by content
         content_stats = {}
         for conn in connections:
             content_key = f"{conn['content_type']}:{conn['content_uuid']}"
@@ -1479,7 +1371,6 @@ def vod_stats(request):
 def stop_vod_client(request):
     """Stop a specific VOD client connection using stop signal mechanism"""
     try:
-        # Parse request body
         import json
         try:
             data = json.loads(request.body)
@@ -1492,23 +1383,20 @@ def stop_vod_client(request):
 
         logger.info(f"Request to stop VOD client: {client_id}")
 
-        # Get Redis client
         connection_manager = MultiWorkerVODConnectionManager.get_instance()
         redis_client = connection_manager.redis_client
 
         if not redis_client:
             return JsonResponse({'error': 'Redis not available'}, status=500)
 
-        # Check if connection exists
         connection_key = f"vod_persistent_connection:{client_id}"
         connection_data = redis_client.hgetall(connection_key)
         if not connection_data:
             logger.warning(f"VOD connection not found: {client_id}")
             return JsonResponse({'error': 'Connection not found'}, status=404)
 
-        # Set a stop signal key that the worker will check
         stop_key = get_vod_client_stop_key(client_id)
-        redis_client.setex(stop_key, 60, "true")  # 60 second TTL
+        redis_client.setex(stop_key, 60, "true")
 
         logger.info(f"Set stop signal for VOD client: {client_id}")
 
@@ -1537,11 +1425,9 @@ def stream_xc_movie(request, username, password, stream_id, extension):
     if not is_vod_movies_enabled(user=user):
         return JsonResponse({"error": "Forbidden"}, status=403)
 
-    # Users with movie access get it from all active M3U accounts
     filters = {"movie_id": stream_id, "m3u_account__is_active": True}
 
     try:
-        # Order by account priority to get the best relation when multiple exist
         movie_relation = M3UMovieRelation.objects.select_related('movie').filter(**filters).order_by('-m3u_account__priority', 'id').first()
         if not movie_relation:
             return JsonResponse({"error": "Movie not found"}, status=404)
@@ -1573,7 +1459,6 @@ def stream_xc_episode(request, username, password, stream_id, extension):
     if not is_vod_series_enabled(user=user):
         return JsonResponse({"error": "Forbidden"}, status=403)
 
-    # Users with series access get episodes from all active M3U accounts
     filters = {"episode_id": stream_id, "m3u_account__is_active": True}
 
     episode_relation = M3UEpisodeRelation.objects.select_related('episode').filter(**filters).order_by('-m3u_account__priority', 'id').first()

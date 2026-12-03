@@ -18,11 +18,8 @@ const toEpgDays = (value) => {
   return Number.isFinite(number) ? number : null;
 };
 
-// Empty means the key is absent (inherit the system default). 0 is a real value.
 const storedEpgDay = (value) => toEpgDays(value) ?? '';
 
-// An empty field removes the key: omit it on create, send null on update so
-// the serializer merge drops it.
 const writeEpgDay = (customProps, key, value, existingUser) => {
   const days = toEpgDays(value);
   if (days !== null) {
@@ -74,7 +71,7 @@ export const userToFormValues = (user) => {
     output_profile: customProps.output_profile
       ? `${customProps.output_profile}`
       : '',
-    // null = unrestricted (key absent). Array (including []) = explicit allowlist.
+
     allowed_m3u_profile_ids: Object.prototype.hasOwnProperty.call(
       customProps,
       'allowed_m3u_profile_ids'
@@ -121,9 +118,6 @@ export const formValuesToPayload = (values, existingUser) => {
     : null;
   delete payload.output_profile;
 
-  // Tri-state: null deletes the key (ALL). [] keeps the key (NONE).
-  // [ids] is an explicit allowlist. Omit the key on create so we never
-  // persist null; on update send null so the serializer merge removes it.
   if (
     !Object.prototype.hasOwnProperty.call(payload, 'allowed_m3u_profile_ids') ||
     payload.allowed_m3u_profile_ids === null
@@ -154,9 +148,6 @@ export const formValuesToPayload = (values, existingUser) => {
   customProps.vod_series_enabled = payload.vod_series_enabled !== false;
   delete payload.vod_series_enabled;
 
-  // DVR is a single access level for standard users and admins. Streamers
-  // have no DVR surface (unlike catchup/VOD via XC), so force none.
-  // Coerce with == so string form values ('0') match numeric USER_LEVELS.
   const isStreamer = payload.user_level == USER_LEVELS.STREAMER;
   if (isStreamer) {
     customProps.dvr_access = DVR_ACCESS.NONE;
@@ -168,7 +159,7 @@ export const formValuesToPayload = (values, existingUser) => {
         : DVR_ACCESS.VIEW;
   }
   delete payload.dvr_access;
-  // Drop any leftover dual-flag keys from earlier drafts of this feature.
+
   delete customProps.dvr_view_enabled;
   delete customProps.dvr_manage_enabled;
 

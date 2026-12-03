@@ -1,4 +1,3 @@
-# dispatcharr/celery.py
 import os
 from celery import Celery
 import logging
@@ -8,17 +7,13 @@ from dispatcharr.startup_log import configure_early_logging
 
 logger = logging.getLogger(__name__)
 
-# Initialize with defaults before Django settings are loaded
 DEFAULT_LOG_LEVEL = 'DEBUG'
 
-# Try multiple sources for log level in order of preference
 def get_effective_log_level():
-    # 1. Direct environment variable
     env_level = os.environ.get('DISPATCHARR_LOG_LEVEL', '').upper()
     if env_level and not env_level.startswith('$(') and not env_level.startswith('%('):
         return env_level
 
-    # 2. Check temp file that may have been created by settings.py
     try:
         if os.path.exists('/tmp/dispatcharr_log_level'):
             with open('/tmp/dispatcharr_log_level', 'r') as f:
@@ -28,12 +23,9 @@ def get_effective_log_level():
     except:
         pass
 
-    # 3. Fallback to default
     return DEFAULT_LOG_LEVEL
 
-# Get effective log level before Django loads
 effective_log_level = get_effective_log_level()
-# Covers logger output until the settings import re-tightens the level.
 configure_early_logging(effective_log_level)
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'dispatcharr.settings')
@@ -42,18 +34,10 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
 
-# Plugins live outside INSTALLED_APPS, so autodiscover_tasks() never imports
-# them. Without an eager import, workers reject plugin @shared_tasks with
-# "Received unregistered task" until a lazy event import warms the module.
-# Discovery runs in worker_process_init (each prefork child / thread worker)
-# rather than worker_ready (the long-lived arbiter) so the parent process
-# never opens DB connections that autoscale children would inherit via fork().
 @worker_process_init.connect(weak=False)
 def init_worker_process(**_kwargs):
     from django.db import connections
 
-    # Standard Celery + Django guidance for prefork pools: discard any
-    # connection state inherited from the parent across fork().
     try:
         connections.close_all()
     except Exception:
@@ -79,7 +63,6 @@ def release_plugin_leaderships_on_shutdown(**_kwargs):
         logger.exception("plugin leadership release on worker_shutdown failed")
 
 
-# Configure Celery logging
 app.conf.update(
     worker_log_level=effective_log_level,
     worker_log_format='%(asctime)s %(levelname)s %(name)s: %(message)s',
@@ -88,7 +71,6 @@ app.conf.update(
     worker_task_log_format='%(asctime)s %(levelname)s %(task_name)s: %(message)s',
 )
 
-# Route long-running DVR recordings to a dedicated `dvr` queue consumed by a thread-pool worker.
 app.conf.task_routes = {
     'apps.channels.tasks.run_recording': {'queue': 'dvr'},
 }
@@ -105,22 +87,18 @@ def reset_db_connection_before_task(**kwargs):
         pass
 
 
-# Add memory cleanup after task completion
-@task_postrun.connect  # Use the imported signal
+@task_postrun.connect
 def cleanup_task_memory(**kwargs):
     """Clean up memory and database connections after each task completes"""
     from django.db import close_old_connections
 
-    # Get task name from kwargs
     task_name = kwargs.get('task').name if kwargs.get('task') else ''
 
-    # Return all DB connections to the pool in a clean state
     try:
         close_old_connections()
     except Exception:
         pass
 
-    # Only run memory cleanup for memory-intensive tasks
     memory_intensive_tasks = [
         'apps.m3u.tasks.refresh_single_m3u_account',
         'apps.m3u.tasks.refresh_m3u_accounts',
@@ -141,15 +119,11 @@ def cleanup_task_memory(**kwargs):
         'apps.vod.tasks.batch_refresh_series_episodes',
     ]
 
-    # Check if this is a memory-intensive task
     if task_name in memory_intensive_tasks:
-        # Import cleanup_memory function
         from core.utils import cleanup_memory
 
-        # Use the comprehensive cleanup function
         cleanup_memory(log_usage=True, force_collection=True, trim_heap=True)
 
-        # Log memory usage if psutil is installed
         try:
             import psutil
             process = psutil.Process()
@@ -159,58 +133,46 @@ def cleanup_task_memory(**kwargs):
         except (ImportError, Exception):
             pass
     else:
-        # For non-intensive tasks, just log but don't force cleanup
         try:
             import psutil
             process = psutil.Process()
             if hasattr(process, 'memory_info'):
                 mem = process.memory_info().rss / (1024 * 1024)
-                if mem > 500:  # Only log if using more than 500MB
+                if mem > 500:
                     logger.warning(f"High memory usage detected in {task_name}: {mem:.2f} MB")
         except (ImportError, Exception):
             pass
 
 @app.on_after_configure.connect
 def setup_celery_logging(**kwargs):
-    # Use our directly determined log level
     log_level = effective_log_level
     logger.info(f"Celery configuring loggers with level: {log_level}")
 
-    # Get the specific loggers that output potentially noisy messages
-    # Rebinding `logger` here would shadow the module logger used above.
     for logger_name in ['celery.app.trace', 'celery.beat', 'celery.worker.strategy', 'celery.beat.Scheduler', 'celery.pool']:
         celery_logger = logging.getLogger(logger_name)
 
-        # Remove any existing filters first (in case this runs multiple times)
         for filter in celery_logger.filters[:]:
             if hasattr(filter, '__class__') and filter.__class__.__name__ == 'SuppressFilter':
                 celery_logger.removeFilter(filter)
 
-        # Add filtering for both INFO and DEBUG levels - only TRACE will show full logging
         if log_level not in ['TRACE']:
-            # Add a custom filter to completely filter out the repetitive messages
             class SuppressFilter(logging.Filter):
                 def filter(self, record):
-                    # Return False to completely suppress these specific patterns
                     if (
                         "succeeded in" in getattr(record, 'msg', '') or
                         "Scheduler: Sending due task" in getattr(record, 'msg', '') or
                         "received" in getattr(record, 'msg', '') or
                         (logger_name == 'celery.pool' and "Apply" in getattr(record, 'msg', ''))
                     ):
-                        return False  # Don't log these messages at all
-                    return True  # Log all other messages
+                        return False
+                    return True
 
-            # Add the filter to each logger
             celery_logger.addFilter(SuppressFilter())
 
-        # Set all Celery loggers to the configured level
-        # This ensures they respect TRACE/DEBUG when set
         try:
             numeric_level = getattr(logging, log_level)
             celery_logger.setLevel(numeric_level)
         except (AttributeError, TypeError):
-            # If the log level string is invalid, default to DEBUG
             celery_logger.setLevel(logging.DEBUG)
 
 
@@ -263,9 +225,6 @@ def on_worker_ready(**kwargs):
     def _claim(lock_key, ttl_seconds=300):
         """Return True if this worker should run the one-shot dispatch."""
         if redis_client is None:
-            # Redis unavailable: best-effort, allow dispatch (the in-task
-            # lock inside the recovery task itself is the second line of
-            # defense if Redis comes back online before the task runs).
             return True
         try:
             claimed = bool(redis_client.set(lock_key, "1", ex=ttl_seconds, nx=True))

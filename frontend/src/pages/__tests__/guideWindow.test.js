@@ -79,7 +79,7 @@ describe('guideWindow', () => {
           0
         )
       ).toBe(false);
-      // Not at the left scroll edge: do not prefetch even if time-margin matches.
+
       expect(
         shouldPrefetchBackward(loadedStart, loadedStart, 100)
       ).toBe(false);

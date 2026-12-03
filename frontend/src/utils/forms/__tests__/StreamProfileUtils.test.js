@@ -23,7 +23,6 @@ import {
 } from '../StreamProfileUtils.js';
 
 describe('StreamProfileUtils', () => {
-  // ─── BUILT_IN_COMMANDS ────────────────────────────────────────────────────────
 
   describe('BUILT_IN_COMMANDS', () => {
     it('includes ffmpeg, streamlink, cvlc, yt-dlp, and __custom__', () => {
@@ -49,8 +48,6 @@ describe('StreamProfileUtils', () => {
       expect(custom?.label).toBe('Custom…');
     });
   });
-
-  // ─── COMMAND_EXAMPLES ─────────────────────────────────────────────────────────
 
   describe('COMMAND_EXAMPLES', () => {
     it('has an entry for each non-custom built-in command', () => {
@@ -84,8 +81,6 @@ describe('StreamProfileUtils', () => {
       expect(COMMAND_EXAMPLES['yt-dlp']).toContain('{streamUrl}');
     });
   });
-
-  // ─── toCommandSelection ───────────────────────────────────────────────────────
 
   describe('toCommandSelection', () => {
     it('returns "ffmpeg" for "ffmpeg"', () => {
@@ -125,8 +120,6 @@ describe('StreamProfileUtils', () => {
     });
   });
 
-  // ─── getResolver ──────────────────────────────────────────────────────────────
-
   describe('getResolver', () => {
     it('calls yupResolver and returns its result', () => {
       const result = getResolver();
@@ -140,8 +133,6 @@ describe('StreamProfileUtils', () => {
       expect(r1).toEqual(r2);
     });
   });
-
-  // ─── updateStreamProfile ──────────────────────────────────────────────────────
 
   describe('updateStreamProfile', () => {
     beforeEach(() => {
@@ -165,8 +156,6 @@ describe('StreamProfileUtils', () => {
       expect(result).toBe(resolved);
     });
   });
-
-  // ─── addStreamProfile ─────────────────────────────────────────────────────────
 
   describe('addStreamProfile', () => {
     beforeEach(() => {

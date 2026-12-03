@@ -53,9 +53,6 @@ class CompoundFixtureSyncTests(TestCase):
         )
         now = timezone.now()
 
-        # ── Multi-stream auto channel: two streams, one fresh, one stale.
-        # The channel must survive the stale stream's disappearance because
-        # the fresh one keeps the channel alive.
         self.multi_stream_a = Stream.objects.create(
             name="MultiCh HD",
             url="http://example.com/multi-a.m3u8",
@@ -86,9 +83,6 @@ class CompoundFixtureSyncTests(TestCase):
             channel=self.multi_channel, stream=self.multi_stream_b, order=1
         )
 
-        # ── Hidden auto channel: visible from the table's perspective only
-        # to admins with the Hidden filter on. Sync must not reuse its
-        # channel_number for a different channel just because it's hidden.
         self.hidden_stream = Stream.objects.create(
             name="HiddenCh",
             url="http://example.com/hidden.m3u8",
@@ -109,10 +103,6 @@ class CompoundFixtureSyncTests(TestCase):
             channel=self.hidden_channel, stream=self.hidden_stream, order=0
         )
 
-        # ── Overridden auto channel: user pinned channel_number to 150 via
-        # an override row. Sync must not clobber the override; the
-        # effective channel_number stays 150 even though the raw column
-        # may evolve.
         self.overridden_stream = Stream.objects.create(
             name="OverriddenCh",
             url="http://example.com/overridden.m3u8",
@@ -139,9 +129,6 @@ class CompoundFixtureSyncTests(TestCase):
             name="My Pinned Name",
         )
 
-        # ── Manual channel sharing the group: auto_created=False, user
-        # picked channel_number 175 themselves. Sync must not touch this
-        # row at all.
         self.manual_channel = Channel.objects.create(
             name="ManualCh",
             channel_number=175,
@@ -149,9 +136,6 @@ class CompoundFixtureSyncTests(TestCase):
             auto_created=False,
         )
 
-        # New stream that has no existing channel; sync should create a
-        # fresh channel for it within the configured range and skip
-        # 100-102 (in use), 150 (overridden), 175 (manual).
         self.new_stream = Stream.objects.create(
             name="FreshCh",
             url="http://example.com/fresh.m3u8",
@@ -164,31 +148,22 @@ class CompoundFixtureSyncTests(TestCase):
     def test_compound_fixture_each_invariant_holds_after_sync(self):
         sync_auto_channels(self.account.id, scan_start_time=_scan_start_time())
 
-        # Multi-stream channel survives.
         self.assertTrue(
             Channel.objects.filter(id=self.multi_channel.id).exists(),
             "Multi-stream channel was deleted even though one stream is alive",
         )
 
-        # Hidden channel survives and remains hidden.
         self.hidden_channel.refresh_from_db()
         self.assertTrue(self.hidden_channel.hidden_from_output)
 
-        # Overridden channel: the override row is intact, not cleared by
-        # sync. The pinned channel_number persists.
         override = ChannelOverride.objects.get(channel=self.overridden_channel)
         self.assertEqual(override.channel_number, 150)
         self.assertEqual(override.name, "My Pinned Name")
 
-        # Manual channel is untouched.
         self.manual_channel.refresh_from_db()
         self.assertFalse(self.manual_channel.auto_created)
         self.assertEqual(self.manual_channel.channel_number, 175)
 
-        # The fresh stream becomes a new auto channel; its channel_number
-        # falls inside the configured range and must not collide with any
-        # existing number (100-102 used by the auto channels, 150 pinned
-        # by the override, 175 the manual channel).
         fresh_stream_id = self.new_stream.id
         new_channel_qs = Channel.objects.filter(
             channelstream__stream_id=fresh_stream_id,
@@ -207,9 +182,6 @@ class CompoundFixtureSyncTests(TestCase):
         self.assertNotIn(new_number, {100, 101, 102, 150, 175})
 
     def test_hidden_channel_number_not_reassigned_to_new_stream(self):
-        # Targeted assertion isolated from the broader fixture invariants
-        # so the failure mode is unambiguous when this single property
-        # regresses.
         sync_auto_channels(self.account.id, scan_start_time=_scan_start_time())
 
         new_channel = (
@@ -230,9 +202,6 @@ class CompoundFixtureSyncTests(TestCase):
         )
 
     def test_override_channel_number_preserved_through_sync(self):
-        # If a future regression caused sync to write to ChannelOverride
-        # (it must not), this test catches it because the override would
-        # change after refresh.
         original_pin = 150
         sync_auto_channels(self.account.id, scan_start_time=_scan_start_time())
 

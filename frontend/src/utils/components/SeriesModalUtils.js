@@ -23,11 +23,10 @@ export const formatStreamLabel = (relation) => {
 };
 
 const extractQuality = (relation) => {
-  // 1. Primary: Backend quality_info field
+
   const fromQualityInfo = getQualityFromBackend(relation.quality_info);
   if (fromQualityInfo) return fromQualityInfo;
 
-  // 2. Secondary: Custom properties detailed_info
   if (relation.custom_properties?.detailed_info) {
     const fromDetailedInfo = getQualityFromDetailedInfo(
       relation.custom_properties.detailed_info
@@ -35,7 +34,6 @@ const extractQuality = (relation) => {
     if (fromDetailedInfo) return fromDetailedInfo;
   }
 
-  // 3. Fallback: Stream name
   if (relation.stream_name) {
     return getQualityFromStreamName(relation.stream_name);
   }
@@ -57,7 +55,7 @@ const getQualityFromBackend = (qualityInfo) => {
 };
 
 const getQualityFromDetailedInfo = (detailedInfo) => {
-  // Check video dimensions first
+
   if (detailedInfo.video?.width && detailedInfo.video?.height) {
     return getQualityInfoFromDimensions(
       detailedInfo.video.width,
@@ -65,7 +63,6 @@ const getQualityFromDetailedInfo = (detailedInfo) => {
     );
   }
 
-  // Check name field
   if (detailedInfo.name) {
     return parseQualityFromText(detailedInfo.name);
   }
@@ -86,7 +83,7 @@ const parseQualityFromText = (text) => {
 };
 
 const getQualityInfoFromDimensions = (width, height) => {
-  // Prioritize width for quality detection (handles ultrawide/cinematic aspect ratios)
+
   if (width >= 3840) {
     return ' - 4K';
   } else if (width >= 1920) {
@@ -112,7 +109,7 @@ export const sortEpisodesList = (episodesList) => {
 export const groupEpisodesBySeason = (seriesEpisodes) => {
   const grouped = {};
   seriesEpisodes.forEach((episode) => {
-    // Use nullish coalescing so Season 0 (specials) is not treated as missing.
+
     const season = episode.season_number ?? 1;
     if (!grouped[season]) {
       grouped[season] = [];
@@ -152,10 +149,9 @@ export const getEpisodeStreamUrl = (episode, selectedProvider, env_mode) => {
   return streamUrl;
 };
 
-// Helper to get embeddable YouTube URL
 export const getYouTubeEmbedUrl = (url) => {
   if (!url) return '';
-  // Accepts full YouTube URLs or just IDs
+
   const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
   const videoId = match ? match[1] : url;
   return `https://www.youtube.com/embed/${videoId}`;

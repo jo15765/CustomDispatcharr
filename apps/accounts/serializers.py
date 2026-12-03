@@ -7,12 +7,11 @@ from .models import User
 from apps.channels.models import ChannelProfile
 
 
-# Valid navigation item IDs for validation
 VALID_NAV_ITEM_IDS = {
     'channels', 'vods', 'sources', 'guide', 'dvr',
     'stats', 'plugins', 'integrations', 'system', 'settings'
 }
-MAX_CUSTOM_PROPS_SIZE = 102400  # 100KB limit
+MAX_CUSTOM_PROPS_SIZE = 102400
 SAFE_CREDENTIAL_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 
 
@@ -29,25 +28,22 @@ def validate_nav_array(value, field_name):
             raise serializers.ValidationError(f"'{item}' is not a valid navigation item ID")
 
 
-# 🔹 Fix for Permission serialization
 class PermissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Permission
         fields = ["id", "name", "codename"]
 
 
-# 🔹 Fix for Group serialization
 class GroupSerializer(serializers.ModelSerializer):
     permissions = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Permission.objects.all()
-    )  # ✅ Fixes ManyToManyField `_meta` error
+    )
 
     class Meta:
         model = Group
         fields = ["id", "name", "permissions"]
 
 
-# 🔹 Fix for User serialization
 class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False)
     channel_profiles = serializers.PrimaryKeyRelatedField(
@@ -90,7 +86,6 @@ class UserSerializer(serializers.ModelSerializer):
         if not isinstance(value, dict):
             raise serializers.ValidationError("custom_properties must be a dictionary")
 
-        # Size limit check
         try:
             if len(json.dumps(value)) > MAX_CUSTOM_PROPS_SIZE:
                 raise serializers.ValidationError(
@@ -99,11 +94,9 @@ class UserSerializer(serializers.ModelSerializer):
         except (TypeError, ValueError):
             raise serializers.ValidationError("custom_properties contains non-serializable data")
 
-        # Validate navOrder if present
         if 'navOrder' in value:
             validate_nav_array(value['navOrder'], 'navOrder')
 
-        # Validate hiddenNav if present
         if 'hiddenNav' in value:
             validate_nav_array(value['hiddenNav'], 'hiddenNav')
 
@@ -143,8 +136,6 @@ class UserSerializer(serializers.ModelSerializer):
         password = validated_data.pop("password", None)
         channel_profiles = validated_data.pop("channel_profiles", None)
 
-        # Merge custom_properties instead of replacing (prevents data loss)
-        # null values are explicit deletions; all other values overwrite existing
         custom_properties = validated_data.pop("custom_properties", None)
         if custom_properties is not None:
             existing = instance.custom_properties or {}
@@ -154,7 +145,6 @@ class UserSerializer(serializers.ModelSerializer):
                     merged.pop(k, None)
                 else:
                     merged[k] = v
-            # Scrub stale nav IDs so the DB self-heals on next save
             for nav_field in ('navOrder', 'hiddenNav'):
                 if nav_field in merged and isinstance(merged[nav_field], list):
                     merged[nav_field] = [

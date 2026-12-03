@@ -49,8 +49,6 @@ def channels_queryset_for_user(queryset, user, *, profiles=True, level_cap_admin
     if not profiles:
         return queryset
 
-    # No assigned profiles → unrestricted within level/adult. Otherwise the
-    # channel needs an enabled membership in one of those profiles.
     through = user.channel_profiles.through
     user_has_profiles = Exists(through.objects.filter(user_id=user.pk))
     channel_in_profile = Exists(

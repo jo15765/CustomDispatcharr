@@ -17,9 +17,6 @@ from apps.channels.models import Channel, Recording
 from apps.channels.api_views import RecordingViewSet
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _make_admin():
     from django.contrib.auth import get_user_model
@@ -33,9 +30,6 @@ def _make_admin():
     return u
 
 
-# ---------------------------------------------------------------------------
-# Extend endpoint tests
-# ---------------------------------------------------------------------------
 
 class ExtendEndpointTests(TestCase):
     """Tests for POST /api/channels/recordings/{id}/extend/"""
@@ -116,7 +110,7 @@ class ExtendEndpointTests(TestCase):
         response = self._extend(rec, 15)
         self.assertEqual(response.status_code, 200)
         rec.refresh_from_db()
-        expected = rec.end_time  # already extended
+        expected = rec.end_time
         self.assertTrue(response.data.get("success"))
 
     @patch("apps.channels.signals.revoke_task")
@@ -164,9 +158,6 @@ class ExtendEndpointTests(TestCase):
         self.assertEqual(response.status_code, 404)
 
 
-# ---------------------------------------------------------------------------
-# pre_save signal guard tests
-# ---------------------------------------------------------------------------
 
 class PreSaveExtendGuardTests(TestCase):
     """The pre_save signal must NOT revoke a live recording when end_time changes,
@@ -225,11 +216,9 @@ class PreSaveExtendGuardTests(TestCase):
             task_id="dvr-recording-66",
             custom_properties={"status": "recording"},
         )
-        # Simulate: DB status changes to 'completed' behind the instance's back
         Recording.objects.filter(pk=rec.pk).update(
             custom_properties={"status": "completed"}
         )
         rec.end_time = rec.end_time + timedelta(minutes=30)
         rec.save(update_fields=["end_time"])
-        # revoke_task should be called because DB status is "completed", not "recording"
         mock_revoke.assert_called_once_with("dvr-recording-66")

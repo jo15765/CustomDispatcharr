@@ -1,5 +1,4 @@
 #!/bin/bash
-# Bootstrap internal Postgres/Redis (AIO-style) and run Django tests in the base image.
 set -euo pipefail
 
 REPO_ROOT="${GITHUB_WORKSPACE:-$(pwd)}"
@@ -37,12 +36,10 @@ if [[ "${SYNC_PYTHON_DEPS:-}" == "true" ]]; then
 fi
 
 echo "Setting up CI user and PostgreSQL data directory..."
-# shellcheck source=docker/init/01-user-setup.sh
 . "${REPO_ROOT}/docker/init/01-user-setup.sh"
 mkdir -p "${POSTGRES_DIR}"
 chown "${PUID}:${PGID}" "${POSTGRES_DIR}"
 chmod 700 "${POSTGRES_DIR}"
-# shellcheck source=docker/init/02-postgres.sh
 . "${REPO_ROOT}/docker/init/02-postgres.sh"
 
 echo "Starting internal PostgreSQL..."

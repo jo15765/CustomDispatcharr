@@ -60,29 +60,10 @@ from .waiters import register_playlist_waiter, unregister_playlist_waiter
 
 logger = get_logger()
 
-# A playlist descriptor that has not been rewritten for this long has no
-# segmenter behind it any more (worker gone, thread dead). Scaled up for
-# configurations with long segments, where legitimate gaps are longer.
 HLS_STALE_PLAYLIST_SECONDS = 45
-# Once channel input is live, how long to keep waiting for the output to
-# publish its first playlist (the media-duration gate). Counted from the
-# moment the channel was first seen ready, not from request start, so time
-# spent in startup/failover does not use it up. While the channel is still
-# starting, the wait follows channel_init_grace_period instead.
 HLS_READY_PLAYLIST_WAIT_SECONDS = 10
-# How often the cold-start stream re-checks Redis while still waiting, and how
-# often it drips a comment so a leave is noticed. The wait itself wakes early
-# when the playlist is published (see waiters.notify_playlist_ready).
 _PLAYLIST_WAIT_POLL_SECONDS = 0.25
-# After the last held cold-start request disconnects, how long to wait for the
-# player to come back before stopping its client. A leave is noticed within one
-# poll tick; a retrying player usually opens its next request after that, so
-# this window is what keeps that retry's session alive. Measured gaps after the
-# notice were about 80 to 165 ms on loopback, and later on a real network by
-# about a round trip (a new connection is needed).
 HLS_COLD_START_RECONNECT_GRACE_SECONDS = 0.5
-# Channel metadata states where startup/failover is still in progress. A
-# missing state is treated the same way: metadata is written during setup.
 _CHANNEL_STARTING_STATES = frozenset({
     ChannelState.INITIALIZING,
     ChannelState.CONNECTING,
@@ -113,7 +94,7 @@ def _playlist_is_stale(state):
     under these keys, so the session is over."""
     updated = state.get("ts")
     if not updated:
-        return False  # descriptor predates the timestamp; assume it is live
+        return False
     limit = max(HLS_STALE_PLAYLIST_SECONDS, 3 * (state.get("adv_target") or 0))
     return (time.time() - updated) > limit
 
@@ -124,8 +105,6 @@ def _load_live_session(redis_client, token):
     if reason == "stopped":
         return None, JsonResponse({"error": "Stream stopped"}, status=410)
     if reason is not None:
-        # expired / lapsed: player re-enters via stream_ts, which rebuilds
-        # a complete client record (including output format/profile binding).
         return None, JsonResponse({"error": "Session expired"}, status=410)
     return loaded, None
 
@@ -256,8 +235,6 @@ def _cold_start_playlist_chunks(redis_client, token, channel_id, client_id, fmt,
                         f"for {channel_id}: {e!r}"
                     )
                     return
-                # #EXTM3U may already be on the wire; if the playlist won the
-                # race before any bytes went out, send the whole document.
                 yield body.removeprefix("#EXTM3U\n") if sent_extm3u else body
                 return
 
@@ -280,7 +257,6 @@ def _cold_start_playlist_chunks(redis_client, token, channel_id, client_id, fmt,
                 return
 
             if now - last_touch >= touch_interval:
-                # The script already forgets the session on every failure.
                 _, reason = touch_hls_session(redis_client, token)
                 if reason is not None:
                     logger.info(
@@ -290,14 +266,9 @@ def _cold_start_playlist_chunks(redis_client, token, channel_id, client_id, fmt,
                     return
                 last_touch = now
 
-            # Timeout keeps drip/dead/touch checks moving. A playlist-ready
-            # signal wakes this early so we do not wait out the full tick.
             waiter.wait(timeout=_PLAYLIST_WAIT_POLL_SECONDS)
             waiter.clear()
     except GeneratorExit:
-        # A failed write makes the server close the iterator, always while
-        # suspended at a yield. Stop polling and touching; whether the client
-        # is gone for good is decided in _release_cold_start.
         disconnected_at = time.time()
         logger.info(
             f"[{client_id}] HLS cold-start client disconnected "
@@ -395,14 +366,11 @@ def _serve_hls_playlist(token):
     channel_id, client_id, client_hash = loaded
     fmt = _resolved_format(client_hash)
 
-    # Steady-state polls are the common path: one GET, normal response.
     playlist_json = redis_client.get(RedisKeys.output_playlist(channel_id, fmt))
     if playlist_json:
         try:
             body = _render_playlist_text(playlist_json)
         except _StalePlaylist:
-            # Temporary unavailability of a live playlist update: 404 so
-            # clients retry, rather than 410 Gone for a permanent end.
             logger.warning(
                 f"[{client_id}] HLS playlist for {channel_id} stopped advancing"
             )
@@ -416,8 +384,6 @@ def _serve_hls_playlist(token):
         response["Cache-Control"] = "no-cache"
         return response
 
-    # Before committing to a streamed 200, fail fast if the channel is already
-    # dead so the client still gets a proper 410 status code.
     _, _, dead = _poll_playlist_wait(
         redis_client, *_playlist_wait_keys(channel_id, client_id, fmt)
     )
@@ -459,7 +425,6 @@ def _serve_hls_segment(token, seq):
 
     data = redis_buffer.get(RedisKeys.output_buffer_chunk(channel_id, fmt, int(seq)))
     if not data:
-        # Expired out of the rolling window (player fell too far behind).
         return JsonResponse({"error": "Segment expired"}, status=404)
 
     response = HttpResponse(data, content_type="video/mp2t")
@@ -474,8 +439,6 @@ def hls_playlist(request, token):
     try:
         return _serve_hls_playlist(token)
     finally:
-        # Cold-start may read settings (ORM-capable); this endpoint is polled
-        # every few seconds per client, so release stale connections promptly.
         close_old_connections()
 
 
@@ -486,5 +449,4 @@ def hls_segment(request, token, seq):
     try:
         return _serve_hls_segment(token, seq)
     finally:
-        # Keep parity with playlist: release any borrowed connections promptly.
         close_old_connections()

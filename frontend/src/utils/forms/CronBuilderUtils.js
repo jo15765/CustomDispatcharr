@@ -64,7 +64,6 @@ export const FREQUENCY_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
 ];
 
-/** Simple-mode choices for hourly schedules (maps to the cron hour field). */
 export const HOURLY_INTERVAL_OPTIONS = [
   { value: '*', label: 'Every hour' },
   { value: '*/2', label: 'Every 2 hours' },
@@ -75,7 +74,6 @@ export const HOURLY_INTERVAL_OPTIONS = [
   { value: '*/12', label: 'Every 12 hours' },
 ];
 
-/** Hour field uses steps, lists, ranges, or wildcard (not a single 0-23 value). */
 export const isHourlyHourPattern = (hr) => hr === '*' || /[^0-9]/.test(hr);
 
 export const buildCron = (

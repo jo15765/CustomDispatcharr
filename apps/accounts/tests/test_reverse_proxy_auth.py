@@ -26,7 +26,6 @@ UNTRUSTED_PEER = "203.0.113.7"
 TRUSTED_PROXIES_ENV = "DISPATCHARR_TRUSTED_PROXIES"
 
 
-# The test client's REMOTE_ADDR is 127.0.0.1; most cases want that trusted.
 @mock.patch.dict(os.environ, {TRUSTED_PROXIES_ENV: "127.0.0.0/8"}, clear=False)
 class ReverseProxyAuthTests(TestCase):
     def setUp(self):

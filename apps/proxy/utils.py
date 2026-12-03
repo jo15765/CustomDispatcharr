@@ -158,13 +158,10 @@ def attempt_stream_termination(user_id, requesting_client_id, active_connections
         def prioritize(connection):
             is_multi = channel_counts[connection['media_id']] > 1
 
-            # if we're ignoring same-channel connections, put them at the end
             same_ch_key = 1 if (ignore_same_channel and is_multi) else 0
 
-            # key for prioritizing single-client channels
             single_key = 0 if (prioritize_single and not is_multi) else 1
 
-            # sort by age setting
             time_key = connection['connected_at'] if terminate_oldest else -connection['connected_at']
 
             return (same_ch_key, single_key, time_key)
@@ -181,7 +178,6 @@ def attempt_stream_termination(user_id, requesting_client_id, active_connections
             f"on media {target['media_id']} (connected_at={target['connected_at']})"
         )
 
-        # When counting by unique channel, stop all connections on that channel.
         targets = (
             [c for c in active_connections if c['media_id'] == target['media_id']]
             if ignore_same_channel
@@ -196,7 +192,6 @@ def attempt_stream_termination(user_id, requesting_client_id, active_connections
             elif t['type'] == 'timeshift':
                 redis_client = RedisClient.get_client()
                 if not redis_client:
-                    # Deny the new stream if we cannot stop the old one.
                     return False
                 stop_channel_ids = _set_timeshift_stop_keys(
                     redis_client, t['media_id'], t['client_id'], _STOP_REASON_LIMIT,
@@ -222,7 +217,7 @@ def attempt_stream_termination(user_id, requesting_client_id, active_connections
                     continue
 
                 stop_key = get_vod_client_stop_key(t['client_id'])
-                redis_client.setex(stop_key, 60, "true")  # 60 second TTL
+                redis_client.setex(stop_key, 60, "true")
 
         return True
     except Exception as e:
@@ -238,7 +233,6 @@ def get_user_active_connections(user_id):
     connections = []
 
     try:
-        # Grab live and timeshift streams (same key layout, separate namespaces)
         for pattern, conn_type in (
             ("live:channel:*:clients:*", "live"),
             ("timeshift:channel:*:clients:*", "timeshift"),
@@ -246,10 +240,7 @@ def get_user_active_connections(user_id):
             for key in redis_client.scan_iter(match=pattern, count=1000):
                 if isinstance(key, bytes):
                     key = key.decode("utf-8", errors="replace")
-                # Keys are ``{ns}:channel:{channel_id}:clients:{client_id}``.
-                # Slice around the fixed markers so channel ids with dots
-                # (profile-scoped stream previews) are preserved.
-                prefix = pattern.split("*", 1)[0]  # live:channel: or timeshift:channel:
+                prefix = pattern.split("*", 1)[0]
                 marker = ":clients:"
                 if not key.startswith(prefix):
                     continue
@@ -280,9 +271,6 @@ def get_user_active_connections(user_id):
                     except (ValueError, TypeError):
                         pass
 
-        # Grab VOD. Only sessions with a stream running count: idle hashes stay
-        # around for the settle window (and up to connection_ttl) so a reconnect
-        # can resume them, but they hold no provider slot and no client.
         for key in redis_client.scan_iter(match="vod_persistent_connection:*", count=1000):
             parts = key.split(':')
             if len(parts) >= 2:
@@ -306,8 +294,6 @@ def get_user_active_connections(user_id):
                         client_user_id and int(client_user_id) == user_id
                     )
                 except (ValueError, TypeError):
-                    # A session opened without a user stores a non-numeric owner.
-                    # It belongs to no user, and must not abort the whole scan.
                     owner_matches = False
 
                 if owner_matches:
@@ -359,14 +345,11 @@ def user_limit_evicts_oldest_stream(user):
 
 
 def check_user_stream_limits(user, client_id, media_id=None):
-    # Check user stream limits
     if user and user.stream_limit > 0:
         logger.debug("[stream limits]" f"[{client_id}] User {user.username} (ID: {user.id}) is requesting a stream (stream_limit: {user.stream_limit})")
         user_limit_settings = CoreSettings.get_user_limits_settings()
         ignore_same_channel = user_limit_settings.get("ignore_same_channel_connections", False)
 
-        # A request on a VOD session the user already holds reuses that session,
-        # so it must not count against the limit or end the session it belongs to.
         active_connections = [
             conn for conn in get_user_active_connections(user.id)
             if not (conn['type'] == 'vod' and conn['client_id'] == client_id)
@@ -375,17 +358,11 @@ def check_user_stream_limits(user, client_id, media_id=None):
 
         logger.debug(f"[stream limits]" f"[{client_id}] User {user.username} currently has {len(active_connections)} active connections (counting method: {'unique channels' if ignore_same_channel else 'total connections'}, counted: {user_stream_count})")
 
-        # If ignore_same_channel is enabled and this request is for a live channel the user
-        # is already watching, allow it through without counting against the limit.
-        # VOD is excluded: connections aren't shared so multiple VOD connections to the
-        # same content would mean multiple upstream connections.
         live_channel_ids = {str(conn['media_id']) for conn in active_connections if conn['type'] == 'live'}
         if ignore_same_channel and media_id and str(media_id) in live_channel_ids:
             logger.debug(f"[stream limits][{client_id}] Same-channel reconnect for {media_id} allowed (ignore_same_channel=True)")
             return True
 
-        # Timeshift sibling range/probe requests share one provider slot per
-        # session_id. Each distinct client/session still consumes its own slot.
         if media_id and client_id:
             media_id_str = str(media_id)
             req_channel = None

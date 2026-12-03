@@ -23,7 +23,6 @@ from .sessions import (
 from .stats import update_catchup_session_position
 from .views import _trigger_timeshift_stats_update
 
-# Programme length cap expressed in seconds for position reports.
 _MAX_POSITION_SECS = MAX_DURATION_MINUTES * 60
 
 
@@ -132,8 +131,6 @@ class CatchupSessionCreateAPIView(APIView):
         channel_uuid = body.validated_data["channel_uuid"]
         channel = get_channel_for_user(user, uuid=channel_uuid)
         if channel is None:
-            # Same as XC live / catch-up playback: do not reveal whether the
-            # channel exists when the user may not access it.
             raise Http404("Channel not found")
 
         if not channel.is_catchup:

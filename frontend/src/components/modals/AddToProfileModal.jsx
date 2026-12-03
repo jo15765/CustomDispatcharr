@@ -25,7 +25,7 @@ const AddToProfileModal = ({
   };
 
   const profileOptions = Object.values(profiles)
-    // id 0 is the client-side "All Channels" view, not a real profile.
+
     .filter(
       (profile) =>
         `${profile.id}` !== '0' && `${profile.id}` !== `${excludeProfileId}`

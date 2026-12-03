@@ -1,4 +1,3 @@
-# dispatcharr/utils.py
 import ipaddress
 import logging
 import os
@@ -11,8 +10,6 @@ from core.models import CoreSettings
 
 logger = logging.getLogger(__name__)
 
-# Private / loopback ranges used as the default for M3U/EPG ACLs and
-# first-time superuser setup (when DISPATCHARR_SETUP_ALLOWED_IP is unset).
 LOCAL_NETWORK_CIDRS = [
     "127.0.0.0/8",
     "10.0.0.0/8",
@@ -26,13 +23,9 @@ LOCAL_NETWORK_CIDRS = [
 SETUP_ALLOWED_IP_ENV = "DISPATCHARR_SETUP_ALLOWED_IP"
 TRUSTED_PROXIES_ENV = "DISPATCHARR_TRUSTED_PROXIES"
 
-# Parsed trusted-proxy networks. Rebuilt when the config key changes.
-# Config key is "__default_local__", "__none__", or the raw env string.
 _trusted_proxies_key = None
 _trusted_proxies_networks = ()
 
-# Sentinel values for DISPATCHARR_TRUSTED_PROXIES when explicitly disabling
-# header trust (env unset still means default local CIDRs).
 _TRUSTED_PROXIES_NONE = frozenset({"", "none", "off", "false", "0"})
 
 
@@ -54,7 +47,7 @@ def validate_logo_file(file):
     valid_mime_types = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml"]
     if file.content_type not in valid_mime_types:
         raise ValidationError("Unsupported file type. Allowed types: JPEG, PNG, GIF, WebP, SVG.")
-    if file.size > 5 * 1024 * 1024:  # 5MB
+    if file.size > 5 * 1024 * 1024:
         raise ValidationError("File too large. Max 5MB.")
 
 
@@ -241,12 +234,9 @@ def setup_ip_allowed(request):
 
 def network_access_allowed(request, settings_key, user=None):
     network_access = CoreSettings.get_network_access_settings()
-    # Set defaults based on endpoint type
     if settings_key == "M3U_EPG":
-        # M3U/EPG endpoints: local IPv4 and IPv6 only by default
         default_cidrs = LOCAL_NETWORK_CIDRS
     else:
-        # Other endpoints: allow all by default
         default_cidrs = ["0.0.0.0/0", "::/0"]
 
     cidrs = (

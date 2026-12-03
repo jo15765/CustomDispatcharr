@@ -20,8 +20,6 @@ router.register(r'all', UnifiedContentViewSet, basename='unified-content')
 router.register(r'vodlogos', VODLogoViewSet, basename='vodlogo')
 
 urlpatterns = [
-    # Some clients strip trailing slashes from artwork URLs. Serve the same
-    # views directly (no redirect) so image fetches still return bytes.
     path(
         'vodlogos/<int:pk>/cache',
         VODLogoViewSet.as_view({'get': 'cache'}),

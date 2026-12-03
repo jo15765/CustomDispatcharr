@@ -76,8 +76,6 @@ class GetPluginStatusTests(SimpleTestCase):
             get_plugin_status("1.0.0-beta", "1.0.1", is_managed=True),
             "update_available",
         )
-        # Even when installed "looks" newer as a string, non-numeric
-        # comparisons carry no direction, so it's still "update_available".
         self.assertEqual(
             get_plugin_status("2.0.0-beta", "1.0.1", is_managed=True),
             "update_available",

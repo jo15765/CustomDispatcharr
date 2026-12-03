@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Button } from '@mantine/core';
 import API from '../api';
 
-// The whole body arrives before the browser saves anything; say so.
 const DownloadLogButton = ({ name, ...props }) => {
   const [busy, setBusy] = useState(false);
   return (
@@ -15,7 +14,7 @@ const DownloadLogButton = ({ name, ...props }) => {
         try {
           await API.downloadLogFile(name);
         } catch {
-          // errorNotification already surfaced the failure
+
         } finally {
           setBusy(false);
         }

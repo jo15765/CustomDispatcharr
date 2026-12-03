@@ -101,8 +101,6 @@ def validated_messages(manifest_data):
                 continue
         target = raw.get("target")
         if target is not None and not _matches_target(target):
-            # A syntactically valid non-matching target is retained so future
-            # versions can evaluate it. Invalid targets are detected below.
             if not isinstance(target, str) or not target.split() or not all(TARGET_COMPARATOR.fullmatch(c) for c in target.split()):
                 continue
         dev = raw.get("dev")
@@ -187,8 +185,6 @@ def reconcile_official_messages(repo):
     from core.models import SystemNotification
     from core.utils import send_websocket_notification, send_websocket_update
 
-    # Manifest notices are owned by the official registry. Refreshing an
-    # unrelated repository must not retire its notices.
     if not repo.is_official:
         return
 

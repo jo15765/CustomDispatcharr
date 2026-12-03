@@ -62,11 +62,9 @@ class ExtractDurationFromDataTests(SimpleTestCase):
         ):
             self.assertIsNone(extract_duration_from_data({'duration_secs': value}))
 
-        # A bare duration is minutes, so one minute past the cap is rejected.
         over_cap_minutes = (MAX_DURATION_SECS // 60) + 1
         self.assertIsNone(extract_duration_from_data({'duration': str(over_cap_minutes)}))
         self.assertIsNone(extract_duration_from_data({}))
-        # isdigit() accepts characters and lengths that int() rejects.
         self.assertIsNone(extract_duration_from_data({'duration': '²'}))
         self.assertIsNone(extract_duration_from_data({'duration': '9' * 5000}))
 

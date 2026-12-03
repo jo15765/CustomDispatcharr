@@ -9,14 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
 
-      # Request a bot user token
       - uses: actions/create-github-app-token@v3
         id: app-token
         with:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
 
-      # Do the actual check
       - uses: Dispatcharr/repo-bot/actions/template-enforcer@v1
         with:
           github-token: ${{ steps.app-token.outputs.token }}
@@ -25,7 +23,6 @@ jobs:
           enforcement: close-and-lock
           bypass-for-members: true
           close-comment: |
-            ## Issue not opened from a template
 
 
             This issue was closed because it was not opened using one of the available issue templates or was opened from the CLI instead of GitHub's web interface.

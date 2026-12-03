@@ -8,24 +8,20 @@ import {
 } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/outputProfiles', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/tables/OutputProfilesTableUtils.js', () => ({
   deleteOutputProfile: vi.fn().mockResolvedValue(undefined),
   updateOutputProfile: vi.fn().mockResolvedValue(undefined),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/OutputProfile', () => ({
   default: ({ isOpen, onClose, profile }) =>
     isOpen ? (
@@ -66,7 +62,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -113,7 +108,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Eye: () => <svg data-testid="icon-eye" />,
   EyeOff: () => <svg data-testid="icon-eye-off" />,
@@ -122,7 +116,6 @@ vi.mock('lucide-react', () => ({
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useOutputProfilesStore from '../../../store/outputProfiles';
 import useWarningsStore from '../../../store/warnings';
 import useBrowserStorage from '../../../hooks/useBrowserStorage';
@@ -130,7 +123,6 @@ import * as OutputProfilesTableUtils from '../../../utils/tables/OutputProfilesT
 import { useTable } from '../CustomTable';
 import OutputProfiles from '../OutputProfilesTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeProfile = (overrides = {}) => ({
   id: 1,
   name: 'Test Profile',
@@ -183,10 +175,6 @@ const makeRowCtx = (profile) => ({
   },
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('OutputProfiles', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -198,8 +186,6 @@ describe('OutputProfiles', () => {
       undefined
     );
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the "Add Output Profile" button', () => {
@@ -240,8 +226,6 @@ describe('OutputProfiles', () => {
     });
   });
 
-  // ── Add Output Profile ─────────────────────────────────────────────────────
-
   describe('Add Output Profile', () => {
     it('opens the form with no profile when "Add Output Profile" is clicked', () => {
       setupMocks();
@@ -261,8 +245,6 @@ describe('OutputProfiles', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Edit Output Profile (RowActions) ───────────────────────────────────────
 
   describe('edit profile via RowActions', () => {
     it('opens the form populated with the profile when edit icon is clicked', () => {
@@ -325,8 +307,6 @@ describe('OutputProfiles', () => {
       ).not.toBeDisabled();
     });
   });
-
-  // ── Delete Output Profile (RowActions) ────────────────────────────────────
 
   describe('delete profile via RowActions', () => {
     it('opens ConfirmationDialog when delete is clicked and warning is not suppressed', () => {
@@ -486,8 +466,6 @@ describe('OutputProfiles', () => {
     });
   });
 
-  // ── Toggle active (is_active Switch) ──────────────────────────────────────
-
   describe('toggle profile is_active', () => {
     const renderSwitch = (profile) => {
       const col = getCol('is_active');
@@ -550,8 +528,6 @@ describe('OutputProfiles', () => {
     });
   });
 
-  // ── Hide inactive toggle ───────────────────────────────────────────────────
-
   describe('hide inactive toggle', () => {
     it('shows Eye icon when hideInactive is false (default)', () => {
       setupMocks();
@@ -603,8 +579,8 @@ describe('OutputProfiles', () => {
       render(<OutputProfiles />);
 
       const toggleBtn = screen.getByTestId('icon-eye').closest('button');
-      fireEvent.click(toggleBtn); // hide inactive
-      fireEvent.click(screen.getByTestId('icon-eye-off').closest('button')); // show all
+      fireEvent.click(toggleBtn);
+      fireEvent.click(screen.getByTestId('icon-eye-off').closest('button'));
 
       expect(capturedTableOptions.data).toHaveLength(2);
     });
@@ -622,8 +598,6 @@ describe('OutputProfiles', () => {
     });
   });
 
-  // ── Column: Name ───────────────────────────────────────────────────────────
-
   describe('Name column', () => {
     it('renders the profile name', () => {
       setupMocks();
@@ -635,8 +609,6 @@ describe('OutputProfiles', () => {
       expect(getByText('My Profile')).toBeInTheDocument();
     });
   });
-
-  // ── Column: Command ────────────────────────────────────────────────────────
 
   describe('Command column', () => {
     it('renders the command value', () => {
@@ -650,8 +622,6 @@ describe('OutputProfiles', () => {
     });
   });
 
-  // ── Column: Parameters ─────────────────────────────────────────────────────
-
   describe('Parameters column', () => {
     it('renders the parameters value', () => {
       setupMocks();
@@ -663,8 +633,6 @@ describe('OutputProfiles', () => {
       expect(getByText('-c:v copy -preset fast')).toBeInTheDocument();
     });
   });
-
-  // ── Store reactivity ───────────────────────────────────────────────────────
 
   describe('store reactivity', () => {
     it('orders locked profiles before unlocked ones, then by name', () => {

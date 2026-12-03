@@ -65,9 +65,9 @@ def _authenticated_user(request):
 
 
 class VODPagination(PageNumberPagination):
-    page_size = 20  # Default page size to match frontend default
-    page_size_query_param = "page_size"  # Allow clients to specify page size
-    max_page_size = 100  # Prevent excessive page sizes for VOD content
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
 
 
 class MovieFilter(django_filters.FilterSet):
@@ -118,7 +118,6 @@ class MovieViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewSe
         if not is_vod_movies_enabled(user=user):
             return Movie.objects.none()
 
-        # Only return movies that have active M3U relations
         qs = Movie.objects.filter(
             m3u_relations__m3u_account__is_active=True
         ).distinct().select_related('logo').prefetch_related('m3u_relations__m3u_account')
@@ -224,15 +223,12 @@ class MovieViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewSe
         )
 
         if needs_refresh:
-            # Trigger advanced data refresh
             logger.debug(f"Refreshing advanced data for movie {movie.id} (relation ID: {relation.id})")
             refresh_movie_advanced_data(relation.id, force_refresh=force_refresh)
 
-            # Refresh objects from database after task completion
             movie.refresh_from_db()
             relation.refresh_from_db()
 
-        # Use refreshed data from database
         custom_props = relation.custom_properties or {}
         info = custom_props.get('detailed_info', {})
         movie_data = custom_props.get('movie_data', {})
@@ -247,7 +243,6 @@ class MovieViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewSe
             artwork['backdrop_path'],
             m3u_account_id=account_id,
         )
-        # Relation/object still first; synced VODLogo only when none is available.
         if is_proxyable_image_url(artwork['movie_image']):
             movie_image = rewrite_single_image_url(
                 request,
@@ -262,7 +257,6 @@ class MovieViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewSe
         else:
             movie_image = ''
 
-        # Coerce loose provider values so serializer output matches OpenAPI types.
         raw_rating = movie.rating or info.get('rating')
         if raw_rating is None or raw_rating == '':
             rating_value = None
@@ -286,8 +280,6 @@ class MovieViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewSe
         except (TypeError, ValueError):
             bitrate_value = 0
 
-        # Build response with available data, then coerce through the serializer so
-        # runtime JSON types match the OpenAPI schema used by generated clients.
         response_data = {
             'id': movie.id,
             'uuid': movie.uuid,
@@ -309,8 +301,6 @@ class MovieViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewSe
             'duration_secs': duration_value,
             'age': info.get('age', '') or '',
             'backdrop_path': backdrop_path,
-            # All three mirror the resolved cover so the UI never falls back to a
-            # raw provider URL that bypasses the proxy.
             'cover': movie_image,
             'cover_big': movie_image,
             'movie_image': movie_image,
@@ -394,7 +384,6 @@ class EpisodeViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelView
         if not is_vod_series_enabled(user=user):
             return Episode.objects.none()
 
-        # Only return episodes that have active M3U relations
         return Episode.objects.select_related('series').filter(
             m3u_relations__m3u_account__is_active=True
         ).distinct()
@@ -425,7 +414,6 @@ class SeriesViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewS
         if not is_vod_series_enabled(user=user):
             return Series.objects.none()
 
-        # Only return series that have active M3U relations.
         return Series.objects.filter(
             m3u_relations__m3u_account__is_active=True
         ).distinct().select_related('logo').prefetch_related('m3u_relations__m3u_account')
@@ -553,19 +541,16 @@ class SeriesViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewS
             )
 
         try:
-            # Check if we should refresh data (optional force refresh parameter)
             force_refresh = request.query_params.get('force_refresh', 'false').lower() == 'true'
-            refresh_interval_hours = int(request.query_params.get("refresh_interval", 24))  # Default to 24 hours
+            refresh_interval_hours = int(request.query_params.get("refresh_interval", 24))
 
             now = timezone.now()
             last_refreshed = relation.last_episode_refresh
 
-            # Check if detailed data has been fetched
             custom_props = relation.custom_properties or {}
             episodes_fetched = custom_props.get('episodes_fetched', False)
             detailed_fetched = custom_props.get('detailed_fetched', False)
 
-            # Force refresh if episodes have never been fetched or if forced
             if not episodes_fetched or not detailed_fetched or force_refresh:
                 force_refresh = True
                 logger.debug(f"Series {series.id} needs detailed/episode refresh, forcing refresh")
@@ -575,21 +560,17 @@ class SeriesViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewS
 
             if force_refresh:
                 logger.debug(f"Refreshing series {series.id} data from provider")
-                # Use existing refresh logic with external_series_id
                 from .tasks import refresh_series_episodes
                 account = relation.m3u_account
                 if account and account.is_active:
                     refresh_series_episodes(account, series, relation.external_series_id)
-                    series.refresh_from_db()  # Reload from database after refresh
-                    relation.refresh_from_db()  # Reload relation too
+                    series.refresh_from_db()
+                    relation.refresh_from_db()
 
-            # Return the database data (which should now be fresh)
             custom_props = relation.custom_properties or {}
             series_props = series.custom_properties or {}
             series_artwork = prefer_relation_artwork(custom_props, series_props)
             account_id = relation.m3u_account_id
-            # Relation/object cover first; synced VODLogo object only as fallback
-            # (UI expects the logo-shaped cover payload when a VODLogo exists).
             if is_proxyable_image_url(series_artwork['movie_image']):
                 proxied = rewrite_single_image_url(
                     request,
@@ -646,12 +627,9 @@ class SeriesViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewS
                 'detailed_fetched': custom_props.get('detailed_fetched', False)
             }
 
-            # Always include episodes for series info if they've been fetched
             include_episodes = request.query_params.get('include_episodes', 'true').lower() == 'true'
             if include_episodes and custom_props.get('episodes_fetched', False):
                 logger.debug(f"Including episodes for series {series.id}")
-                # Only episodes this provider actually has streams for. Shared Series
-                # rows can include specials/seasons from another account.
                 relations_by_episode_id = {
                     rel.episode_id: rel
                     for rel in M3UEpisodeRelation.objects.filter(
@@ -718,11 +696,9 @@ class SeriesViewSet(RawImageContentNegotiationMixin, viewsets.ReadOnlyModelViewS
                 response_data['episodes'] = episodes_by_season
                 logger.debug(f"Added {len(episodes_by_season)} seasons of episodes to response")
             elif include_episodes:
-                # Episodes not yet fetched, include empty episodes list
                 response_data['episodes'] = {}
 
             logger.debug(f"Returning series info response for series {series.id}")
-            # Coerce through the serializer so runtime JSON types match OpenAPI.
             return Response(SeriesProviderInfoSerializer(response_data).data)
 
         except Exception as e:
@@ -778,7 +754,6 @@ class VODCategoryViewSet(viewsets.ReadOnlyModelViewSet):
         """Override list to ensure Uncategorized categories and relations exist for all XC accounts with VOD enabled"""
         from apps.m3u.models import M3UAccount
 
-        # Ensure Uncategorized categories exist
         movie_category, _ = VODCategory.objects.get_or_create(
             name="Uncategorized",
             category_type="movie",
@@ -791,7 +766,6 @@ class VODCategoryViewSet(viewsets.ReadOnlyModelViewSet):
             defaults={}
         )
 
-        # Get all active XC accounts with VOD enabled
         xc_accounts = M3UAccount.objects.filter(
             account_type=M3UAccount.Types.XC,
             is_active=True
@@ -803,7 +777,6 @@ class VODCategoryViewSet(viewsets.ReadOnlyModelViewSet):
                 vod_enabled = custom_props.get("enable_vod", False)
 
                 if vod_enabled:
-                    # Ensure relations exist for this account
                     auto_enable_new = custom_props.get("auto_enable_new_groups_vod", True)
 
                     M3UVODCategoryRelation.objects.get_or_create(
@@ -824,14 +797,13 @@ class VODCategoryViewSet(viewsets.ReadOnlyModelViewSet):
                         }
                     )
 
-        # Now proceed with normal list operation
         return super().list(request, *args, **kwargs)
 
 
 class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
     """ViewSet that combines Movies and Series for unified 'All' view"""
-    queryset = Movie.objects.none()  # Empty queryset, we override list method
-    serializer_class = MovieSerializer  # Default serializer, overridden in list
+    queryset = Movie.objects.none()
+    serializer_class = MovieSerializer
     pagination_class = VODPagination
 
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -889,24 +861,18 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
                     {"count": 0, "next": None, "previous": None, "results": []}
                 )
 
-            # Get pagination parameters
             page_size = int(request.query_params.get('page_size', 24))
             page_number = int(request.query_params.get('page', 1))
 
             logger.error(f"Page {page_number}, page_size {page_size}")
 
-            # Calculate offset for unified pagination
             offset = (page_number - 1) * page_size
 
-            # For high page numbers, use raw SQL for efficiency
-            # This avoids loading and sorting massive amounts of data in Python
 
             search = request.query_params.get('search', '')
             category = request.query_params.get('category', '')
 
-            # Build WHERE clauses
             where_conditions = [
-                # Only active content
                 "movies.id IN (SELECT DISTINCT movie_id FROM vod_m3umovierelation mmr JOIN m3u_m3uaccount ma ON mmr.m3u_account_id = ma.id WHERE ma.is_active = true)",
                 "series.id IN (SELECT DISTINCT series_id FROM vod_m3useriesrelation msr JOIN m3u_m3uaccount ma ON msr.m3u_account_id = ma.id WHERE ma.is_active = true)"
             ]
@@ -937,16 +903,16 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
                         movie_params.append(cat_name)
                     else:
                         where_conditions[0] = "1=0"
-                    where_conditions[1] = "1=0"  # Exclude series
-                    series_params = []  # no params needed for "1=0"
+                    where_conditions[1] = "1=0"
+                    series_params = []
                 elif cat_type == 'series':
                     if series_allowed:
                         where_conditions[1] += " AND series.id IN (SELECT series_id FROM vod_m3useriesrelation msr JOIN vod_vodcategory c ON msr.category_id = c.id WHERE c.name = %s)"
                         series_params.append(cat_name)
                     else:
                         where_conditions[1] = "1=0"
-                    where_conditions[0] = "1=0"  # Exclude movies
-                    movie_params = []  # no params needed for "1=0"
+                    where_conditions[0] = "1=0"
+                    movie_params = []
                 else:
                     if movies_allowed:
                         where_conditions[0] += " AND movies.id IN (SELECT movie_id FROM vod_m3umovierelation mmr JOIN vod_vodcategory c ON mmr.category_id = c.id WHERE c.name = %s)"
@@ -957,8 +923,6 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
 
             params = movie_params + series_params
 
-            # Use UNION ALL with ORDER BY and LIMIT/OFFSET for true unified pagination
-            # This is much more efficient than Python sorting
             sql = f"""
             WITH unified_content AS (
                 SELECT
@@ -1020,7 +984,6 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
                 for row in cursor.fetchall():
                     item_dict = dict(zip(columns, row))
 
-                    # Build logo object in the format expected by frontend
                     logo_data = None
                     if item_dict['logo_id']:
                         logo_data = {
@@ -1034,13 +997,11 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
                                     url=item_dict['logo_url'],
                                 ),
                             ),
-                            'movie_count': 0,  # We don't calculate this in raw SQL
-                            'series_count': 0,  # We don't calculate this in raw SQL
+                            'movie_count': 0,
+                            'series_count': 0,
                             'is_used': True
                         }
 
-                    # Keep datetimes as native objects; UnifiedContentItemSerializer
-                    # emits format: date-time for generated clients (e.g. time.Time).
                     formatted_item = {
                         'id': item_dict['id'],
                         'uuid': str(item_dict['uuid']),
@@ -1060,8 +1021,6 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
 
             logger.error(f"Retrieved {len(results)} results via SQL")
 
-            # Get total count estimate (for pagination info)
-            # Use a separate efficient count query
             count_sql = f"""
             SELECT COUNT(*) FROM (
                 SELECT 1 FROM vod_movie movies WHERE {where_conditions[0]}
@@ -1070,13 +1029,12 @@ class UnifiedContentViewSet(viewsets.ReadOnlyModelViewSet):
             ) as total_count
             """
 
-            count_params = params[:-2]  # Remove LIMIT and OFFSET params
+            count_params = params[:-2]
 
             with connection.cursor() as cursor:
                 cursor.execute(count_sql, count_params)
                 total_count = cursor.fetchone()[0]
 
-            # Standard DRF-style next/previous page URIs (null when absent)
             base_url = request.build_absolute_uri()
             if offset + page_size < total_count:
                 next_url = replace_query_param(base_url, 'page', page_number + 1)
@@ -1131,7 +1089,6 @@ class VODLogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
         """Optimize queryset with prefetch and add filtering"""
         queryset = VODLogo.objects.prefetch_related('movie', 'series').order_by('name')
 
-        # Filter by specific IDs
         ids = self.request.query_params.getlist('ids')
         if ids:
             try:
@@ -1141,33 +1098,26 @@ class VODLogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
             except (ValueError, TypeError):
                 queryset = VODLogo.objects.none()
 
-        # Filter by usage
         used_filter = self.request.query_params.get('used', None)
         if used_filter == 'true':
-            # Return logos that are used by movies OR series
             queryset = queryset.filter(
                 Q(movie__isnull=False) | Q(series__isnull=False)
             ).distinct()
         elif used_filter == 'false':
-            # Return logos that are NOT used by either
             queryset = queryset.filter(
                 movie__isnull=True,
                 series__isnull=True
             )
         elif used_filter == 'movies':
-            # Return logos that are used by movies (may also be used by series)
             queryset = queryset.filter(movie__isnull=False).distinct()
         elif used_filter == 'series':
-            # Return logos that are used by series (may also be used by movies)
             queryset = queryset.filter(series__isnull=False).distinct()
 
 
-        # Filter by name
         name_query = self.request.query_params.get('name', None)
         if name_query:
             queryset = queryset.filter(name__icontains=name_query)
 
-        # No pagination mode
         if self.request.query_params.get('no_pagination', 'false').lower() == 'true':
             self.pagination_class = None
 
@@ -1211,11 +1161,9 @@ class VODLogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
             )
 
         try:
-            # Get logos to delete
             logos = VODLogo.objects.filter(id__in=logo_ids)
             deleted_count = logos.count()
 
-            # Delete them
             logos.delete()
 
             return Response({
@@ -1240,7 +1188,6 @@ class VODLogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
     def cleanup(self, request):
         """Delete all VOD logos that are not used by any movies or series"""
         try:
-            # Find unused logos
             unused_logos = VODLogo.objects.filter(
                 movie__isnull=True,
                 series__isnull=True
@@ -1249,7 +1196,6 @@ class VODLogoViewSet(RawImageContentNegotiationMixin, viewsets.ModelViewSet):
             deleted_count = unused_logos.count()
             logo_names = list(unused_logos.values_list('name', flat=True))
 
-            # Delete them
             unused_logos.delete()
 
             logger.info(f"Cleaned up {deleted_count} unused VOD logos: {logo_names}")

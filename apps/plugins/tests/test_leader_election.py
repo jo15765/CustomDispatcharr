@@ -35,7 +35,7 @@ def _plugin_with_leader_hooks(
 
 
 def _plugin_without_leader_hooks(key="plain_plugin"):
-    instance = MagicMock(spec=[])  # no on_leader_acquired/on_leader_lost attrs
+    instance = MagicMock(spec=[])
     return LoadedPlugin(key=key, name=key, instance=instance, loaded=True), instance
 
 
@@ -168,7 +168,6 @@ class LeaderElectionTransitionTests(SimpleTestCase):
         pm = PluginManager()
         lp, instance = _plugin_with_leader_hooks()
 
-        # Not currently tracked as leader; must be a no-op.
         pm._transition_to_follower("k", lp)
         instance.on_leader_lost.assert_not_called()
 
@@ -177,7 +176,6 @@ class LeaderElectionTransitionTests(SimpleTestCase):
         instance.on_leader_lost.assert_called_once()
         self.assertEqual(pm._leadership_state["k"], "follower")
 
-        # Calling again while already follower must not double-fire.
         pm._transition_to_follower("k", lp)
         instance.on_leader_lost.assert_called_once()
 
@@ -187,7 +185,6 @@ class LeaderElectionTransitionTests(SimpleTestCase):
         instance.on_leader_acquired.side_effect = RuntimeError("boom")
         pm.release_leadership = MagicMock()
 
-        # Must not raise.
         pm._transition_to_leader("k", lp)
 
         self.assertEqual(pm._leadership_state["k"], "follower")
@@ -267,7 +264,6 @@ class LeadershipContextTests(SimpleTestCase):
         self.assertEqual(context["actions"], {"do_thing": {"id": "do_thing"}})
         self.assertTrue(callable(context["dispatch_task"]))
         self.assertTrue(callable(context["report_progress"]))
-        # No active task, so this must be a safe no-op, not an error.
         context["report_progress"](50)
 
 
@@ -320,11 +316,11 @@ class LeadershipTickTests(SimpleTestCase):
         pm.extend_leadership = MagicMock(return_value=False)
         pm.try_acquire_leadership = MagicMock(return_value=True)
 
-        pm._leadership_tick()  # loses leadership
+        pm._leadership_tick()
         instance.on_leader_lost.assert_called_once()
         self.assertEqual(pm._leadership_state["svc"], "follower")
 
-        pm._leadership_tick()  # reacquires
+        pm._leadership_tick()
         instance.on_leader_acquired.assert_called_once()
         self.assertEqual(pm._leadership_state["svc"], "leader")
 
@@ -418,7 +414,6 @@ class LeadershipTickTests(SimpleTestCase):
 
         pm.try_acquire_leadership = MagicMock(side_effect=acquire)
 
-        # Must not raise, and must still process "ok".
         pm._leadership_tick()
 
         ok_instance.on_leader_acquired.assert_called_once()
@@ -483,7 +478,6 @@ class ReleasePluginLeadershipTests(SimpleTestCase):
         pm._registry = {"svc": lp}
         pm.release_leadership = MagicMock()
 
-        # Never was leader; must not raise, must not call the hook.
         pm._release_plugin_leadership("svc")
 
         instance.on_leader_lost.assert_not_called()
@@ -494,7 +488,6 @@ class ReleasePluginLeadershipTests(SimpleTestCase):
         pm._registry = {}
         pm.release_leadership = MagicMock()
 
-        # get_plugin("missing") returns None; must not raise.
         pm._release_plugin_leadership("missing")
         pm.release_leadership.assert_called_once_with("missing")
 
@@ -523,7 +516,6 @@ class ReleaseAllLeadershipsTests(SimpleTestCase):
         broken_instance.on_leader_lost.side_effect = RuntimeError("boom")
         pm.release_leadership = MagicMock()
 
-        # Must not raise.
         pm.release_all_leaderships()
 
         ok_instance.on_leader_lost.assert_called_once()
@@ -554,7 +546,6 @@ class StopPluginReleasesLeadershipTests(SimpleTestCase):
 
 class LeadershipLoopStartupTests(SimpleTestCase):
     def test_thread_not_started_under_testing_settings(self):
-        # settings_test.py sets TESTING = True; this is the default here.
         with patch("threading.Thread") as mock_thread:
             PluginManager()
             mock_thread.assert_not_called()
@@ -562,8 +553,8 @@ class LeadershipLoopStartupTests(SimpleTestCase):
     @override_settings(TESTING=False)
     def test_thread_started_once_when_not_testing(self):
         with patch("threading.Thread") as mock_thread:
-            pm = PluginManager()  # __init__ calls _ensure_leadership_loop_started once
-            pm._ensure_leadership_loop_started()  # second call must be a no-op
+            pm = PluginManager()
+            pm._ensure_leadership_loop_started()
 
             mock_thread.assert_called_once()
             _args, kwargs = mock_thread.call_args

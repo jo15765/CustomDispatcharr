@@ -444,8 +444,6 @@ class CatchupSessionResolveTests(TestCase):
 
     @patch.object(sessions.RedisClient, "get_client")
     def test_resolve_loads_current_user_and_channel(self, redis_mock):
-        # Visibility is not re-checked, but the User row is: stream limits and
-        # is_active must not be frozen at mint time. Two queries: user, channel.
         redis_mock.return_value = self.redis
         self.user.stream_limit = 2
         self.user.save(update_fields=["stream_limit"])
@@ -464,8 +462,6 @@ class CatchupSessionResolveTests(TestCase):
 
     @patch.object(sessions.RedisClient, "get_client")
     def test_resolve_does_not_recheck_visibility_for_the_session_owner(self, redis_mock):
-        # Access is decided when the session is minted. A permission change
-        # applies to the user's next session, not to one already playing.
         redis_mock.return_value = self.redis
         payload = sessions.create_catchup_session(
             user=self.user, channel=self.channel, start="2026-06-08T17:00:00Z",
@@ -481,8 +477,6 @@ class CatchupSessionResolveTests(TestCase):
 
     @patch.object(sessions.RedisClient, "get_client")
     def test_resolve_rechecks_access_when_pool_names_another_user(self, redis_mock):
-        # The mint-time authorization covers only the user who minted the
-        # session. A live pool entry naming someone else must pass visibility.
         redis_mock.return_value = self.redis
         restricted = User.objects.create(
             username="catchup-pool-restricted", user_level=User.UserLevel.STANDARD,
@@ -549,8 +543,6 @@ class CatchupSessionResolveTests(TestCase):
                 payload["session_id"], self.channel.uuid,
             )
         )
-        # Failed authz must not refresh the idle window (probing would
-        # otherwise keep a deactivated user's session alive).
         self.assertEqual(
             self.redis.ttl[session_key], sessions.HANDSHAKE_TTL_SECONDS,
         )

@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module mocks ───────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/M3uUtils.js', () => ({
   updatePlaylist: vi.fn(() => Promise.resolve({})),
 }));
@@ -31,12 +30,10 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import OrphanCleanupControl from '../AutoSyncOrphanCleanup';
 import { updatePlaylist } from '../../../utils/forms/M3uUtils.js';
 import { showNotification } from '../../../utils/notificationUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makePlaylist = (overrides = {}) => ({
   id: 7,
   custom_properties: null,
@@ -48,13 +45,11 @@ const renderControl = (playlistOverrides = {}) =>
 
 const getControl = () => screen.getByTestId('segmented-control');
 
-// ──────────────────────────────────────────────────────────────────────────────
 describe('OrphanCleanupControl', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  // ── Initial state ──────────────────────────────────────────────────────────
   describe('initial state', () => {
     it('defaults to "always" when custom_properties is null', () => {
       renderControl({ custom_properties: null });
@@ -81,10 +76,9 @@ describe('OrphanCleanupControl', () => {
     });
   });
 
-  // ── Optimistic update ──────────────────────────────────────────────────────
   describe('on mode change', () => {
     it('updates the displayed value immediately before the PATCH resolves', () => {
-      vi.mocked(updatePlaylist).mockReturnValue(new Promise(() => {})); // never resolves
+      vi.mocked(updatePlaylist).mockReturnValue(new Promise(() => {}));
       renderControl();
       fireEvent.click(screen.getByTestId('segmented-never'));
       expect(getControl()).toHaveAttribute('data-value', 'never');
@@ -122,7 +116,6 @@ describe('OrphanCleanupControl', () => {
     });
   });
 
-  // ── Error / revert ─────────────────────────────────────────────────────────
   describe('on PATCH failure', () => {
     it('reverts to the previous mode', async () => {
       vi.mocked(updatePlaylist).mockRejectedValueOnce(
@@ -191,7 +184,6 @@ describe('OrphanCleanupControl', () => {
     });
   });
 
-  // ── useEffect sync ─────────────────────────────────────────────────────────
   describe('useEffect sync on prop change', () => {
     it('syncs displayed mode when playlist.custom_properties changes', () => {
       const { rerender } = render(

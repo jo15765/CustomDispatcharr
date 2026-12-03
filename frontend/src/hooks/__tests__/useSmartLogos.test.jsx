@@ -7,7 +7,6 @@ import {
 } from '../useSmartLogos';
 import useLogosStore from '../../store/logos';
 
-// Mock the logos store
 vi.mock('../../store/logos');
 
 describe('useSmartLogos', () => {

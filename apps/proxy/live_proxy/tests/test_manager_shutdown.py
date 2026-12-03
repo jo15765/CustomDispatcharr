@@ -74,8 +74,6 @@ class StreamManagerShutdownTests(TestCase):
         self.assert_no_failure_published()
 
     def test_server_shutdown_signal_does_not_publish_failure(self):
-        # stop_channel signals before scanning Redis, then joins/stops locally.
-        # The manager can exit before the later call to manager.stop().
         def signal_shutdown():
             ProxyServer._signal_upstream_shutdown(self.server, self.manager.channel_id)
 

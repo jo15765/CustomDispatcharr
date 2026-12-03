@@ -46,7 +46,6 @@ class _ClosingVODStream:
             self._on_close()
 
 
-# Mid-stream upstream failures that warrant a transparent Range reopen.
 _UPSTREAM_RETRY_EXCEPTIONS = (
     requests.exceptions.ReadTimeout,
     requests.exceptions.ConnectTimeout,
@@ -60,28 +59,16 @@ try:
 except ImportError:
     pass
 
-# Consecutive failed reopens before giving up. Successful chunks reset the count.
 _MAX_CONSECUTIVE_UPSTREAM_RETRIES = 3
 
-# Window for a session's previous connection to close. It is how long an idle
-# session's state outlives its last stream (so a reconnect can rejoin it) and
-# how long a new request from the same viewer waits for a connection that is
-# still closing before it starts a session of its own.
 SESSION_SETTLE_SECONDS = 1
 _SETTLE_POLL_SECONDS = 0.05
 
-# A stop signalled to hand a session over only matters while that stream is
-# still running, so it expires quickly instead of lingering for a later reuse.
 _HANDOFF_STOP_TTL_SECONDS = 5
 
-# Chunks between checks of the stop signal. At 8 KiB per chunk this is 256 KiB,
-# about 0.4 s at 5 Mbps, so a handoff still finishes inside the one-second
-# settle window without hitting Redis on every few chunks.
 _STOP_CHECK_INTERVAL_CHUNKS = 32
-# Chunks between refreshes of the session's activity and byte counters.
 _STATE_REFRESH_INTERVAL_CHUNKS = 100
 
-# user_id stored on sessions that have no authenticated user.
 ANONYMOUS_USER_ID = "unknown"
 
 
@@ -129,9 +116,6 @@ def _session_matches(data, client_ip, client_user_agent, utc_start, utc_end, off
     )
 
 
-# Atomic active_streams mutations. These run as Redis Lua so INCR/DECR never
-# contend with the session metadata lock used for ownership, seek info, and
-# get_stream header updates. One EVALSHA round-trip each.
 _LUA_INCR_ACTIVE_STREAMS = """
 -- vod_incr_as
 local key = KEYS[1]
@@ -177,8 +161,6 @@ redis.call('DEL', conn_key)
 return 1
 """
 
-# Metadata HSET only when the session hash still exists. Prevents a worker that
-# held the metadata lock across idle cleanup from recreating a zombie hash.
 _LUA_META_SAVE_IF_EXISTS = """
 -- vod_meta_save_if_exists
 local key = KEYS[1]
@@ -195,7 +177,6 @@ end
 return 1
 """
 
-# Cache register_script handles per redis client (EVALSHA thereafter).
 _vod_script_cache: Dict[int, Dict[str, Any]] = {}
 
 
@@ -218,11 +199,9 @@ def infer_content_type_from_url(url: str) -> Optional[str]:
         parsed_url = urlparse(url)
         path = parsed_url.path
 
-        # Extract file extension
         _, ext = os.path.splitext(path)
         ext = ext.lower()
 
-        # Common video format mappings
         video_mime_types = {
             '.mp4': 'video/mp4',
             '.mkv': 'video/x-matroska',
@@ -243,7 +222,6 @@ def infer_content_type_from_url(url: str) -> Optional[str]:
             logger.debug(f"Inferred content type '{video_mime_types[ext]}' from extension '{ext}' in URL: {url}")
             return video_mime_types[ext]
 
-        # Fallback to mimetypes module
         mime_type, _ = mimetypes.guess_type(path)
         if mime_type and mime_type.startswith('video/'):
             logger.debug(f"Inferred content type '{mime_type}' using mimetypes for URL: {url}")
@@ -263,7 +241,6 @@ class SerializableConnectionState:
     def __init__(self, session_id: str, stream_url: str, headers: dict,
                  content_length: str = None, content_type: str = None,
                  final_url: str = None, m3u_profile_id: int = None,
-                 # Session metadata fields (previously stored in vod_session key)
                  content_obj_type: str = None, content_uuid: str = None,
                  content_name: str = None, client_ip: str = None,
                  client_user_agent: str = None, utc_start: str = None,
@@ -275,13 +252,12 @@ class SerializableConnectionState:
         self.content_length = content_length
         self.content_type = content_type
         self.final_url = final_url
-        self.m3u_profile_id = m3u_profile_id  # Store M3U profile ID for connection counting
+        self.m3u_profile_id = m3u_profile_id
         self.last_activity = time.time()
         self.request_count = 0
         self.active_streams = 0
         self.user_id = user_id
 
-        # Session metadata (consolidated from vod_session key)
         self.content_obj_type = content_obj_type
         self.content_uuid = content_uuid
         self.content_name = content_name
@@ -294,11 +270,9 @@ class SerializableConnectionState:
         self.connection_type = connection_type
         self.created_at = time.time()
 
-        # Additional tracking fields
         self.bytes_sent = 0
         self.position_seconds = 0
 
-        # Range/seek tracking for position calculation
         self.last_seek_byte = 0
         self.last_seek_percentage = 0.0
         self.total_content_size = 0
@@ -317,7 +291,6 @@ class SerializableConnectionState:
             'last_activity': str(self.last_activity),
             'request_count': str(self.request_count),
             'active_streams': str(self.active_streams),
-            # Session metadata
             'content_obj_type': self.content_obj_type or '',
             'content_uuid': self.content_uuid or '',
             'content_name': self.content_name or '',
@@ -329,10 +302,8 @@ class SerializableConnectionState:
             'worker_id': self.worker_id or '',
             'connection_type': self.connection_type or 'redis_backed',
             'created_at': str(self.created_at),
-            # Additional tracking fields
             'bytes_sent': str(self.bytes_sent),
             'position_seconds': str(self.position_seconds),
-            # Range/seek tracking
             'last_seek_byte': str(self.last_seek_byte),
             'last_seek_percentage': str(self.last_seek_percentage),
             'total_content_size': str(self.total_content_size),
@@ -351,7 +322,6 @@ class SerializableConnectionState:
             content_type=data.get('content_type') or None,
             final_url=data.get('final_url') if data.get('final_url') else None,
             m3u_profile_id=int(data.get('m3u_profile_id')) if data.get('m3u_profile_id') else None,
-            # Session metadata
             content_obj_type=data.get('content_obj_type') or None,
             content_uuid=data.get('content_uuid') or None,
             content_name=data.get('content_name') or None,
@@ -368,10 +338,8 @@ class SerializableConnectionState:
         obj.request_count = int(data.get('request_count', 0))
         obj.active_streams = int(data.get('active_streams', 0))
         obj.created_at = float(data.get('created_at', time.time()))
-        # Additional tracking fields
         obj.bytes_sent = int(data.get('bytes_sent', 0))
         obj.position_seconds = int(data.get('position_seconds', 0))
-        # Range/seek tracking
         obj.last_seek_byte = int(data.get('last_seek_byte', 0))
         obj.last_seek_percentage = float(data.get('last_seek_percentage', 0.0))
         obj.total_content_size = int(data.get('total_content_size', 0))
@@ -387,8 +355,8 @@ class RedisBackedVODConnection:
         self.redis_client = redis_client or RedisClient.get_client()
         self.connection_key = f"vod_persistent_connection:{session_id}"
         self.lock_key = f"vod_connection_lock:{session_id}"
-        self.local_session = None  # Local requests session
-        self.local_response = None  # Local current response
+        self.local_session = None
+        self.local_response = None
 
     def _close_local_http(self, extra_response=None):
         """Close this worker's provider HTTP handles. Does not touch Redis."""
@@ -419,7 +387,6 @@ class RedisBackedVODConnection:
             if not data:
                 return None
 
-            # Convert bytes keys/values to strings if needed
             if isinstance(list(data.keys())[0], bytes):
                 data = {k: v for k, v in data.items()}
 
@@ -448,22 +415,18 @@ class RedisBackedVODConnection:
             if not include_active_streams:
                 data.pop('active_streams', None)
 
-            # Log the data being saved for debugging
             logger.trace(f"[{self.session_id}] Saving connection state: {data}")
 
-            # Verify all values are valid for Redis
             for key, value in data.items():
                 if value is None:
                     logger.error(f"[{self.session_id}] None value found for key '{key}' - this should not happen")
                     return False
 
             if include_active_streams:
-                # Session creation: key may not exist yet.
                 self.redis_client.hset(self.connection_key, mapping=data)
                 self.redis_client.expire(self.connection_key, 3600)
                 return True
 
-            # Flat field/value list for Lua: TTL, then pairs
             args = ['3600']
             for field, value in data.items():
                 args.extend([str(field), str(value)])
@@ -527,7 +490,6 @@ class RedisBackedVODConnection:
         return cached
 
     def create_connection(self, stream_url: str, headers: dict, m3u_profile_id: int = None,
-                         # Session metadata (consolidated from vod_session key)
                          content_obj_type: str = None, content_uuid: str = None,
                          content_name: str = None, client_ip: str = None,
                          client_user_agent: str = None, utc_start: str = None,
@@ -539,8 +501,6 @@ class RedisBackedVODConnection:
         ``"exists"`` (caller must HINCRBY), or ``False`` on lock/write failure.
         """
         if not self._acquire_lock():
-            # Creator writes the hash before releasing the lock, so a lock miss
-            # after that write should join, not fail as a hard error.
             if self._get_connection_state():
                 logger.info(
                     f"[{self.session_id}] Connection exists after lock miss"
@@ -550,19 +510,16 @@ class RedisBackedVODConnection:
             return False
 
         try:
-            # Check if connection already exists
             existing_state = self._get_connection_state()
             if existing_state:
                 logger.info(f"[{self.session_id}] Connection already exists in Redis")
                 return "exists"
 
-            # Create new connection state with consolidated session metadata
             state = SerializableConnectionState(
                 session_id=self.session_id,
                 stream_url=stream_url,
                 headers=headers,
                 m3u_profile_id=m3u_profile_id,
-                # Session metadata
                 content_obj_type=content_obj_type,
                 content_uuid=content_uuid,
                 content_name=content_name,
@@ -574,7 +531,6 @@ class RedisBackedVODConnection:
                 worker_id=worker_id,
                 user_id=session_user_id(user)
             )
-            # Seed 1 so the profile slot is never held while the session looks idle.
             state.active_streams = 1
             success = self._save_connection_state(state, include_active_streams=True)
 
@@ -591,26 +547,21 @@ class RedisBackedVODConnection:
 
     def get_stream(self, range_header: str = None):
         """Get stream with optional range header - works across workers"""
-        # Get connection state from Redis
         state = self._get_connection_state()
         if not state:
             logger.error(f"[{self.session_id}] No connection state found in Redis")
             return None
 
-        # Update activity and increment request count
         state.last_activity = time.time()
         state.request_count += 1
 
         response = None
         try:
-            # Create local session if needed
             if not self.local_session:
                 self.local_session = requests.Session()
 
-            # Prepare headers
             headers = state.headers.copy()
             if range_header:
-                # Validate range against content length if available
                 if state.content_length:
                     validated_range = self._validate_range_header(range_header, int(state.content_length))
                     if validated_range is None:
@@ -621,13 +572,11 @@ class RedisBackedVODConnection:
                 headers['Range'] = range_header
                 logger.info(f"[{self.session_id}] Setting Range header: {range_header}")
 
-            # Use final URL if available, otherwise original URL
             target_url = state.final_url if state.final_url else state.stream_url
-            allow_redirects = not state.final_url  # Only follow redirects if we don't have final URL
+            allow_redirects = not state.final_url
 
             logger.info(f"[{self.session_id}] Making request #{state.request_count} to {'final' if state.final_url else 'original'} URL")
 
-            # Make request (10s connect, 10s read timeout - keeps lock time reasonable if client disconnects)
             response = self.local_session.get(
                 target_url,
                 headers=headers,
@@ -636,8 +585,6 @@ class RedisBackedVODConnection:
                 allow_redirects=allow_redirects
             )
 
-            # If the cached final_url returned an error (e.g. an ephemeral dispatcharr session
-            # that has since expired), clear it and retry from the original stream_url.
             if response.status_code >= 400 and state.final_url:
                 logger.warning(
                     f"[{self.session_id}] Cached final_url returned {response.status_code}, "
@@ -655,32 +602,26 @@ class RedisBackedVODConnection:
 
             response.raise_for_status()
 
-            # Update state with response info on first request
             if state.request_count == 1:
                 if not state.content_length:
-                    # Try to get full file size from Content-Range header first (for range requests)
                     content_range = response.headers.get('content-range')
                     if content_range and '/' in content_range:
                         try:
-                            # Parse "bytes 0-1023/12653476926" to get total size
                             total_size = content_range.split('/')[-1]
                             if total_size.isdigit():
                                 state.content_length = total_size
                                 logger.debug(f"[{self.session_id}] Got full file size from Content-Range: {total_size}")
                             else:
-                                # Fallback to Content-Length for partial size
                                 state.content_length = response.headers.get('content-length')
                         except Exception as e:
                             logger.warning(f"[{self.session_id}] Error parsing Content-Range: {e}")
                             state.content_length = response.headers.get('content-length')
                     else:
-                        # No Content-Range, use Content-Length (for non-range requests)
                         state.content_length = response.headers.get('content-length')
 
                 logger.debug(f"[{self.session_id}] Response headers received: {dict(response.headers)}")
 
-                if not state.content_type:  # This will be True for None, '', or any falsy value
-                    # Get content type from provider response headers
+                if not state.content_type:
                     provider_content_type = (response.headers.get('content-type') or
                                            response.headers.get('Content-Type') or
                                            response.headers.get('CONTENT-TYPE'))
@@ -689,7 +630,6 @@ class RedisBackedVODConnection:
                         logger.debug(f"[{self.session_id}] Using provider Content-Type: '{provider_content_type}'")
                         state.content_type = provider_content_type
                     else:
-                        # Provider didn't send Content-Type, infer from URL extension
                         inferred_content_type = infer_content_type_from_url(state.stream_url)
                         if inferred_content_type:
                             logger.info(f"[{self.session_id}] Provider missing Content-Type, inferred from URL: '{inferred_content_type}'")
@@ -704,15 +644,12 @@ class RedisBackedVODConnection:
 
                 logger.info(f"[{self.session_id}] Updated connection state: length={state.content_length}, type={state.content_type}")
 
-            # Metadata-only save: active_streams is omitted so concurrent Lua
-            # INCR/DECR cannot be overwritten by this get_stream header update.
             if self._acquire_lock():
                 try:
                     self._save_connection_state(state)
                 finally:
                     self._release_lock()
             else:
-                # Still persist headers without the lock; counter field is excluded.
                 logger.warning(f"[{self.session_id}] Could not acquire lock for get_stream state save")
                 self._save_connection_state(state)
 
@@ -721,7 +658,6 @@ class RedisBackedVODConnection:
 
         except Exception as e:
             logger.error(f"[{self.session_id}] Error establishing connection: {e}")
-            # Local HTTP only. Caller still owns Redis reservations and must roll them back.
             self._close_local_http(extra_response=response)
             raise
 
@@ -737,15 +673,13 @@ class RedisBackedVODConnection:
 
             start_str, end_str = range_part.split('-', 1)
 
-            # Parse start byte
             if start_str:
                 start_byte = int(start_str)
                 if start_byte >= content_length:
-                    return None  # Not satisfiable
+                    return None
             else:
                 start_byte = 0
 
-            # Parse end byte
             if end_str:
                 end_byte = int(end_str)
                 if end_byte >= content_length:
@@ -753,7 +687,6 @@ class RedisBackedVODConnection:
             else:
                 end_byte = content_length - 1
 
-            # Ensure start <= end
             if start_byte > end_byte:
                 return None
 
@@ -813,7 +746,6 @@ class RedisBackedVODConnection:
                 keys=[self.connection_key],
                 args=[str(time.time())],
             )
-            # redis-py returns [success_flag, new_count]
             success_flag = int(result[0])
             new_count = int(result[1])
 
@@ -830,8 +762,6 @@ class RedisBackedVODConnection:
             return True, new_count > 0
         except Exception as e:
             logger.error(f"[{self.session_id}] DECR-AS-CHECK failed: {e}")
-            # Fail closed on remaining=True only for unexpected errors so we do
-            # not double-release the profile slot; callers still log loudly.
             return False, True
 
     def has_active_streams(self) -> bool:
@@ -888,7 +818,6 @@ class RedisBackedVODConnection:
                 'position_seconds': state.position_seconds,
                 'active_streams': state.active_streams,
                 'request_count': state.request_count,
-                # Range/seek tracking
                 'last_seek_byte': state.last_seek_byte,
                 'last_seek_percentage': state.last_seek_percentage,
                 'total_content_size': state.total_content_size,
@@ -900,14 +829,12 @@ class RedisBackedVODConnection:
         """Smart cleanup based on worker ownership and active streams"""
         self._close_local_http()
 
-        # Get current connection state to check ownership and active streams
         state = self._get_connection_state()
 
         if not state:
             logger.info(f"[{self.session_id}] No connection state found - local cleanup only")
             return
 
-        # Fast path: active streams present; leave Redis session intact
         if state.active_streams > 0:
             if current_worker_id and state.worker_id == current_worker_id:
                 logger.info(f"[{self.session_id}] Active streams present ({state.active_streams}) and we own them - local cleanup only")
@@ -915,9 +842,6 @@ class RedisBackedVODConnection:
                 logger.info(f"[{self.session_id}] Active streams present ({state.active_streams}) but owned by worker {state.worker_id} - local cleanup only")
             return
 
-        # No active streams: atomically delete only if still idle (Lua).
-        # Avoids racing a reconnect INCR between HGET and DEL without holding
-        # the metadata lock across the whole check.
         if not self.redis_client:
             logger.info(f"[{self.session_id}] No Redis client - local cleanup only")
             return
@@ -938,7 +862,6 @@ class RedisBackedVODConnection:
 
             logger.info(f"[{self.session_id}] Cleaned up Redis keys (verified no active streams)")
 
-            # Decrement profile connections if we have the state and connection manager
             if state.m3u_profile_id and connection_manager:
                 connection_manager._decrement_profile_connections(state.m3u_profile_id)
                 logger.info(f"[{self.session_id}] Profile connection count decremented for profile {state.m3u_profile_id}")
@@ -952,7 +875,6 @@ class RedisBackedVODConnection:
             logger.error(f"[{self.session_id}] Error cleaning up Redis state: {e}")
 
 
-# Modify the VODConnectionManager to use Redis-backed connections
 class MultiWorkerVODConnectionManager:
     """Enhanced VOD Connection Manager that works across multiple uwsgi workers"""
 
@@ -967,8 +889,8 @@ class MultiWorkerVODConnectionManager:
 
     def __init__(self):
         self.redis_client = RedisClient.get_client()
-        self.connection_ttl = 3600  # 1 hour TTL for connections
-        self.session_ttl = 1800  # 30 minutes TTL for sessions
+        self.connection_ttl = 3600
+        self.session_ttl = 1800
         self.worker_id = self._get_worker_id()
         logger.info(f"MultiWorkerVODConnectionManager initialized for worker {self.worker_id}")
 
@@ -977,7 +899,6 @@ class MultiWorkerVODConnectionManager:
         import os
         import socket
         try:
-            # Use combination of hostname and PID for unique worker ID
             return f"{socket.gethostname()}-{os.getpid()}"
         except:
             import random
@@ -1195,7 +1116,6 @@ class MultiWorkerVODConnectionManager:
         release_profile = False
         conn = redis_connection
         if active_reserved and conn is None and client_id:
-            # Idle-match INCR can land before redis_connection is assigned.
             conn = RedisBackedVODConnection(client_id, self.redis_client)
 
         if active_reserved and conn:
@@ -1204,7 +1124,6 @@ class MultiWorkerVODConnectionManager:
                 if decremented:
                     release_profile = not has_remaining
                 elif profile_reserved and not has_remaining:
-                    # DECR no-op (gone or already 0). (False, True) fails closed.
                     release_profile = True
             except Exception as e:
                 logger.error(
@@ -1212,17 +1131,14 @@ class MultiWorkerVODConnectionManager:
                 )
                 release_profile = False
         elif profile_reserved:
-            # Failed before taking an active_streams reservation.
             release_profile = True
 
         if conn:
-            # Provider HTTP is process-local and is not reused on reconnect.
             conn._close_local_http()
 
         if release_profile:
             self._decrement_profile_connections(profile_id)
             if cleanup_session and conn:
-                # 1s settle window; cleanup() is a no-op if a reconnect INCRs first.
                 def delayed_cleanup():
                     time.sleep(SESSION_SETTLE_SECONDS)
                     try:
@@ -1230,7 +1146,6 @@ class MultiWorkerVODConnectionManager:
                             f"[{client_id}] Worker {self.worker_id} - "
                             f"Checking for smart cleanup after setup rollback"
                         )
-                        # Do not pass connection_manager: profile already released.
                         conn.cleanup(current_worker_id=self.worker_id)
                     except Exception as e:
                         logger.error(
@@ -1249,32 +1164,21 @@ class MultiWorkerVODConnectionManager:
                                   utc_start=None, utc_end=None, offset=None, range_header=None, user=None):
         """Stream content with Redis-backed persistent connection"""
 
-        # Generate client ID
         content_type = "movie" if isinstance(content_obj, Movie) else "episode"
         content_uuid = str(content_obj.uuid)
         content_name = content_obj.name if hasattr(content_obj, 'name') else str(content_obj)
         client_id = session_id
 
-        # Reservations to undo if setup fails before the generator runs
         profile_connections_incremented = False
         active_streams_reserved = False
         redis_connection = None
         existing_state = None
         session_is_new = False
-        # Profile actually reserved/decremented for this request. Starts as the
-        # view's freshly-selected profile; a joined session overrides this to
-        # its own stored profile below so reserve and teardown always agree.
         effective_profile = m3u_profile
 
         logger.info(f"[{client_id}] Worker {self.worker_id} - Redis-backed streaming request for {content_type} {content_name}")
 
         try:
-            # Prefer the session_id in the URL. The bare-URL path already chose
-            # it (resume or mint) and redirected here; scanning for another
-            # fingerprint match would only risk adopting the wrong idle hash.
-            # Match only when that session is gone (expired settle window, or a
-            # client still holding a stale id), then mint under session_id if
-            # nothing matches.
             idle_stream_count = 0
             matching_session_id = None
             redis_connection = RedisBackedVODConnection(session_id, self.redis_client)
@@ -1305,8 +1209,6 @@ class MultiWorkerVODConnectionManager:
                     effective_session_id = matching_session_id
                     client_id = matching_session_id
 
-                    # Reserve immediately so cleanup cannot delete the hash
-                    # between the match and the create/reuse path below.
                     temp_connection = RedisBackedVODConnection(
                         effective_session_id, self.redis_client
                     )
@@ -1339,8 +1241,6 @@ class MultiWorkerVODConnectionManager:
                     effective_session_id = session_id
 
             if matching_session_id and not existing_state:
-                # Idle INCR succeeded but the hash is unreadable. Do not create
-                # a second active_streams reservation on the same session.
                 logger.error(
                     f"[{client_id}] Idle session reserved but hash is missing"
                 )
@@ -1352,7 +1252,6 @@ class MultiWorkerVODConnectionManager:
             if not existing_state:
                 logger.info(f"[{client_id}] Worker {self.worker_id} - Creating new Redis-backed connection")
 
-                # Atomically check and reserve a profile connection slot (INCR-first)
                 if not self._check_and_reserve_profile_slot(m3u_profile):
                     logger.warning(f"[{client_id}] Profile {m3u_profile.name} connection limit exceeded")
                     if active_streams_reserved:
@@ -1361,29 +1260,23 @@ class MultiWorkerVODConnectionManager:
                     return HttpResponse("Connection limit exceeded for profile", status=429)
                 profile_connections_incremented = True
 
-                # Apply timeshift parameters
                 modified_stream_url = self._apply_timeshift_parameters(stream_url, utc_start, utc_end, offset)
 
-                # Prepare headers for provider request
                 headers = {}
-                # Use M3U account's user-agent for provider requests, not client's user-agent
                 headers['User-Agent'] = m3u_profile.m3u_account.get_user_agent_string()
                 logger.info(
                     f"[{client_id}] Using M3U account user-agent: {headers['User-Agent']}"
                 )
-                # Forward important headers from request
                 important_headers = ['authorization', 'referer', 'origin', 'accept']
                 for header_name in important_headers:
                     django_header = f'HTTP_{header_name.upper().replace("-", "_")}'
                     if hasattr(request, 'META') and django_header in request.META:
                         headers[header_name] = request.META[django_header]
 
-                # Create connection state in Redis with consolidated session metadata.
                 create_result = redis_connection.create_connection(
                     stream_url=modified_stream_url,
                     headers=headers,
                     m3u_profile_id=m3u_profile.id,
-                    # Session metadata (consolidated from separate vod_session key)
                     content_obj_type=content_type,
                     content_uuid=content_uuid,
                     content_name=content_name,
@@ -1397,7 +1290,6 @@ class MultiWorkerVODConnectionManager:
                 )
                 if create_result is False:
                     logger.error(f"[{client_id}] Worker {self.worker_id} - Failed to create Redis connection")
-                    # Roll back the profile slot reservation since connection failed
                     self._decrement_profile_connections(m3u_profile.id)
                     profile_connections_incremented = False
                     return HttpResponse("Failed to create connection", status=500)
@@ -1406,9 +1298,6 @@ class MultiWorkerVODConnectionManager:
                     active_streams_reserved = True
                     session_is_new = True
                 else:
-                    # Another worker won the create race. INCR first so we
-                    # know whether we took 0→1 (must hold a slot) or joined
-                    # as a sibling (drop our view reserve).
                     new_count = redis_connection.increment_active_streams()
                     if new_count == 0:
                         logger.error(
@@ -1427,12 +1316,9 @@ class MultiWorkerVODConnectionManager:
                         rewrite_dead=(new_count == 1),
                     )
                     if new_count > 1:
-                        # Sibling already holds the profile slot. Drop the
-                        # view-profile reserve we took before create.
                         self._decrement_profile_connections(m3u_profile.id)
                         profile_connections_incremented = False
                     elif effective_profile.id != m3u_profile.id:
-                        # 0→1 on a session bound to a different profile: swap.
                         self._decrement_profile_connections(m3u_profile.id)
                         if not self._check_and_reserve_profile_slot(effective_profile):
                             logger.warning(
@@ -1450,8 +1336,6 @@ class MultiWorkerVODConnectionManager:
             else:
                 logger.info(f"[{client_id}] Worker {self.worker_id} - Using existing Redis-backed connection")
 
-                # Claim active_streams before get_stream so a concurrent
-                # GeneratorExit cannot see 0 and release the profile slot.
                 if matching_session_id:
                     effective_profile = self._resolve_effective_profile(
                         existing_state,
@@ -1480,7 +1364,6 @@ class MultiWorkerVODConnectionManager:
                         rewrite_dead=(new_count == 1),
                     )
                     if new_count == 1:
-                        # 0→1: previous teardown already released the profile slot.
                         if not self._check_and_reserve_profile_slot(effective_profile):
                             logger.warning(f"[{client_id}] Profile {effective_profile.name} connection limit exceeded on reconnect")
                             redis_connection.decrement_active_streams()
@@ -1488,17 +1371,15 @@ class MultiWorkerVODConnectionManager:
                         profile_connections_incremented = True
                         active_streams_reserved = True
                     else:
-                        # Sibling already holds the profile slot.
                         active_streams_reserved = True
 
-                # Transfer ownership to current worker and update session activity
                 if redis_connection._acquire_lock():
                     try:
                         state = redis_connection._get_connection_state()
                         if state:
                             old_worker = state.worker_id
                             state.last_activity = time.time()
-                            state.worker_id = self.worker_id  # Transfer ownership to current worker
+                            state.worker_id = self.worker_id
                             redis_connection._save_connection_state(state)
 
                             if old_worker != self.worker_id:
@@ -1508,7 +1389,6 @@ class MultiWorkerVODConnectionManager:
                     finally:
                         redis_connection._release_lock()
 
-            # Get stream from Redis-backed connection
             upstream_response = redis_connection.get_stream(range_header)
 
             if upstream_response is None:
@@ -1519,31 +1399,23 @@ class MultiWorkerVODConnectionManager:
                     profile_reserved=profile_connections_incremented,
                     active_reserved=active_streams_reserved,
                     client_id=client_id,
-                    # Keep the idle hash for seek/retry (416).
                     cleanup_session=False,
                 )
                 return HttpResponse("Requested Range Not Satisfiable", status=416)
 
-            # Get connection headers
             connection_headers = redis_connection.get_headers()
 
-            # Set by the generator's first statement. If it never runs, the
-            # response closer is the only thing left to release active_streams.
             body_started = {"value": False}
-            # close() can run more than once. The second must not DECR a sibling.
             unstarted_released = {"done": False}
 
-            # Create streaming generator
             def stream_generator():
                 stream_decremented = False
                 profile_decremented = False
                 stop_signal_detected = False
                 try:
-                    # From here the generator's own teardown owns active_streams.
                     body_started["value"] = True
                     logger.info(f"[{client_id}] Worker {self.worker_id} - Starting Redis-backed stream")
 
-                    # vod_started only for sessions this request created
                     if session_is_new:
                         threading.Thread(
                             target=self._send_vod_event,
@@ -1565,7 +1437,6 @@ class MultiWorkerVODConnectionManager:
                     current_upstream = upstream_response
                     resume_range = range_header
 
-                    # Get the stop signal key for this client
                     stop_key = get_vod_client_stop_key(client_id)
 
                     while True:
@@ -1585,11 +1456,8 @@ class MultiWorkerVODConnectionManager:
                                     yield chunk
                                     bytes_sent += len(chunk)
                                     chunk_count += 1
-                                    # Data flowing again: clear the consecutive failure streak.
                                     consecutive_upstream_failures = 0
 
-                                    # Poll for a stop signal often, so a viewer handing this
-                                    # session over to a new connection is not kept waiting.
                                     if chunk_count % _STOP_CHECK_INTERVAL_CHUNKS == 0:
                                         if self.redis_client and self.redis_client.exists(stop_key):
                                             logger.info(f"[{client_id}] Worker {self.worker_id} - Stop signal detected, terminating stream")
@@ -1609,7 +1477,6 @@ class MultiWorkerVODConnectionManager:
                                             finally:
                                                 redis_connection._release_lock()
 
-                            # Natural EOF or stop signal: leave the retry loop.
                             break
 
                         except _UPSTREAM_RETRY_EXCEPTIONS as upstream_err:
@@ -1646,11 +1513,7 @@ class MultiWorkerVODConnectionManager:
                         logger.info(f"[{client_id}] Worker {self.worker_id} - Redis-backed stream completed: {bytes_sent} bytes sent")
                     stream_decremented, has_remaining = redis_connection.decrement_active_streams_and_check()
 
-                    # Schedule smart cleanup if no active streams after normal completion
                     if stream_decremented and not has_remaining and not profile_decremented:
-                        # Decrement profile counter immediately; don't defer to daemon thread.
-                        # Use this request's own resolved profile (not a fresh Redis read)
-                        # so it always matches whatever was actually reserved above.
                         profile_id = effective_profile.id
                         if profile_id:
                             self._decrement_profile_connections(profile_id)
@@ -1659,8 +1522,6 @@ class MultiWorkerVODConnectionManager:
 
                         def delayed_cleanup():
                             time.sleep(SESSION_SETTLE_SECONDS)
-                            # Re-check active_streams: a seeking/reconnecting client may
-                            # have incremented it within the settle window.
                             if not redis_connection.has_active_streams():
                                 self._send_vod_event(
                                     'vod_stopped', client_id, content_name,
@@ -1682,9 +1543,7 @@ class MultiWorkerVODConnectionManager:
                     else:
                         has_remaining = redis_connection.has_active_streams()
 
-                    # Schedule smart cleanup if this stream's DECR left none remaining
                     if stream_decremented and not has_remaining and not profile_decremented:
-                        # Decrement profile counter immediately; don't defer to daemon thread.
                         profile_id = effective_profile.id
                         if profile_id:
                             self._decrement_profile_connections(profile_id)
@@ -1693,8 +1552,6 @@ class MultiWorkerVODConnectionManager:
 
                         def delayed_cleanup():
                             time.sleep(SESSION_SETTLE_SECONDS)
-                            # Re-check active_streams: a seeking/reconnecting client may
-                            # have incremented it within the settle window.
                             if not redis_connection.has_active_streams():
                                 self._send_vod_event(
                                     'vod_stopped', client_id, content_name,
@@ -1716,7 +1573,6 @@ class MultiWorkerVODConnectionManager:
                     else:
                         has_remaining = redis_connection.has_active_streams()
 
-                    # Decrement profile counter only when this stream's DECR hit zero
                     if stream_decremented and not has_remaining and not profile_decremented:
                         profile_id = effective_profile.id
                         if profile_id:
@@ -1727,7 +1583,6 @@ class MultiWorkerVODConnectionManager:
                         def delayed_cleanup():
                             time.sleep(SESSION_SETTLE_SECONDS)
                             logger.info(f"[{client_id}] Worker {self.worker_id} - Checking for smart cleanup after stream error")
-                            # Do not pass connection_manager: profile already released.
                             redis_connection.cleanup(current_worker_id=self.worker_id)
 
                         cleanup_thread = threading.Thread(target=delayed_cleanup)
@@ -1735,7 +1590,6 @@ class MultiWorkerVODConnectionManager:
                         cleanup_thread.start()
 
                 finally:
-                    # This request's provider HTTP is never shared with a reconnect.
                     redis_connection._close_local_http()
                     if not stream_decremented:
                         stream_decremented, has_remaining = redis_connection.decrement_active_streams_and_check()
@@ -1746,15 +1600,9 @@ class MultiWorkerVODConnectionManager:
                                 profile_decremented = True
                                 logger.info(f"[{client_id}] Profile counter decremented for profile {profile_id} in finally block")
 
-                            # Delayed cleanup: wait out the settle window for seeking clients to reconnect
-                            # before closing the provider connection and Redis keys.
-                            # cleanup() atomically re-checks active_streams (Lua), so a
-                            # reconnecting client that increments active_streams in
-                            # time will prevent Redis key deletion.
                             def delayed_cleanup():
                                 time.sleep(SESSION_SETTLE_SECONDS)
                                 logger.info(f"[{client_id}] Worker {self.worker_id} - Checking for smart cleanup in finally block")
-                                # No connection_manager; profile already decremented above
                                 redis_connection.cleanup(current_worker_id=self.worker_id)
 
                             cleanup_thread = threading.Thread(target=delayed_cleanup)
@@ -1766,9 +1614,6 @@ class MultiWorkerVODConnectionManager:
                 if body_started["value"] or unstarted_released["done"]:
                     return
                 unstarted_released["done"] = True
-                # get_stream already opened provider HTTP. The generator finally
-                # is the usual closer, and it does not run here. This handle is
-                # local to this request, so a sibling's connection stays up.
                 redis_connection._close_local_http()
                 decremented, has_remaining = redis_connection.decrement_active_streams_and_check()
                 if not (decremented and not has_remaining):
@@ -1783,8 +1628,6 @@ class MultiWorkerVODConnectionManager:
 
                 def delayed_cleanup():
                     time.sleep(SESSION_SETTLE_SECONDS)
-                    # vod_started is only sent when the body runs, so a session
-                    # this request created was never announced.
                     if not session_is_new and not redis_connection.has_active_streams():
                         self._send_vod_event(
                             'vod_stopped', client_id, content_name,
@@ -1800,7 +1643,6 @@ class MultiWorkerVODConnectionManager:
 
                 threading.Thread(target=delayed_cleanup, daemon=True).start()
 
-            # Create streaming response
             response = StreamingHttpResponse(
                 streaming_content=_ClosingVODStream(
                     stream_generator(), release_unstarted_active_streams
@@ -1808,20 +1650,17 @@ class MultiWorkerVODConnectionManager:
                 content_type=connection_headers.get('content_type', 'video/mp4')
             )
 
-            # Set appropriate status code
             response.status_code = 206 if range_header else 200
 
-            # Set required headers
             response['Cache-Control'] = 'no-cache'
             response['Pragma'] = 'no-cache'
             response['X-Content-Type-Options'] = 'nosniff'
             response['Connection'] = 'keep-alive'
-            response['X-Worker-ID'] = self.worker_id  # Identify which worker served this
+            response['X-Worker-ID'] = self.worker_id
 
             if connection_headers.get('content_length'):
                 response['Accept-Ranges'] = 'bytes'
 
-                # For range requests, Content-Length should be the partial content size, not full file size
                 if range_header and 'bytes=' in range_header:
                     try:
                         range_part = range_header.replace('bytes=', '')
@@ -1829,34 +1668,27 @@ class MultiWorkerVODConnectionManager:
                             start_byte, end_byte = range_part.split('-', 1)
                             start = int(start_byte) if start_byte else 0
 
-                            # Get the FULL content size from the connection state (from initial request)
                             state = redis_connection._get_connection_state()
                             if state and state.content_length:
                                 full_content_size = int(state.content_length)
                                 end = int(end_byte) if end_byte else full_content_size - 1
 
-                                # Calculate partial content size for Content-Length header
                                 partial_content_size = end - start + 1
                                 response['Content-Length'] = str(partial_content_size)
 
-                                # Content-Range should show full file size per HTTP standards
                                 content_range = f"bytes {start}-{end}/{full_content_size}"
                                 response['Content-Range'] = content_range
                                 logger.info(f"[{client_id}] Worker {self.worker_id} - Set Content-Range: {content_range}, Content-Length: {partial_content_size}")
 
-                                # Store range information for the VOD stats API to calculate position
                                 if start > 0:
                                     try:
                                         position_percentage = (start / full_content_size) * 100
                                         current_timestamp = time.time()
 
-                                        # Update the Redis connection state with seek information
                                         if redis_connection._acquire_lock():
                                             try:
-                                                # Refresh state in case it changed
                                                 state = redis_connection._get_connection_state()
                                                 if state:
-                                                    # Store range/seek information for stats API
                                                     state.last_seek_byte = start
                                                     state.last_seek_percentage = position_percentage
                                                     state.total_content_size = full_content_size
@@ -1871,7 +1703,6 @@ class MultiWorkerVODConnectionManager:
                                     except Exception as pos_e:
                                         logger.error(f"[{client_id}] Error storing seek info: {pos_e}")
                             else:
-                                # Fallback to partial content size if full size not available
                                 partial_size = int(connection_headers['content_length'])
                                 end = int(end_byte) if end_byte else partial_size - 1
                                 content_range = f"bytes {start}-{end}/{partial_size}"
@@ -1882,7 +1713,6 @@ class MultiWorkerVODConnectionManager:
                         logger.warning(f"[{client_id}] Worker {self.worker_id} - Could not set Content-Range: {e}")
                         response['Content-Length'] = connection_headers['content_length']
                 else:
-                    # For non-range requests, use the full content length
                     response['Content-Length'] = connection_headers['content_length']
 
             logger.info(f"[{client_id}] Worker {self.worker_id} - Redis-backed response ready (status: {response.status_code})")
@@ -1922,7 +1752,6 @@ class MultiWorkerVODConnectionManager:
 
             logger.info(f"Applying timeshift parameters: utc_start={utc_start}, utc_end={utc_end}, offset={offset}")
 
-            # Add timeshift parameters
             if utc_start:
                 query_params['utc_start'] = [utc_start]
                 query_params['start'] = [utc_start]
@@ -1943,19 +1772,15 @@ class MultiWorkerVODConnectionManager:
                 except ValueError:
                     logger.warning(f"Invalid offset value: {offset}")
 
-            # Handle special catchup URL patterns
             if utc_start:
                 try:
                     from datetime import datetime
                     import re
 
-                    # Parse the UTC start time
                     start_dt = datetime.fromisoformat(utc_start.replace('Z', '+00:00'))
 
-                    # Check for catchup URL patterns like /catchup/YYYY-MM-DD/HH-MM-SS/
                     catchup_pattern = r'/catchup/\d{4}-\d{2}-\d{2}/\d{2}-\d{2}-\d{2}/'
                     if re.search(catchup_pattern, path):
-                        # Replace the date/time in the path
                         date_part = start_dt.strftime('%Y-%m-%d')
                         time_part = start_dt.strftime('%H-%M-%S')
 
@@ -1964,7 +1789,6 @@ class MultiWorkerVODConnectionManager:
                 except Exception as e:
                     logger.warning(f"Could not parse timeshift date: {e}")
 
-            # Reconstruct URL
             new_query = urlencode(query_params, doseq=True)
             modified_url = urlunparse((
                 parsed_url.scheme,
@@ -1989,7 +1813,6 @@ class MultiWorkerVODConnectionManager:
         redis_connection = RedisBackedVODConnection(session_id, self.redis_client)
         redis_connection.cleanup(connection_manager=self)
 
-        # The cleanup method now handles all Redis keys including session data
 
     def cleanup_stale_persistent_connections(self, max_age_seconds: int = 1800):
         """Clean up stale Redis-backed persistent connections"""
@@ -1999,7 +1822,6 @@ class MultiWorkerVODConnectionManager:
         try:
             logger.info(f"Cleaning up Redis-backed connections older than {max_age_seconds} seconds")
 
-            # Find all persistent connection keys
             pattern = "vod_persistent_connection:*"
             cursor = 0
             cleanup_count = 0
@@ -2010,24 +1832,20 @@ class MultiWorkerVODConnectionManager:
 
                 for key in keys:
                     try:
-                        # Get connection state
                         data = self.redis_client.hgetall(key)
                         if not data:
                             continue
 
-                        # Convert bytes to strings if needed
                         if isinstance(list(data.keys())[0], bytes):
                             data = {k: v for k, v in data.items()}
 
                         last_activity = float(data.get('last_activity', 0))
                         active_streams = int(data.get('active_streams', 0))
 
-                        # Clean up if stale and no active streams
                         if (current_time - last_activity > max_age_seconds) and active_streams == 0:
                             session_id = key.replace('vod_persistent_connection:', '')
                             logger.info(f"Cleaning up stale connection: {session_id}")
 
-                            # Clean up connection and related keys
                             redis_connection = RedisBackedVODConnection(session_id, self.redis_client)
                             redis_connection.cleanup(connection_manager=self)
                             cleanup_count += 1
@@ -2056,26 +1874,22 @@ class MultiWorkerVODConnectionManager:
             return False
 
         try:
-            # Check profile connection limits
             profile_connections_key = f"profile_connections:{m3u_profile.id}"
             current_connections = self.redis_client.get(profile_connections_key)
-            max_connections = getattr(m3u_profile, 'max_connections', 3)  # Default to 3
+            max_connections = getattr(m3u_profile, 'max_connections', 3)
 
             if current_connections and int(current_connections) >= max_connections:
                 logger.warning(f"Profile {m3u_profile.name} connection limit exceeded ({current_connections}/{max_connections})")
                 return False
 
-            # Create connection tracking
             connection_key = f"vod_proxy:connection:{content_type}:{content_uuid}:{client_id}"
             content_connections_key = f"vod_proxy:content:{content_type}:{content_uuid}:connections"
 
-            # Check if connection already exists
             if self.redis_client.exists(connection_key):
                 logger.info(f"Connection already exists for {client_id} - {content_type} {content_name}")
                 self.redis_client.hset(connection_key, "last_activity", str(time.time()))
                 return True
 
-            # Connection data
             connection_data = {
                 "content_type": content_type,
                 "content_uuid": content_uuid,
@@ -2091,7 +1905,6 @@ class MultiWorkerVODConnectionManager:
                 "position_seconds": "0"
             }
 
-            # Use pipeline for atomic operations
             pipe = self.redis_client.pipeline()
             pipe.hset(connection_key, mapping=connection_data)
             pipe.expire(connection_key, self.connection_ttl)
@@ -2116,10 +1929,8 @@ class MultiWorkerVODConnectionManager:
             connection_key = f"vod_proxy:connection:{content_type}:{content_uuid}:{client_id}"
             content_connections_key = f"vod_proxy:content:{content_type}:{content_uuid}:connections"
 
-            # Get connection data to find profile
             connection_data = self.redis_client.hgetall(connection_key)
             if connection_data:
-                # Convert bytes to strings if needed
                 if isinstance(list(connection_data.keys())[0], bytes):
                     connection_data = {k: v for k, v in connection_data.items()}
 
@@ -2128,7 +1939,6 @@ class MultiWorkerVODConnectionManager:
                     profile_connections_key = f"profile_connections:{profile_id}"
                     current_count = int(self.redis_client.get(profile_connections_key) or 0)
 
-                    # Use pipeline for atomic operations
                     pipe = self.redis_client.pipeline()
                     pipe.delete(connection_key)
                     pipe.srem(content_connections_key, client_id)
@@ -2188,8 +1998,6 @@ class MultiWorkerVODConnectionManager:
                 cursor, keys = self.redis_client.scan(cursor, match=f'{prefix}*', count=100)
 
                 for key in keys:
-                    # Content and user first, on their own: sessions of other
-                    # titles or users then cost one small read, not the full hash.
                     stored_type, stored_uuid, stored_user = self.redis_client.hmget(
                         key, 'content_obj_type', 'content_uuid', 'user_id'
                     )
@@ -2290,8 +2098,6 @@ class MultiWorkerVODConnectionManager:
             idle = first_idle()
             if idle is not None:
                 if signal_stop:
-                    # The stream that would have read the signal is gone. Do
-                    # not leave it behind to stop a stream that resumes this session.
                     self.redis_client.delete(get_vod_client_stop_key(idle))
                 return idle
         return None

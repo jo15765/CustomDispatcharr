@@ -20,7 +20,6 @@ def move_to_system_settings(apps, schema_editor):
 
         for field in ("preferred_region", "auto_import_mapped_files"):
             if field in stream_value:
-                # Only migrate to system if not already explicitly set there
                 if field not in system_value or system_value[field] is None:
                     system_value[field] = stream_value.pop(field)
                 else:
@@ -29,7 +28,6 @@ def move_to_system_settings(apps, schema_editor):
         stream_obj.value = stream_value
         stream_obj.save()
 
-    # Ensure sensible defaults if the fields are still absent
     system_value.setdefault("preferred_region", None)
     system_value.setdefault("auto_import_mapped_files", True)
     system_obj.value = system_value

@@ -11,8 +11,6 @@ from core.utils import ensure_custom_properties_dict
 
 logger = logging.getLogger(__name__)
 
-# SQLSTATE of a deadlock victim. Matching the code instead of the message keeps
-# this working when the server runs with a non-English lc_messages.
 _DEADLOCK_SQLSTATE = "40P01"
 
 
@@ -37,12 +35,10 @@ def retry_on_deadlock(fn, *, attempts=3, base_delay=0.02):
             )
             time.sleep(base_delay * (2**attempt))
 
-# Bound memory/DB work per chunk for large libraries (20k+ channels).
 EPG_LOGO_APPLY_BATCH_SIZE = 500
 EPG_LOGO_APPLY_MAX_ERRORS = 100
 
 lock = threading.Lock()
-# Dictionary to track usage: {account_id: current_usage}
 active_streams_map = {}
 
 
@@ -164,9 +160,6 @@ def get_channel_catchup_streams(channel):
     )
 
 
-# Shared by the id-list and account entry points. Writes only rows whose flags
-# changed, locking them in id order. FOR NO KEY UPDATE serializes those writes
-# without blocking ChannelStream foreign-key inserts on the same channel.
 _CATCHUP_ROLLUP_SQL = """
     WITH scope AS (
         {scope}
@@ -217,7 +210,6 @@ def _run_catchup_rollup(scope_sql, params):
             cur.execute(sql, params)
 
     if connection.in_atomic_block:
-        # Caller's transaction is already aborted on deadlock; cannot retry here.
         _execute()
     else:
         retry_on_deadlock(_execute)

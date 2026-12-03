@@ -2,11 +2,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import M3UGroupFilter from '../M3UGroupFilter';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/useVODStore', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -16,7 +14,6 @@ vi.mock('../../../utils/forms/M3uGroupFilterUtils.js', () => ({
   buildGroupStates: vi.fn(),
 }));
 
-// ── Sub-component mocks ────────────────────────────────────────────────────────
 vi.mock('../LiveGroupFilter', () => ({
   default: ({
     groupStates,
@@ -70,7 +67,6 @@ vi.mock('../VODCategoryFilter', () => ({
   ),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, onClick, loading, disabled, variant, color }) => (
     <button
@@ -113,15 +109,11 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels';
 import useVODStore from '../../../store/useVODStore';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import * as M3uGroupFilterUtils from '../../../utils/forms/M3uGroupFilterUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makePlaylist = (overrides = {}) => ({
   id: 1,
   name: 'Test Playlist',
@@ -155,8 +147,6 @@ const setupStores = ({
   return { channelGroups, fetchCategories };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('M3UGroupFilter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -166,8 +156,6 @@ describe('M3UGroupFilter', () => {
     vi.mocked(M3uGroupFilterUtils.buildGroupStates).mockReturnValue([]);
   });
 
-  // ── Guard conditions ───────────────────────────────────────────────────────
-
   describe('guard conditions', () => {
     it('does not render modal when isOpen is false', () => {
       setupStores();
@@ -175,8 +163,6 @@ describe('M3UGroupFilter', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true with a valid playlist', () => {
@@ -232,8 +218,6 @@ describe('M3UGroupFilter', () => {
     });
   });
 
-  // ── Initialization ─────────────────────────────────────────────────────────
-
   describe('initialization', () => {
     it('calls buildGroupStates with channelGroups and playlist on mount', async () => {
       const { channelGroups } = setupStores();
@@ -274,8 +258,6 @@ describe('M3UGroupFilter', () => {
     });
   });
 
-  // ── Close / cancel behaviour ───────────────────────────────────────────────
-
   describe('close / cancel behaviour', () => {
     it('calls onClose when modal X is clicked', () => {
       const onClose = vi.fn();
@@ -294,8 +276,6 @@ describe('M3UGroupFilter', () => {
     });
   });
 
-  // ── LiveGroupFilter interaction ────────────────────────────────────────────
-
   describe('LiveGroupFilter interaction', () => {
     it('updates groupStates when LiveGroupFilter fires onGroupStatesChange', async () => {
       setupStores();
@@ -309,14 +289,12 @@ describe('M3UGroupFilter', () => {
       setupStores();
       render(<M3UGroupFilter {...defaultProps()} />);
       await waitFor(() => screen.getByTestId('live-group-filter'));
-      // Toggle twice to verify it actually flips
+
       fireEvent.click(screen.getByTestId('live-toggle-auto'));
       fireEvent.click(screen.getByTestId('live-toggle-auto'));
-      // No crash = state updated correctly
+
     });
   });
-
-  // ── VODCategoryFilter interaction ──────────────────────────────────────────
 
   describe('VODCategoryFilter interaction', () => {
     it('updates movieCategoryStates when movie VODCategoryFilter fires setCategoryStates', async () => {
@@ -349,8 +327,6 @@ describe('M3UGroupFilter', () => {
       fireEvent.click(screen.getByTestId('vod-toggle-auto-series'));
     });
   });
-
-  // ── Save ───────────────────────────────────────────────────────────────────
 
   describe('saving', () => {
     it('calls saveAndRefreshPlaylist with playlist and current states on Save click', async () => {
@@ -410,8 +386,6 @@ describe('M3UGroupFilter', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
   });
-
-  // ── Loading state ──────────────────────────────────────────────────────────
 
   describe('loading state', () => {
     it('disables Save button while submitting', async () => {

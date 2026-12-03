@@ -45,7 +45,7 @@ const SeriesCard = ({ series, onClick }) => {
               <Play size={48} color="#666" />
             </Box>
           )}
-          {/* Add Series badge in the same position as Movie badge */}
+          {}
           <Badge pos="absolute" bottom={8} left={8} color="purple">
             Series
           </Badge>

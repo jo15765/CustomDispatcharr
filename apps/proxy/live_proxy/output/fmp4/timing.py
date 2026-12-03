@@ -16,7 +16,6 @@ from ...utils import get_logger
 
 logger = get_logger()
 
-# Boxes whose children are more boxes. mdat and the sample tables are not.
 _CONTAINER_BOXES = frozenset({
     b"moov", b"trak", b"mdia", b"minf", b"stbl", b"mvex", b"edts",
     b"moof", b"traf",
@@ -329,7 +328,6 @@ class PublishedClock:
                 if base + ticks <= 0xFFFFFFFF:
                     writes.append((leaf_start + 4, struct.pack(">I", base + ticks)))
                 elif not self._warned_overflow:
-                    # A 32-bit tfdt cannot hold the shift, and the box cannot grow in place.
                     self._warned_overflow = True
                     logger.warning(
                         "fMP4 decode time does not fit 32 bits, clock not continued"

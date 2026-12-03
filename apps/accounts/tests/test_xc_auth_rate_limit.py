@@ -15,8 +15,6 @@ from core.utils import (
     XC_AUTH_LOCKOUT_NOTICE_KEY,
 )
 
-# DRF copies DEFAULT_THROTTLE_RATES onto the throttle class at import, so
-# override_settings does not change the live rate. Read the configured limit.
 XC_AUTH_FAILURE_LIMIT = int(
     api_settings.DEFAULT_THROTTLE_RATES["xc_auth"].split("/")[0]
 )
@@ -58,7 +56,6 @@ class XcFailedAuthRateLimitTests(TestCase):
         self.assertEqual(user.id, self.user.id)
         self.assertIsNone(error)
 
-        # One more failure reaches the limit (success did not consume a slot).
         user, error = self._authorize(request, password="wrong")
         self.assertIsNone(user)
         self.assertEqual(error.status_code, 401)

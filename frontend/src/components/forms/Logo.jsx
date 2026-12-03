@@ -37,8 +37,8 @@ import {
 const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
   const [logoPreview, setLogoPreview] = useState(null);
   const [uploading, setUploading] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null); // Store selected file
-  const [overwriteValues, setOverwriteValues] = useState(null); // form values pending overwrite confirmation
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [overwriteValues, setOverwriteValues] = useState(null);
 
   const defaultValues = useMemo(
     () => ({
@@ -63,31 +63,28 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
   const performUpload = async (values, overwrite = false) => {
     try {
       setUploading(true);
-      let uploadResponse = null; // Store upload response for later use
+      let uploadResponse = null;
 
-      // If we have a selected file, upload it first
       if (selectedFile) {
         try {
           uploadResponse = await uploadLogo(selectedFile, values, overwrite);
-          // Use the uploaded file data instead of form values
+
           values.name = uploadResponse.name;
           values.url = uploadResponse.url;
         } catch (uploadError) {
           if (uploadError.status === 409 && uploadError.body?.already_exists) {
             setOverwriteValues(values);
-            return; // Wait for the user to confirm the overwrite
+            return;
           }
           showNotification({
             title: 'Upload Error',
             message: getUploadErrorMessage(uploadError),
             color: 'red',
           });
-          return; // Don't proceed with creation if upload fails
+          return;
         }
       }
 
-      // Now create or update the logo with the final values
-      // Only proceed if we don't already have a logo from file upload
       if (logo) {
         const updatedLogo = await updateLogo(logo, values);
         showNotification({
@@ -95,19 +92,18 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
           message: 'Logo updated successfully',
           color: 'green',
         });
-        onSuccess?.({ type: 'update', logo: updatedLogo }); // Call onSuccess for updates
+        onSuccess?.({ type: 'update', logo: updatedLogo });
       } else if (!selectedFile) {
-        // Only create a new logo entry if we're not uploading a file
-        // (file upload already created the logo entry)
+
         const newLogo = await createLogo(values);
         showNotification({
           title: 'Success',
           message: 'Logo created successfully',
           color: 'green',
         });
-        onSuccess?.({ type: 'create', logo: newLogo }); // Call onSuccess for creates
+        onSuccess?.({ type: 'create', logo: newLogo });
       } else {
-        // File was uploaded and logo was already created
+
         showNotification({
           title: 'Success',
           message: 'Logo uploaded successfully',
@@ -151,9 +147,8 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
 
     const file = files[0];
 
-    // Validate file size on frontend first
     if (!validateFileSize(file)) {
-      // 5MB
+
       showNotification({
         title: 'Error',
         message: 'File too large. Maximum size is 5MB.',
@@ -162,20 +157,16 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
       return;
     }
 
-    // Store the file for later upload and create preview
     setSelectedFile(file);
 
-    // Generate a local preview URL
     const previewUrl = URL.createObjectURL(file);
     setLogoPreview(previewUrl);
 
-    // Auto-fill the name field if empty
     const currentName = watch('name');
     if (!currentName) {
       setValue('name', getFilenameWithoutExtension(file.name));
     }
 
-    // Set a placeholder URL (will be replaced after upload)
     setValue('url', 'file://pending-upload');
   };
 
@@ -183,14 +174,12 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
     const url = event.target.value;
     setValue('url', url);
 
-    // Clear any selected file when manually entering URL
     if (selectedFile) {
       setSelectedFile(null);
-      // Revoke the object URL to free memory
+
       releaseUrl(logoPreview);
     }
 
-    // Update preview for remote URLs
     if (url && url.startsWith('http')) {
       setLogoPreview(url);
     } else if (!url) {
@@ -200,8 +189,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
 
   const handleUrlBlur = (event) => {
     const urlValue = event.target.value;
-    // Only suggest a name from the URL when the name field is empty.
-    // Do not overwrite a custom name when focusing or leaving the URL field.
+
     if (!urlValue || watch('name')) {
       return;
     }
@@ -214,12 +202,10 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
         setValue('name', nameWithoutExtension);
       }
     } catch (error) {
-      // If the URL is invalid, do nothing.
-      // The validation schema will catch this.
+
     }
   };
 
-  // Clean up object URLs when component unmounts or preview changes
   useEffect(() => {
     return () => releaseUrl(logoPreview);
   }, [logoPreview]);
@@ -231,18 +217,16 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
         onClose={onClose}
         title={logo ? 'Edit Logo' : 'Add Logo'}
         size="md"
-        // Render above any other open modal (e.g. the per-group gear modal
-        // in LiveGroupFilter) when this is invoked from one. Default Mantine
-        // modal zIndex is 200; bumping to 1000 here keeps it on top.
+
         zIndex={1000}
       >
         <form onSubmit={handleSubmit(onSubmit)}>
           <Stack spacing="md">
-            {/* Logo Preview */}
+            {}
             {logoPreview && (
               <Center>
                 <Box>
-                  <Text size="sm" color="dimmed" mb="xs" ta="center">
+                  <Text size="sm" c="dimmed" mb="xs" ta="center">
                     Preview
                   </Text>
                   <Image
@@ -270,7 +254,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
               </Center>
             )}
 
-            {/* File Upload */}
+            {}
             <Box>
               <Text size="sm" fw={500} mb="xs">
                 Upload Logo File
@@ -290,7 +274,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
                   ],
                 }}
                 multiple={false}
-                maxSize={5 * 1024 * 1024} // 5MB limit
+                maxSize={5 * 1024 * 1024}
               >
                 <Group
                   justify="center"
@@ -314,7 +298,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
                         ? `Selected: ${selectedFile.name}`
                         : 'Drag image here or click to select'}
                     </Text>
-                    <Text size="sm" color="dimmed" inline mt={7}>
+                    <Text size="sm" c="dimmed" inline mt={7}>
                       {selectedFile
                         ? 'File will be uploaded when you click Create/Update'
                         : 'Supports PNG, JPEG, GIF, WebP, SVG files'}
@@ -326,7 +310,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
 
             <Divider label="OR" labelPosition="center" />
 
-            {/* Manual URL Input */}
+            {}
             <TextInput
               label="Logo URL"
               placeholder="https://example.com/logo.png"
@@ -334,7 +318,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
               onChange={handleUrlChange}
               onBlur={handleUrlBlur}
               error={errors.url?.message}
-              disabled={!!selectedFile} // Disable when file is selected
+              disabled={!!selectedFile}
             />
 
             <TextInput
@@ -346,7 +330,7 @@ const LogoForm = ({ logo = null, isOpen, onClose, onSuccess }) => {
             />
 
             {selectedFile && (
-              <Text size="sm" color="blue">
+              <Text size="sm" c="blue">
                 Selected file: {selectedFile.name} - will be uploaded when you
                 submit
               </Text>

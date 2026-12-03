@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { YouTubeTrailerModal } from '../YouTubeTrailerModal';
 
-// Mock Mantine components
 vi.mock('@mantine/core', () => ({
   Modal: ({ opened, onClose, title, children, size, centered }) => {
     if (!opened) return null;

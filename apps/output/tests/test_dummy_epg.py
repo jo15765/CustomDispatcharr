@@ -206,7 +206,6 @@ class CustomDummyEpgTest(TestCase):
                 "timezone": "UTC",
             },
         )
-        # 19:00-22:00 UTC event; request clock is past lookback of event end.
         fixed_now = timezone.datetime(2026, 1, 15, 23, 18, 0, tzinfo=dt_timezone.utc)
         channel_name = "NHL 01: Capitals vs Flyers @ 07:00 PM ET"
         lookback = fixed_now - timedelta(hours=1)
@@ -283,7 +282,6 @@ class CustomDummyEpgTest(TestCase):
                 "program_duration": 240,
             },
         )
-        # 00:30 ET on Sep 20: guide lookback is still Sep 19 ET, kickoff is 1pm ET today.
         fixed_now = timezone.datetime(2026, 9, 20, 4, 30, 0, tzinfo=dt_timezone.utc)
         lookback = fixed_now - timedelta(hours=1, seconds=5)
         cutoff = fixed_now + timedelta(hours=24)
@@ -320,7 +318,7 @@ class CustomDummyEpgTest(TestCase):
         live = [p for p in programs if p["title"].startswith("01 LIVE")]
         self.assertEqual(len(live), 1)
         self.assertEqual(live[0]["start_time"].day, 20)
-        self.assertEqual(live[0]["start_time"].hour, 17)  # 1pm ET in EDT
+        self.assertEqual(live[0]["start_time"].hour, 17)
         for earlier in programs:
             for later in programs:
                 if earlier is later:

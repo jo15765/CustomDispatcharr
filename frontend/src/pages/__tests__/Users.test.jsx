@@ -38,7 +38,6 @@ describe('UsersPage', () => {
 
     const { container } = render(<UsersPage />);
 
-    // id: 0 is falsy, so should render empty
     expect(screen.getByText(/Something went wrong/)).toBeInTheDocument();
   });
 

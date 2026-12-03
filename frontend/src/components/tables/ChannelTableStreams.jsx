@@ -27,11 +27,11 @@ import {
   Tooltip,
   useMantineTheme,
 } from '@mantine/core';
+import { flexRender } from '@tanstack/react-table';
 import {
-  flexRender,
   getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+  useLegacyTable as useReactTable,
+} from '@tanstack/react-table/legacy';
 import './table.css';
 import useChannelsTableStore from '../../store/channelsTable';
 import usePlaylistsStore from '../../store/playlists';
@@ -72,16 +72,12 @@ import {
   groupAudioStreamsByLanguage,
 } from '../../utils/audioStreamUtils.js';
 
-// ── Static values (created once, shared across all instances) ────────────────
-
 const coreRowModel = getCoreRowModel();
 
 const defaultColumnConfig = {
   size: undefined,
   minSize: 0,
 };
-
-// ── Sub-components ───────────────────────────────────────────────────────────
 
 const RowDragHandleCell = ({ rowId }) => {
   const { attributes, listeners, setNodeRef } = useDraggable({
@@ -97,7 +93,7 @@ const RowDragHandleCell = ({ rowId }) => {
         variant="transparent"
         size="xs"
         style={{
-          cursor: 'grab', // this is enough
+          cursor: 'grab',
         }}
       >
         <GripHorizontal color="white" />
@@ -106,7 +102,6 @@ const RowDragHandleCell = ({ rowId }) => {
   );
 };
 
-// Row Component
 const DraggableRow = React.memo(
   ({ row, index }) => {
     const { transform, transition, setNodeRef, isDragging } = useSortable({
@@ -114,7 +109,7 @@ const DraggableRow = React.memo(
     });
 
     const style = {
-      transform: CSS.Transform.toString(transform), //let dnd-kit do its thing
+      transform: CSS.Transform.toString(transform),
       transition: transition,
       opacity: isDragging ? 0.8 : 1,
       zIndex: isDragging ? 1 : 0,
@@ -160,7 +155,6 @@ const DraggableRow = React.memo(
     prev.row.original === next.row.original && prev.index === next.index
 );
 
-// Stats category display component
 const StatsCategory = ({ categoryName, stats }) => {
   if (!stats || Object.keys(stats).length === 0) return null;
 
@@ -233,8 +227,6 @@ const StatsCategory = ({ categoryName, stats }) => {
   );
 };
 
-// Extracted stream info cell — reads expandedAdvancedStats from a ref
-// so toggling advanced stats doesn't recreate the columns array.
 const StreamInfoCell = React.memo(
   ({
     stream,
@@ -321,7 +313,7 @@ const StreamInfoCell = React.memo(
           </Tooltip>
         </Group>
 
-        {/* Basic Stream Stats (always shown) */}
+        {}
         {stream.stream_stats && (
           <Group gap="xs" mt={4} align="center">
             {(stream.stream_stats.video_codec ||
@@ -408,7 +400,7 @@ const StreamInfoCell = React.memo(
           </Group>
         )}
 
-        <Collapse in={isExpanded}>
+        <Collapse expanded={isExpanded}>
           <Box
             mt="sm"
             p="xs"
@@ -447,8 +439,6 @@ const StreamInfoCell = React.memo(
   }
 );
 
-// ── Main component ───────────────────────────────────────────────────────────
-
 const ChannelStreams = ({ channel }) => {
   const theme = useMantineTheme();
 
@@ -485,7 +475,6 @@ const ChannelStreams = ({ channel }) => {
     setData(channelStreams);
   }, [channelStreams]);
 
-  // Refs so stable callbacks always see the latest values without being in deps
   const channelRef = useRef(channel);
   channelRef.current = channel;
   const dataRef = useRef(data);
@@ -493,9 +482,6 @@ const ChannelStreams = ({ channel }) => {
 
   const dataIds = useMemo(() => data?.map(({ id }) => id), [data]);
 
-  // Fire-and-forget refresh of stream stats. Cursor is the newest
-  // stream_stats_updated_at already in the store; server returns only
-  // entries strictly newer than that (empty array when nothing changed).
   const refreshStats = useCallback(
     (opts) => {
       const channelId = channelRef.current?.id;
@@ -515,14 +501,11 @@ const ChannelStreams = ({ channel }) => {
     [patchChannelStreamStats]
   );
 
-  // Refresh once when the row is expanded.
   useEffect(() => {
     refreshStats();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
-  // Refresh just the previewed stream when the floating player closes.
-  // Metadata is captured while visible because hideVideo clears it.
   const prevVisibleRef = useRef(isVideoVisible);
   const lastPreviewMetaRef = useRef(null);
   useEffect(() => {
@@ -560,7 +543,6 @@ const ChannelStreams = ({ channel }) => {
     );
   }, []);
 
-  // M3U account map for quick lookup
   const m3uAccountsMap = useMemo(() => {
     const map = {};
     if (playlists && Array.isArray(playlists)) {
@@ -573,7 +555,6 @@ const ChannelStreams = ({ channel }) => {
     return map;
   }, [playlists]);
 
-  // Track expanded advanced stats via ref so toggling doesn't recreate columns
   const expandedAdvancedStatsRef = useRef(new Set());
 
   const toggleAdvancedStats = useCallback((streamId) => {
@@ -585,9 +566,6 @@ const ChannelStreams = ({ channel }) => {
     }
   }, []);
 
-  // Columns are now stable — they don't depend on data or expandedAdvancedStats.
-  // Cell renderers receive the row from TanStack at render time.
-  // StreamInfoCell reads the expanded stats ref directly.
   const columns = useMemo(
     () => [
       {

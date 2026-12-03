@@ -90,11 +90,9 @@ const CustomTableHeader = ({
       }
     }
 
-    // Automatically wrap content to enhance MultiSelect components
     return <MultiSelectHeaderWrapper>{content}</MultiSelectHeaderWrapper>;
   };
 
-  // Memoize the style object to ensure it updates when headerPinned changes
   const headerStyle = useMemo(
     () => ({
       position: headerPinned ? 'sticky' : 'relative',
@@ -118,7 +116,7 @@ const CustomTableHeader = ({
           style={{
             display: 'flex',
             width: '100%',
-            minWidth: '100%', // Force full width
+            minWidth: '100%',
             paddingLeft: shouldEnableDrag ? 28 : 0,
           }}
         >
@@ -156,7 +154,7 @@ const CustomTableHeader = ({
                       header.column.columnDef.style),
                     height: '100%',
                     width: '100%',
-                    paddingRight: header.column.getCanResize() ? '8px' : '0px', // Add padding for resize handle
+                    paddingRight: header.column.getCanResize() ? '8px' : '0px',
                   }}
                 >
                   {renderHeaderCell(header)}
@@ -177,7 +175,7 @@ const CustomTableHeader = ({
                       right: 0,
                       top: 0,
                       height: '100%',
-                      width: '8px', // Make it slightly wider
+                      width: '8px',
                       cursor: 'col-resize',
                       userSelect: 'none',
                       WebkitUserSelect: 'none',
@@ -185,9 +183,9 @@ const CustomTableHeader = ({
                       backgroundColor: header.column.getIsResizing()
                         ? '#3b82f6'
                         : 'transparent',
-                      opacity: header.column.getIsResizing() ? 1 : 0.3, // Make it more visible by default
+                      opacity: header.column.getIsResizing() ? 1 : 0.3,
                       transition: 'opacity 0.2s',
-                      zIndex: 1000, // Ensure it's on top
+                      zIndex: 1000,
                     }}
                     onMouseEnter={(e) => {
                       e.target.style.opacity = '1';

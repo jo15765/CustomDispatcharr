@@ -49,8 +49,6 @@ class DetectFileFormatXzTests(SimpleTestCase):
         self.assertEqual(file_extension, ".xz")
 
     def test_detects_xz_with_compound_extension(self):
-        # Compound extensions like .xml.xz must prioritize the compression
-        # extension, matching the existing .xml.gz behavior.
         format_type, is_compressed, file_extension = detect_file_format(
             file_path="/tmp/epg_source.xml.xz"
         )
@@ -60,12 +58,6 @@ class DetectFileFormatXzTests(SimpleTestCase):
         self.assertEqual(file_extension, ".xz")
 
     def test_detects_xz_by_mimetype_fallback(self):
-        # Python's stdlib mimetypes module treats .xz as an *encoding*
-        # suffix rather than a full MIME type (mirroring .gz), so the
-        # mimetype branch is only reachable when guess_type is coerced to
-        # return the MIME type directly (e.g. a customized mimetypes
-        # configuration). Exercise that fallback branch directly, matching
-        # how the existing gzip/zip mimetype fallback branches are tested.
         with patch("mimetypes.guess_type", return_value=("application/x-xz", None)):
             format_type, is_compressed, file_extension = detect_file_format(
                 file_path="/tmp/epg_source_with_no_known_suffix"
@@ -78,7 +70,6 @@ class DetectFileFormatXzTests(SimpleTestCase):
     def test_content_magic_bytes_take_priority_over_extension(self):
         compressed = lzma.compress(SAMPLE_XML.encode("utf-8"))
 
-        # Mismatched extension should not override a confident content match.
         format_type, is_compressed, file_extension = detect_file_format(
             file_path="/tmp/misleading_name.gz", content=compressed[:64]
         )
@@ -113,8 +104,6 @@ class ExtractCompressedFileXzTests(SimpleTestCase):
                 os.unlink(xml_path)
 
     def test_extracts_xz_file_detected_purely_by_magic_bytes(self):
-        # No .xz suffix at all - detection must rely on the LZMA magic
-        # number, not the filename.
         xz_path = None
         xml_path = None
         try:
@@ -156,18 +145,13 @@ class ExtractCompressedFileXzTests(SimpleTestCase):
             self.assertEqual(extracted_path, xml_path)
             self.assertFalse(os.path.exists(xz_path))
         finally:
-            xz_path = None  # already deleted by extract_compressed_file
+            xz_path = None
             if xml_path and os.path.exists(xml_path):
                 os.unlink(xml_path)
 
 
 class ExtractCompressedFileCorruptXzTests(SimpleTestCase):
     def test_corrupt_xz_fails_closed_with_no_partial_output(self):
-        # Valid LZMA magic bytes (fd 37 7a 58 5a 00) followed by garbage: the
-        # format sniff reports 'xz' (magic bytes match), but decompression
-        # itself must fail. extract_compressed_file() wraps this in a
-        # blanket except Exception so a corrupt/truncated upload can never
-        # raise out of the Celery worker - it must return None instead.
         xz_path = None
         xml_path = None
         try:
@@ -235,8 +219,6 @@ class EPGSourceGetCacheFileXzTests(SimpleTestCase):
                 file_path=xz_path,
             )
 
-            # No mimetype guess available and no extension on disk - must
-            # fall back to sniffing the LZMA magic number.
             with patch("mimetypes.guess_type", return_value=(None, None)):
                 cache_file = source.get_cache_file()
 
@@ -272,8 +254,6 @@ class EPGSourceGetCacheFileRawXmlTests(SimpleTestCase):
                 file_path=raw_path,
             )
 
-            # No extension on disk and no resolvable mimetype - detection
-            # must fall back to sniffing the magic bytes.
             with patch("mimetypes.guess_type", return_value=(None, None)):
                 return source.get_cache_file()
         finally:

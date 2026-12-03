@@ -13,10 +13,9 @@ on:
           - minor
           - patch
 
-# Add explicit permissions for the workflow
 permissions:
-  contents: write # For managing releases and pushing tags
-  packages: write # For publishing to GitHub Container Registry
+  contents: write
+  packages: write
 
 jobs:
   prepare:
@@ -183,8 +182,6 @@ jobs:
 
           echo "Creating multi-arch manifest for ${OWNER}/${REPO}"
 
-          # GitHub Container Registry manifests
-          # Create one manifest with both latest and version tags
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.title=${{ needs.prepare.outputs.repo_name }}" \
             --annotation "index:org.opencontainers.image.description=Your ultimate IPTV & stream Management companion." \
@@ -203,8 +200,6 @@ jobs:
             --tag ghcr.io/${OWNER}/${REPO}:${VERSION} \
             ghcr.io/${OWNER}/${REPO}:${VERSION}-amd64 ghcr.io/${OWNER}/${REPO}:${VERSION}-arm64
 
-          # Docker Hub manifests
-          # Create one manifest with both latest and version tags
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.title=${{ needs.prepare.outputs.repo_name }}" \
             --annotation "index:org.opencontainers.image.description=Your ultimate IPTV & stream Management companion." \

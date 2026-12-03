@@ -142,7 +142,7 @@ const ProxySettingsOptions = React.memo(({ proxySettingsForm }) => {
           >
             {advancedOpen ? 'Hide' : 'Show'} Advanced Settings
           </Button>
-          <Collapse in={advancedOpen}>
+          <Collapse expanded={advancedOpen}>
             <Stack gap="sm">
               {advancedEntries.map(([key, config]) =>
                 renderProxySettingField(key, config, proxySettingsForm)
@@ -173,8 +173,7 @@ const ProxySettingsForm = React.memo(({ active }) => {
   useEffect(() => {
     if (settings && !isSavingRef.current) {
       if (settings['proxy_settings']?.value) {
-        // Merge defaults so any newly-added keys not yet in the stored
-        // settings object still show their default value rather than blank.
+
         proxySettingsForm.setValues({
           ...getProxySettingDefaults(),
           ...settings['proxy_settings'].value,
@@ -194,9 +193,9 @@ const ProxySettingsForm = React.memo(({ active }) => {
       await runSave(async () => {
         const result = await updateSetting({
           ...settings['proxy_settings'],
-          value: proxySettingsForm.getValues(), // Send as object
+          value: proxySettingsForm.getValues(),
         });
-        // API functions return undefined on error
+
         if (result) {
           if (result.value) {
             proxySettingsForm.setValues({
@@ -208,7 +207,7 @@ const ProxySettingsForm = React.memo(({ active }) => {
         }
       });
     } catch (error) {
-      // Error notifications are already shown by API functions
+
       console.error('Error saving proxy settings:', error);
     }
   };

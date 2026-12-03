@@ -49,9 +49,6 @@ export const updateChannels = (channelIds, values) => {
   return API.updateChannels(channelIds, values);
 };
 
-// Auto-created channels route override-able fields to override.* so they
-// survive the next sync; manual channels write to the raw Channel columns.
-// Non-overridable fields (status/permission flags) always write raw.
 export const updateChannelsWithOverrideRouting = async (
   channelIds,
   values,
@@ -139,7 +136,6 @@ export const computeRegexPreview = (
     return [{ before: 'Invalid regex', after: '' }];
   }
 
-  // Limit preview to items that exist on the current page
   const pageOnlyIds = channelIds.filter((id) => nameById[id] !== undefined);
   const items = [];
 
@@ -159,7 +155,6 @@ export const buildSubmitValues = (
 ) => {
   const values = { ...formValues };
 
-  // Handle channel group ID - convert to integer if it exists
   if (selectedChannelGroup && selectedChannelGroup !== '-1') {
     values.channel_group_id = parseInt(selectedChannelGroup);
   } else {
@@ -170,17 +165,16 @@ export const buildSubmitValues = (
     values.logo_id = selectedLogoId === '0' ? null : parseInt(selectedLogoId);
   }
   delete values.logo;
-  // Remove the channel_group field from form values as we use channel_group_id
+
   delete values.channel_group;
 
-  // Handle stream profile ID - convert special values
   if (!values.stream_profile_id || values.stream_profile_id === '-1') {
     delete values.stream_profile_id;
   } else if (
     values.stream_profile_id === '0' ||
     values.stream_profile_id === 0
   ) {
-    values.stream_profile_id = null; // Convert "use default" to null
+    values.stream_profile_id = null;
   }
 
   if (values.user_level == '-1') delete values.user_level;
@@ -206,9 +200,6 @@ export const buildSubmitValues = (
     values.hidden_from_output = values.hidden_from_output === 'true';
   }
 
-  // clear_overrides is a UI-only flag; the caller splits it out and routes a
-  // follow-up PATCH to just the auto-created subset. Strip it from the main
-  // PATCH body.
   delete values.clear_overrides;
 
   return values;
@@ -223,16 +214,15 @@ export const buildEpgAssociations = async (
   if (!selectedDummyEpgId) return null;
 
   if (selectedDummyEpgId === 'clear') {
-    // Clear EPG assignments
+
     return channelIds.map((id) => ({ channel_id: id, epg_data_id: null }));
   }
 
-  // Assign the selected dummy EPG
   const selectedEpg = epgs[selectedDummyEpgId];
   if (!selectedEpg?.epg_data_count) return null;
 
   const epgSourceId = parseInt(selectedDummyEpgId, 10);
-  // Check if we already have EPG data loaded in the store
+
   let epgData = tvgs.find((data) => data.epg_source === epgSourceId);
 
   if (!epgData) {

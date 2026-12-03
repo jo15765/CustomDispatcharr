@@ -28,7 +28,6 @@ def _packet(pid, afc=0x01, cc=0, payload=None, af_flags=0, af_extra=b""):
     p[3] = ((afc & 0x03) << 4) | (cc & 0x0F)
     if afc in (0x02, 0x03):
         extra = bytes(af_extra)
-        # af_length covers flags + extra (not itself).
         p[4] = 1 + len(extra)
         p[5] = af_flags & 0xFF
         p[6:6 + len(extra)] = extra
@@ -48,9 +47,7 @@ class DiscontinuityIndicatorTests(unittest.TestCase):
         out = set_discontinuity_indicator(pkt)
         self.assertTrue(packet_has_discontinuity_indicator(out))
         self.assertEqual(out[5] & DISCONTINUITY_INDICATOR, DISCONTINUITY_INDICATOR)
-        # PCR flag preserved (FFmpeg ORs 0x80 onto existing flags).
         self.assertEqual(out[5] & 0x10, 0x10)
-        # Continuity counter and PID unchanged.
         self.assertEqual(out[3] & 0x0F, pkt[3] & 0x0F)
         self.assertEqual(out[1:3], pkt[1:3])
 
@@ -58,11 +55,10 @@ class DiscontinuityIndicatorTests(unittest.TestCase):
         payload = bytes(range(184))
         pkt = _packet(0, afc=0x01, cc=3, payload=payload)
         out = set_discontinuity_indicator(pkt)
-        self.assertEqual((out[3] >> 4) & 0x03, 0x03)  # adaptation + payload
-        self.assertEqual(out[3] & 0x0F, 3)            # same CC
+        self.assertEqual((out[3] >> 4) & 0x03, 0x03)
+        self.assertEqual(out[3] & 0x0F, 3)
         self.assertEqual(out[4], 1)
         self.assertEqual(out[5], DISCONTINUITY_INDICATOR)
-        # Leading payload preserved; trailing 2 bytes dropped (room for AF).
         self.assertEqual(out[6:6 + 182], payload[:182])
 
     def test_null_pid_untouched(self):
@@ -136,7 +132,7 @@ class FFmpegDiscontinuitySimulationTests(unittest.TestCase):
             )
 
             stamped_b, stamped_pids = stamp_first_packet_per_pid(b.read_bytes())
-            self.assertIn(0, stamped_pids)       # PAT
+            self.assertIn(0, stamped_pids)
             self.assertTrue(any(pid != 0 for pid in stamped_pids))
 
             marked = tmp / "marked_concat.ts"
@@ -148,7 +144,6 @@ class FFmpegDiscontinuitySimulationTests(unittest.TestCase):
                 f"{marked_corrupt}",
             )
 
-            # Decode must also succeed without Packet corrupt on the demuxer.
             dec = subprocess.run(
                 [self.FFMPEG, "-v", "warning", "-i", str(marked), "-f", "null", "-"],
                 capture_output=True, text=True,

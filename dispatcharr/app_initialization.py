@@ -15,7 +15,6 @@ def _is_worker_process():
         parent_name = parent.name()
         return parent_name in ['uwsgi', 'gunicorn']
     except Exception:
-        # If we can't determine, assume it's not a worker (safe default)
         return False
 
 
@@ -47,12 +46,10 @@ def should_skip_initialization():
     if worker_id is not None:
         return worker_id > 1
 
-    # Skip management commands and background services
     skip_commands = [
         'celery', 'beat', 'migrate', 'makemigrations', 'shell', 'dbshell',
         'collectstatic', 'loaddata'
     ]
-    # argv[0] is a full path (/dispatcharrpy/bin/celery), so match its name too.
     args = set(sys.argv[1:])
     if sys.argv:
         args.add(os.path.basename(sys.argv[0]))
@@ -60,12 +57,10 @@ def should_skip_initialization():
         logger.debug(f"Skipping initialization due to command: {sys.argv}")
         return True
 
-    # Skip daphne development server (single process, no need to guard)
     if 'daphne' in sys.argv[0] if sys.argv else False:
         logger.debug(f"Skipping initialization in daphne development server. Command: {sys.argv}")
         return True
 
-    # Skip if this is a worker process spawned by uwsgi/gunicorn
     if _is_worker_process():
         logger.debug(f"Skipping initialization in worker process. Command: {sys.argv}")
         return True

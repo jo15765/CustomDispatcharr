@@ -1,6 +1,7 @@
 import { createTheme, MantineProvider, rem } from '@mantine/core';
 
 const theme = createTheme({
+  defaultRadius: 'sm',
   globalStyles: (theme) => ({
     ':root': {
       '--mantine-color-text': '#fff',
@@ -177,8 +178,8 @@ const theme = createTheme({
   palette: {
     mode: 'dark',
     background: {
-      default: '#18181b', // Global background color (Tailwind zinc-900)
-      paper: '#27272a', // Paper background (Tailwind zinc-800)
+      default: '#18181b',
+      paper: '#27272a',
     },
     primary: {
       main: '#4A90E2',
@@ -190,11 +191,11 @@ const theme = createTheme({
     },
     text: {
       primary: '#FFFFFF',
-      secondary: '#d4d4d8', // Updated secondary text color (Tailwind zinc-300)
+      secondary: '#d4d4d8',
     },
-    // Custom colors for components (chip buttons, borders, etc.)
+
     custom: {
-      // For chip buttons:
+
       greenMain: '#90C43E',
       greenHoverBg: 'rgba(144,196,62,0.1)',
 
@@ -205,11 +206,9 @@ const theme = createTheme({
       greyHoverBg: 'rgba(112,112,112,0.1)',
       greyText: '#a0a0a0',
 
-      // Common border colors:
-      borderDefault: '#3f3f46', // Tailwind zinc-700
-      borderHover: '#5f5f66', // Approximate Tailwind zinc-600
+      borderDefault: '#3f3f46',
+      borderHover: '#5f5f66',
 
-      // For the "Add" button:
       successBorder: '#00a63e',
       successBg: '#0d542b',
       successBgHover: '#0a4020',

@@ -1,4 +1,3 @@
-# Generated migration to backfill stream_hash for existing custom streams
 
 from django.db import migrations
 import hashlib
@@ -18,8 +17,6 @@ def backfill_custom_stream_hashes(apps, schema_editor):
 
     updated_count = 0
     for stream in custom_streams_without_hash:
-        # Generate a stable hash using the stream's ID
-        # This ensures the hash never changes even if name/url is edited
         unique_string = f"custom_stream_{stream.id}"
         stream.stream_hash = hashlib.sha256(unique_string.encode()).hexdigest()
         stream.save(update_fields=['stream_hash'])

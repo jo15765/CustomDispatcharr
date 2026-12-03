@@ -85,7 +85,7 @@ const Series = ({ displaySeries, onClickYouTubeTrailer }) => {
       <Stack spacing="md" flex={1}>
         <Title order={3}>{displaySeries.name}</Title>
 
-        {/* Original name if different */}
+        {}
         {displaySeries.o_name &&
           displaySeries.o_name !== displaySeries.name && (
             <Text size="sm" c="dimmed" fs="italic">
@@ -107,7 +107,7 @@ const Series = ({ displaySeries, onClickYouTubeTrailer }) => {
           {displaySeries.episode_count && (
             <Badge color="gray">{displaySeries.episode_count} episodes</Badge>
           )}
-          {/* imdb_id and tmdb_id badges */}
+          {}
           {displaySeries.imdb_id && (
             <Badge
               color="yellow"
@@ -134,7 +134,7 @@ const Series = ({ displaySeries, onClickYouTubeTrailer }) => {
           )}
         </Group>
 
-        {/* Release date */}
+        {}
         {displaySeries.release_date && (
           <Text size="sm" c="dimmed">
             <strong>Release Date:</strong> {displaySeries.release_date}
@@ -165,7 +165,7 @@ const Series = ({ displaySeries, onClickYouTubeTrailer }) => {
           </Text>
         )}
 
-        {/* Description */}
+        {}
         {displaySeries.description && (
           <Box>
             <Text size="sm" weight={500} mb={8}>
@@ -175,7 +175,7 @@ const Series = ({ displaySeries, onClickYouTubeTrailer }) => {
           </Box>
         )}
 
-        {/* Watch Trailer button if available */}
+        {}
         {displaySeries.youtube_trailer && (
           <Button
             variant="outline"
@@ -195,9 +195,9 @@ const Series = ({ displaySeries, onClickYouTubeTrailer }) => {
 const Episode = ({ episode, displaySeries }) => {
   return (
     <Stack spacing="sm">
-      {/* Episode Image and Description Row */}
+      {}
       <Flex gap="md">
-        {/* Episode Image */}
+        {}
         {episode.movie_image && (
           <Box style={{ flexShrink: 0 }}>
             <Image
@@ -211,7 +211,7 @@ const Episode = ({ episode, displaySeries }) => {
           </Box>
         )}
 
-        {/* Episode Description */}
+        {}
         <Box flex={1}>
           {episode.description && (
             <Box>
@@ -226,7 +226,7 @@ const Episode = ({ episode, displaySeries }) => {
         </Box>
       </Flex>
 
-      {/* Additional Episode Details */}
+      {}
       <Group spacing="xl">
         {episode.rating && (
           <Box>
@@ -238,7 +238,7 @@ const Episode = ({ episode, displaySeries }) => {
             </Badge>
           </Box>
         )}
-        {/* IMDb and TMDb badges for episode */}
+        {}
         {(episode.imdb_id || displaySeries.tmdb_id) && (
           <Box>
             <Text size="xs" weight={500} c="dimmed" mb={2}>
@@ -292,7 +292,7 @@ const Episode = ({ episode, displaySeries }) => {
         )}
       </Group>
 
-      {/* Technical Details */}
+      {}
       {(episode.bitrate || episode.video || episode.audio) && (
         <Box>
           <Text size="xs" weight={500} c="dimmed" mb={4}>
@@ -326,7 +326,7 @@ const Episode = ({ episode, displaySeries }) => {
         </Box>
       )}
 
-      {/* Provider Information */}
+      {}
       {episode.m3u_account && (
         <Group spacing="md">
           <Text size="xs" weight={500} c="dimmed">
@@ -360,7 +360,7 @@ const SeriesModal = ({ series, opened, onClose }) => {
   useEffect(() => {
     if (opened && series) {
       const requestId = ++detailsRequestIdRef.current;
-      // Fetch detailed series info which now includes episodes
+
       setLoadingDetails(true);
       fetchSeriesInfo(series.id)
         .then((details) => {
@@ -373,7 +373,7 @@ const SeriesModal = ({ series, opened, onClose }) => {
             'Failed to fetch series details, using basic info:',
             error
           );
-          setDetailedSeries(series); // Fallback to basic data
+          setDetailedSeries(series);
         })
         .finally(() => {
           if (detailsRequestIdRef.current === requestId) {
@@ -381,7 +381,6 @@ const SeriesModal = ({ series, opened, onClose }) => {
           }
         });
 
-      // Fetch available providers (does not re-trigger series info fetch)
       setLoadingProviders(true);
       fetchSeriesProviders(series.id)
         .then((providersData) => {
@@ -411,30 +410,24 @@ const SeriesModal = ({ series, opened, onClose }) => {
     }
   }, [opened]);
 
-  // Get episodes from the store based on the series ID
   const seriesEpisodes = React.useMemo(() => {
     if (!detailedSeries) return [];
 
-    // Try to get episodes from the fetched data
     if (detailedSeries.episodesList) {
       return sortEpisodesList(detailedSeries.episodesList);
     }
 
-    // If no episodes in detailed series, return empty array
     return [];
   }, [detailedSeries]);
 
-  // Group episodes by season
   const episodesBySeason = React.useMemo(() => {
     return groupEpisodesBySeason(seriesEpisodes);
   }, [seriesEpisodes]);
 
-  // Get available seasons sorted
   const seasons = React.useMemo(() => {
     return sortBySeasonNumber(episodesBySeason);
   }, [episodesBySeason]);
 
-  // Update active tab when seasons change or modal opens
   React.useEffect(() => {
     if (seasons.length > 0) {
       if (
@@ -446,7 +439,6 @@ const SeriesModal = ({ series, opened, onClose }) => {
     }
   }, [seasons, activeTab]);
 
-  // Reset tab when modal closes
   React.useEffect(() => {
     if (!opened) {
       setActiveTab(null);
@@ -481,7 +473,7 @@ const SeriesModal = ({ series, opened, onClose }) => {
     if (provider) {
       const requestId = ++detailsRequestIdRef.current;
       setLoadingDetails(true);
-      // Clear episodes immediately so the previous provider's list cannot flash
+
       setDetailedSeries((prev) =>
         prev ? { ...prev, episodesList: [] } : prev
       );
@@ -501,7 +493,6 @@ const SeriesModal = ({ series, opened, onClose }) => {
 
   if (!series) return null;
 
-  // Use detailed data if available, otherwise use basic series data
   const displaySeries = detailedSeries || series;
 
   return (
@@ -514,7 +505,7 @@ const SeriesModal = ({ series, opened, onClose }) => {
         centered
       >
         <Box style={{ position: 'relative', minHeight: 400 }}>
-          {/* Backdrop image as background */}
+          {}
           {displaySeries.backdrop_path &&
             displaySeries.backdrop_path.length > 0 && (
               <>
@@ -534,7 +525,7 @@ const SeriesModal = ({ series, opened, onClose }) => {
                     filter: 'blur(2px) brightness(0.5)',
                   }}
                 />
-                {/* Overlay for readability */}
+                {}
                 <Box
                   style={{
                     position: 'absolute',
@@ -551,25 +542,25 @@ const SeriesModal = ({ series, opened, onClose }) => {
               </>
             )}
 
-          {/* Modal content above backdrop */}
+          {}
           <Box style={{ position: 'relative', zIndex: 2 }}>
             <Stack spacing="md">
               {loadingDetails && (
                 <Group spacing="xs" mb={8}>
                   <Loader size="xs" />
-                  <Text size="xs" color="dimmed">
+                  <Text size="xs" c="dimmed">
                     Loading series details and episodes...
                   </Text>
                 </Group>
               )}
 
-              {/* Series poster and basic info */}
+              {}
               <Series
                 displaySeries={displaySeries}
                 onClickYouTubeTrailer={onClickYouTubeTrailer}
               />
 
-              {/* Provider Information */}
+              {}
               <Box mt="md">
                 <Text size="sm" weight={500} mb={4}>
                   Stream Selection
@@ -662,19 +653,19 @@ const SeriesModal = ({ series, opened, onClose }) => {
                                       {episode.name}
                                     </Text>
                                     {episode.genre && (
-                                      <Text size="xs" color="dimmed">
+                                      <Text size="xs" c="dimmed">
                                         {episode.genre}
                                       </Text>
                                     )}
                                   </Stack>
                                 </TableTd>
                                 <TableTd>
-                                  <Text size="xs" color="dimmed">
+                                  <Text size="xs" c="dimmed">
                                     {formatDuration(episode.duration_secs)}
                                   </Text>
                                 </TableTd>
                                 <TableTd>
-                                  <Text size="xs" color="dimmed">
+                                  <Text size="xs" c="dimmed">
                                     {getEpisodeAirdate(episode)}
                                   </Text>
                                 </TableTd>
@@ -742,7 +733,7 @@ const SeriesModal = ({ series, opened, onClose }) => {
         </Box>
       </Modal>
 
-      {/* YouTube Trailer Modal */}
+      {}
       <YouTubeTrailerModal
         opened={trailerModalOpened}
         onClose={() => setTrailerModalOpened(false)}

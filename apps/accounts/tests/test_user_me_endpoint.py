@@ -57,7 +57,6 @@ class UserMeAdminOnlyPropsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.user.refresh_from_db()
         self.assertEqual(self.user.first_name, "New")
-        # Admin-only key stripped before it ever reaches the merge logic.
         self.assertEqual(
             self.user.custom_properties.get("allowed_m3u_profile_ids"), [1]
         )

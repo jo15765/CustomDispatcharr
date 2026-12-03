@@ -1,13 +1,10 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module-level form state ────────────────────────────────────────────────────
 const __form = { values: {}, resetSpy: null };
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/userAgents', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/StreamProfileUtils.js', () => ({
   addStreamProfile: vi.fn(),
   updateStreamProfile: vi.fn(),
@@ -30,7 +27,6 @@ vi.mock('../../../utils/forms/StreamProfileUtils.js', () => ({
   },
 }));
 
-// ── react-hook-form ────────────────────────────────────────────────────────────
 vi.mock('react-hook-form', async () => {
   const React = await import('react');
   return {
@@ -65,7 +61,7 @@ vi.mock('react-hook-form', async () => {
         const vals = newValues || defaultValues || {};
         Object.assign(__form.values, vals);
         setFormValues({ ...vals });
-      }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      }, []);
 
       const resetRef = React.useRef(null);
       if (!resetRef.current) {
@@ -85,7 +81,6 @@ vi.mock('react-hook-form', async () => {
   };
 });
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, type, disabled }) => (
     <button type={type} disabled={disabled}>
@@ -197,12 +192,10 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import StreamProfile from '../StreamProfile';
 import useUserAgentsStore from '../../../store/userAgents';
 import * as StreamProfileUtils from '../../../utils/forms/StreamProfileUtils.js';
 
-// ── Shared test data ───────────────────────────────────────────────────────────
 const mockUserAgents = [
   { id: 1, name: 'Chrome' },
   { id: 2, name: 'Firefox' },
@@ -249,8 +242,6 @@ describe('StreamProfile', () => {
     setupMocks();
   });
 
-  // ── Visibility ──────────────────────────────────────────────────────────────
-
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
       render(<StreamProfile {...defaultProps()} />);
@@ -276,8 +267,6 @@ describe('StreamProfile', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Form fields ─────────────────────────────────────────────────────────────
 
   describe('form fields', () => {
     it('renders Name input', () => {
@@ -323,8 +312,6 @@ describe('StreamProfile', () => {
       expect(screen.getByText('Firefox')).toBeInTheDocument();
     });
   });
-
-  // ── Default values ──────────────────────────────────────────────────────────
 
   describe('default values', () => {
     it('pre-fills name from profile prop', () => {
@@ -373,8 +360,6 @@ describe('StreamProfile', () => {
       expect(screen.getByTestId('textarea-parameters')).toHaveValue('');
     });
   });
-
-  // ── Command selection ───────────────────────────────────────────────────────
 
   describe('command selection', () => {
     it('does not show Custom Command input when a built-in is selected', () => {
@@ -443,8 +428,6 @@ describe('StreamProfile', () => {
     });
   });
 
-  // ── Is Active checkbox ──────────────────────────────────────────────────────
-
   describe('Is Active checkbox', () => {
     it('toggles is_active to false when unchecked', () => {
       render(<StreamProfile {...defaultProps({ profile: makeProfile() })} />);
@@ -463,8 +446,6 @@ describe('StreamProfile', () => {
     });
   });
 
-  // ── User-Agent select ───────────────────────────────────────────────────────
-
   describe('User-Agent select', () => {
     it('updates user_agent form value when changed', () => {
       render(<StreamProfile {...defaultProps()} />);
@@ -482,8 +463,6 @@ describe('StreamProfile', () => {
       expect(__form.values.user_agent).toBe('');
     });
   });
-
-  // ── Locked profile ──────────────────────────────────────────────────────────
 
   describe('locked profile', () => {
     it('disables Name input when profile is locked', () => {
@@ -542,8 +521,6 @@ describe('StreamProfile', () => {
     });
   });
 
-  // ── Create profile ──────────────────────────────────────────────────────────
-
   describe('create profile (no existing profile)', () => {
     it('calls addStreamProfile on submit when no profile id', async () => {
       render(<StreamProfile {...defaultProps()} />);
@@ -593,8 +570,6 @@ describe('StreamProfile', () => {
     });
   });
 
-  // ── Update profile ──────────────────────────────────────────────────────────
-
   describe('update profile (existing profile)', () => {
     it('calls updateStreamProfile with the profile id on submit', async () => {
       render(<StreamProfile {...defaultProps({ profile: makeProfile() })} />);
@@ -633,8 +608,6 @@ describe('StreamProfile', () => {
     });
   });
 
-  // ── Form reset ──────────────────────────────────────────────────────────────
-
   describe('form reset', () => {
     it('resets the form when profile prop changes', () => {
       const { rerender } = render(<StreamProfile {...defaultProps()} />);
@@ -654,8 +627,6 @@ describe('StreamProfile', () => {
       });
     });
   });
-
-  // ── getResolver ─────────────────────────────────────────────────────────────
 
   describe('getResolver', () => {
     it('calls getResolver on mount', () => {

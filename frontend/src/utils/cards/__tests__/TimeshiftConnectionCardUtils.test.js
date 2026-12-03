@@ -60,7 +60,7 @@ describe('computeCatchupPlaybackSeconds', () => {
       playbackBaseSecs: 1900,
       nowMs: 1000 * 1000,
     });
-    // 1900s from 14:00 is 100s into the 14:30 programme.
+
     expect(position).toBeCloseTo(100, 5);
   });
 

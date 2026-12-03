@@ -2,7 +2,6 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import CronBuilder from '../CronBuilder';
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/CronBuilderUtils.js', () => ({
   buildCron: vi.fn(),
   parseCronPreset: vi.fn(),
@@ -51,7 +50,6 @@ vi.mock('../../../utils/forms/CronBuilderUtils.js', () => ({
   updateCronPart: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   Badge: ({ children, size, variant, color }) => (
     <span
@@ -145,16 +143,13 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Calendar: () => <svg data-testid="icon-calendar" />,
   Clock: () => <svg data-testid="icon-clock" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import * as CronBuilderUtils from '../../../utils/forms/CronBuilderUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const defaultProps = {
   opened: true,
   onClose: vi.fn(),
@@ -185,8 +180,6 @@ describe('CronBuilder', () => {
       }
     );
   });
-
-  // ── Modal visibility ─────────────────────────────────────────────────────
 
   describe('modal visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -221,8 +214,6 @@ describe('CronBuilder', () => {
     });
   });
 
-  // ── Tab rendering ────────────────────────────────────────────────────────
-
   describe('tab rendering', () => {
     it('renders the Simple tab', () => {
       renderBuilder();
@@ -244,8 +235,6 @@ describe('CronBuilder', () => {
       expect(screen.getByTestId('panel-advanced')).toBeInTheDocument();
     });
   });
-
-  // ── Simple tab — presets ─────────────────────────────────────────────────
 
   describe('presets', () => {
     it('renders all preset buttons', () => {
@@ -356,8 +345,6 @@ describe('CronBuilder', () => {
       );
     });
   });
-
-  // ── Simple tab — custom builder ──────────────────────────────────────────
 
   describe('custom builder', () => {
     const getSimplePanel = () => screen.getByTestId('panel-simple');
@@ -478,8 +465,6 @@ describe('CronBuilder', () => {
     });
   });
 
-  // ── Advanced tab ─────────────────────────────────────────────────────────
-
   describe('advanced tab', () => {
     const getAdvancedPanel = () => screen.getByTestId('panel-advanced');
 
@@ -523,14 +508,12 @@ describe('CronBuilder', () => {
 
     it('initializes advanced fields from currentValue when opened', () => {
       renderBuilder({ currentValue: '5 4 * * 1' });
-      // The minute field (index 0) should display '5'
+
       const minuteInput =
         within(getAdvancedPanel()).getByLabelText('Minute (0-59)');
       expect(minuteInput).toHaveValue('5');
     });
   });
-
-  // ── Expression preview ───────────────────────────────────────────────────
 
   describe('expression preview', () => {
     it('displays the generated cron expression in simple mode', () => {
@@ -543,15 +526,13 @@ describe('CronBuilder', () => {
 
     it('displays manualCron in advanced mode', () => {
       renderBuilder({ currentValue: '5 4 * * 1', opened: true });
-      // In advanced panel the badge value should reflect manualCron
+
       const badges = screen.getAllByTestId('badge');
-      // The last large badge shows the active expression
+
       const exprBadge = badges.find((b) => b.dataset.size === 'lg');
       expect(exprBadge).toBeInTheDocument();
     });
   });
-
-  // ── Apply action ─────────────────────────────────────────────────────────
 
   describe('apply action', () => {
     const getAdvancedPanel = () => screen.getByTestId('panel-advanced');
@@ -578,17 +559,12 @@ describe('CronBuilder', () => {
       const onClose = vi.fn();
       renderBuilder({ onApply, onClose, currentValue: '5 4 * * 1' });
 
-      // Switch to advanced mode by simulating tab onChange
-      // The Tabs mock renders but doesn't fire onChange on tab clicks,
-      // so we directly test that advanced panel input changes manualCron
       const minuteInput =
         within(getAdvancedPanel()).getByLabelText('Minute (0-59)');
-      // The advanced panel's minute input value should be '5'
+
       expect(minuteInput).toHaveValue('5');
     });
   });
-
-  // ── currentValue initialization ──────────────────────────────────────────
 
   describe('currentValue initialization', () => {
     const getAdvancedPanel = () => screen.getByTestId('panel-advanced');

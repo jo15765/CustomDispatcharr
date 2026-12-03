@@ -5,8 +5,6 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    # Use isolated test DB settings for `manage.py test` (empty test_<dbname>).
-    # Override with --settings=... on the command line if needed.
     if len(sys.argv) > 1 and sys.argv[1] == "test":
         os.environ["DJANGO_SETTINGS_MODULE"] = "dispatcharr.settings_test"
     else:

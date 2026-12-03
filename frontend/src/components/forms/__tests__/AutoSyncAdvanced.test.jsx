@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module mocks ───────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/AutoSyncAdvancedUtils.js', () => ({
   getEpgSourceValue: vi.fn(() => null),
   getEpgSourceData: vi.fn(() => []),
@@ -31,11 +30,11 @@ vi.mock('../../LazyLogo.jsx', () => ({
 }));
 
 vi.mock('react-window', () => ({
-  FixedSizeList: ({ children, itemCount, itemData }) => (
+  List: ({ rowComponent: Row, rowProps, rowCount }) => (
     <div data-testid="fixed-size-list">
-      {Array.from({ length: Math.min(itemCount, 5) }, (_, i) =>
-        children({ index: i, style: {}, data: itemData })
-      )}
+      {Array.from({ length: Math.min(rowCount, 5) }, (_, i) => (
+        <Row key={i} index={i} style={{}} {...rowProps} />
+      ))}
     </div>
   ),
 }));
@@ -167,7 +166,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import AutoSyncAdvanced from '../AutoSyncAdvanced';
 import useChannelsStore from '../../../store/channels.jsx';
 import { showNotification } from '../../../utils/notificationUtils.js';
@@ -179,7 +177,6 @@ import {
 } from '../../../utils/forms/AutoSyncAdvancedUtils.js';
 import { getRegexOptions } from '../../../utils/forms/LiveGroupFilterUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeGroup = (overrides = {}) => ({
   channel_group: 1,
   name: 'Sports',
@@ -232,7 +229,6 @@ const setupStore = () => {
   );
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
 describe('AutoSyncAdvanced', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -245,7 +241,6 @@ describe('AutoSyncAdvanced', () => {
     setupStore();
   });
 
-  // ── Basic rendering ────────────────────────────────────────────────────────
   describe('basic rendering', () => {
     it('renders without crashing', () => {
       renderComponent();
@@ -269,7 +264,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── RegexPreviewBox ────────────────────────────────────────────────────────
   describe('RegexPreviewBox', () => {
     it('does not render preview box when no include regex is set', () => {
       renderComponent({ group: makeGroup({ custom_properties: {} }) });
@@ -363,7 +357,7 @@ describe('AutoSyncAdvanced', () => {
       });
       const regexPreviewState = { 1: { loading: true } };
       renderComponent({ group, regexPreviewState });
-      // No summary rendered during loading
+
       expect(formatPreviewSummary).not.toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ match_count: expect.any(Number) })
@@ -411,7 +405,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── EPG source select ──────────────────────────────────────────────────────
   describe('EPG source select', () => {
     it('passes EPG source data from getEpgSourceData to the Select', () => {
       vi.mocked(getEpgSourceData).mockReturnValue([
@@ -433,7 +426,7 @@ describe('AutoSyncAdvanced', () => {
         { value: '2', label: 'EPG 2' },
       ]);
       renderComponent();
-      // The select with value '2' is present
+
       const select = screen
         .getAllByRole('combobox')
         .find((s) => s.value === '2');
@@ -452,11 +445,10 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── Regex text inputs ──────────────────────────────────────────────────────
   describe('regex text inputs', () => {
     it('renders the include regex input', () => {
       renderComponent();
-      // TextInput mocked with label as testid fallback
+
       const inputs = screen.getAllByRole('textbox');
       expect(inputs.length).toBeGreaterThan(0);
     });
@@ -478,7 +470,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── Repack channels ────────────────────────────────────────────────────────
   describe('repack channels button', () => {
     it('calls repackGroupChannels with playlist and group objects', async () => {
       vi.mocked(repackGroupChannels).mockResolvedValue({
@@ -530,7 +521,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── Logo upload ────────────────────────────────────────────────────────────
   describe('logo upload', () => {
     it('renders logo-related controls', () => {
       renderComponent();
@@ -553,12 +543,11 @@ describe('AutoSyncAdvanced', () => {
         { id: 'logo2', url: '/logos/cnn.png', name: 'CNN' },
       ];
       renderComponent({ channelLogos });
-      // Just verify rendering doesn't throw with logos
+
       expect(screen.getAllByTestId('stack')[0]).toBeInTheDocument();
     });
   });
 
-  // ── Stream profiles ────────────────────────────────────────────────────────
   describe('stream profiles', () => {
     it('populates profile options from streamProfiles prop', () => {
       const streamProfiles = [
@@ -570,7 +559,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── Channel profiles MultiSelect ───────────────────────────────────────────
   describe('channel profiles MultiSelect', () => {
     const setupProfiles = () => {
       vi.mocked(useChannelsStore).mockImplementation((sel) =>
@@ -635,9 +623,7 @@ describe('AutoSyncAdvanced', () => {
         }),
       });
       const multi = screen.getByTestId('Channel Profiles');
-      // Mantine appends the newly selected value last. Simulate that by
-      // selecting the real profile after No Profiles was active; the
-      // handler keeps whichever was chosen last.
+
       Array.from(multi.options).forEach((opt) => {
         opt.selected = opt.value === '1';
       });
@@ -704,7 +690,7 @@ describe('AutoSyncAdvanced', () => {
         }),
       });
       const multi = screen.getByTestId('Channel Profiles');
-      // HTMLSelectElement.selectedOptions reflects the coerced string values.
+
       const selected = Array.from(multi.selectedOptions).map((o) => o.value);
       expect(selected).toEqual(['1', '2']);
     });
@@ -727,7 +713,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── Custom properties toggles ──────────────────────────────────────────────
   describe('custom properties toggles', () => {
     it('renders switches/checkboxes for advanced options', () => {
       renderComponent();
@@ -765,7 +750,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── Regex options (MultiSelect) ────────────────────────────────────────────
   describe('regex options MultiSelect', () => {
     it('calls getRegexOptions when find input changes', () => {
       renderComponent();
@@ -775,7 +759,6 @@ describe('AutoSyncAdvanced', () => {
     });
   });
 
-  // ── useEffect / prop sync ──────────────────────────────────────────────────
   describe('prop sync', () => {
     it('re-calls getEpgSourceValue when group prop changes', () => {
       const { rerender } = render(<AutoSyncAdvanced {...defaultProps()} />);

@@ -48,7 +48,7 @@ export const categorizeStreamStats = (stats) => {
     technical: {},
     other: {},
   };
-  // Best-track bitrate/sample rate are shown on each audio_streams row.
+
   const hasAudioStreams =
     Array.isArray(stats.audio_streams) && stats.audio_streams.length > 0;
   const redundantWhenStreams = new Set(['audio_bitrate', 'sample_rate']);
@@ -98,7 +98,7 @@ export const formatStatValue = (key, value) => {
 };
 
 export const formatStatKey = (key) => {
-  // Keep the stored field name, but the UI label matches the summary badge.
+
   if (key === 'ffmpeg_output_bitrate') return 'Output Bitrate';
   return key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 };

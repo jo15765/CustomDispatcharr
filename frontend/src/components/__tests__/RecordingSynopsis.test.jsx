@@ -3,7 +3,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import RecordingSynopsis from '../RecordingSynopsis';
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     Text: ({

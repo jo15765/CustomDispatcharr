@@ -54,8 +54,6 @@ class GetM3uProfileRestrictionTests(TestCase):
         self.assertEqual(result[0].id, self.default_profile.id)
 
     def test_requested_profile_at_capacity_falls_back_within_allowlist_only(self):
-        # Requested (allowed) profile is full; default profile has capacity but
-        # is not in the allowlist, so it must never be selected.
         values = {
             f"profile_connections:{self.allowed_profile.id}": "1",
         }
@@ -68,8 +66,6 @@ class GetM3uProfileRestrictionTests(TestCase):
         self.assertIsNone(result)
 
     def test_falls_back_to_other_allowed_profile_on_same_account(self):
-        # Requested profile is full, but a second allowed profile on the same
-        # account has capacity: that one should be used, not the disallowed default.
         values = {
             f"profile_connections:{self.allowed_profile.id}": "1",
         }
@@ -86,8 +82,6 @@ class GetM3uProfileRestrictionTests(TestCase):
         self.assertEqual(result[0].id, self.disallowed_profile.id)
 
     def test_never_returns_a_profile_outside_the_allowlist(self):
-        # Both allowed profiles are full; the account's default profile has
-        # capacity but is not allowed, so selection must fail closed.
         values = {
             f"profile_connections:{self.allowed_profile.id}": "1",
             f"profile_connections:{self.disallowed_profile.id}": "1",
@@ -111,7 +105,7 @@ class GetM3uProfileRestrictionTests(TestCase):
                 return {"m3u_profile_id": str(self.outer_profile_id)}
 
         redis_client = ReuseRedis(values)
-        redis_client.outer_profile_id = self.default_profile.id  # not allowed
+        redis_client.outer_profile_id = self.default_profile.id
 
         with patch("core.utils.RedisClient.get_client", return_value=redis_client):
             result = _get_m3u_profile(

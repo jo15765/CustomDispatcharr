@@ -1,6 +1,5 @@
 import { format, getNowMs, toFriendlyDuration } from '../dateTimeUtils.js';
 
-/** Parse a catch-up URL timestamp (UTC wall clock) into epoch ms. */
 export const parseCatchupTimestampMs = (timestampStr) => {
   if (!timestampStr) {
     return null;
@@ -16,7 +15,6 @@ export const parseCatchupTimestampMs = (timestampStr) => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
-/** Best-effort play position within the programme (seconds). */
 export const computeCatchupPlaybackSeconds = ({
   programmeStart,
   programStartTime,
@@ -36,9 +34,6 @@ export const computeCatchupPlaybackSeconds = ({
     }
   }
 
-  // Byte-range / client-reported bases are relative to the programme that
-  // contained the original catch-up URL. When the stats card has advanced to a
-  // later guide entry, rebase onto that programme's start.
   let effectiveBase = playbackBaseSecs;
   if (effectiveBase != null && !Number.isNaN(Number(effectiveBase))) {
     const urlMs = parseCatchupTimestampMs(programmeStart);
@@ -77,10 +72,6 @@ export const computeCatchupPlaybackSeconds = ({
   return position;
 };
 
-/**
- * True when the catch-up playhead is outside the displayed programme window.
- * Used to fetch the next guide entry once, then cache until that show ends.
- */
 export const isCatchupPlayheadOutsideProgram = ({
   programmeStart,
   programStartTime,
@@ -110,11 +101,6 @@ export const isCatchupPlayheadOutsideProgram = ({
   return position < 0 || position >= Number(programDurationSecs);
 };
 
-/**
- * Archive playhead relative to the programme containing ``programmeStart``.
- * Uncapped so callers can detect when viewing has moved past that show.
- * Does not rebase onto a later displayed programme.
- */
 export const computeCatchupArchivePositionSecs = ({
   programmeStart,
   programStartTime,
@@ -131,8 +117,6 @@ export const computeCatchupArchivePositionSecs = ({
     }
   }
 
-  // playback_base is always relative to the URL programme, even after the
-  // stats card has advanced to a later guide entry.
   if (playbackBaseSecs != null && !Number.isNaN(Number(playbackBaseSecs))) {
     return Math.max(0, Number(playbackBaseSecs) + elapsedSinceAnchor);
   }
@@ -142,8 +126,7 @@ export const computeCatchupArchivePositionSecs = ({
   if (urlMs == null || epgStartMs == null || Number.isNaN(epgStartMs)) {
     return null;
   }
-  // Only valid while programStartTime is the programme that contains the URL.
-  // Once the card has advanced, omit position and let the API use Redis.
+
   if (epgStartMs > urlMs) {
     return null;
   }

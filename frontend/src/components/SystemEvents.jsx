@@ -192,7 +192,6 @@ const SystemEvents = () => {
   const [eventsLimit, setEventsLimit] = useBrowserStorage('events-limit', 100);
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Calculate offset based on current page and limit
   const offset = (currentPage - 1) * eventsLimit;
   const totalPages = Math.ceil(totalEvents / eventsLimit);
 
@@ -211,18 +210,15 @@ const SystemEvents = () => {
     }
   }, [eventsLimit, offset]);
 
-  // Fetch events on mount and when eventsRefreshInterval changes
   useEffect(() => {
     fetchEvents();
 
-    // Set up polling if interval is set and events section is expanded
     if (eventsRefreshInterval > 0 && isExpanded) {
       const interval = setInterval(fetchEvents, eventsRefreshInterval * 1000);
       return () => clearInterval(interval);
     }
   }, [fetchEvents, eventsRefreshInterval, isExpanded]);
 
-  // Reset to first page when limit changes
   useEffect(() => {
     setCurrentPage(1);
   }, [eventsLimit]);

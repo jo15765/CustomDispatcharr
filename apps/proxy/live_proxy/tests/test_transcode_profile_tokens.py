@@ -26,8 +26,6 @@ class TranscodeProfileTokenTests(TestCase):
         buffer = SimpleNamespace(
             channel_id="token-test", redis_client=Mock(), stopping=False,
         )
-        # Reading proxy settings closes the DB connection, which would break
-        # the test transaction when the manager is constructed.
         self.enterContext(
             patch.object(TSConfig, "get_proxy_settings", return_value={})
         )
@@ -43,7 +41,6 @@ class TranscodeProfileTokenTests(TestCase):
         self.enterContext(
             patch("apps.proxy.live_proxy.input.manager.close_old_connections")
         )
-        # Stop after the command is built so no process is ever started.
         self.spawn = self.enterContext(
             patch("os.posix_spawn", side_effect=OSError("spawn blocked in test"))
         )
@@ -69,7 +66,6 @@ class TranscodeProfileTokenTests(TestCase):
         ChannelOverride.objects.create(
             channel=channel, name="Display Name", tvg_id="display.tvg"
         )
-        # Fresh instance so the override is loaded lazily, as in production.
         fresh = Channel.objects.get(pk=channel.pk)
 
         with patch.object(Channel, "get_stream_profile", return_value=self.profile):

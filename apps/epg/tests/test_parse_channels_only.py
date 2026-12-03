@@ -91,7 +91,6 @@ class ParseChannelsOnlyPaginationTests(TestCase):
             EPGData.objects.get(epg_source=source_a, tvg_id='shared').icon_url,
             'http://new/shared.png',
         )
-        # Source B's overlapping row must remain untouched.
         self.assertEqual(
             EPGData.objects.get(epg_source=source_b, tvg_id='shared').icon_url,
             'http://other/shared.png',

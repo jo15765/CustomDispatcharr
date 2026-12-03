@@ -1,4 +1,3 @@
-# connect/handlers/webhook.py
 import requests, json, logging
 from .base import IntegrationHandler
 

@@ -260,7 +260,7 @@ describe('FloatingVideoUtils', () => {
         visibleMargin
       );
 
-      const maxWidth = 1920 - 1200 - 50; // 670
+      const maxWidth = 1920 - 1200 - 50;
       expect(result.width).toBe(maxWidth);
       expect(result.height).toBeCloseTo(maxWidth / ratio, 1);
     });
@@ -279,13 +279,13 @@ describe('FloatingVideoUtils', () => {
         visibleMargin
       );
 
-      const maxHeight = 1080 - 700 - 50; // 330
+      const maxHeight = 1080 - 700 - 50;
       expect(result.height).toBe(maxHeight);
       expect(result.width).toBeCloseTo(maxHeight * ratio, 1);
     });
 
     it('should cap maximum width at viewport width when position is negative', () => {
-      // Use a tall viewport so only the width constraint is the binding factor
+
       window.innerHeight = 3000;
       const handle = { isLeft: false, isTop: false };
       const startPos = { x: -200, y: 0 };
@@ -299,17 +299,14 @@ describe('FloatingVideoUtils', () => {
         minHeight,
         visibleMargin
       );
-      // Without the fix: maxWidth would be 1920 - (-200) - 50 = 2070 (exceeds viewport)
-      // With the fix: capped at window.innerWidth - visibleMargin = 1870
+
       const expectedWidth = 1920 - 50;
       expect(result.width).toBe(expectedWidth);
       expect(result.height).toBeCloseTo(expectedWidth / ratio, 1);
     });
 
     it('should cap maximum height at viewport height when position is negative', () => {
-      // Use a wide viewport so only the height constraint is the binding factor.
-      // Input height (1100) is above the absolute cap (1080-50=1030) but below the
-      // uncapped formula (1080-(-100)-50=1130), proving the absolute cap is enforced.
+
       window.innerWidth = 4000;
       const handle = { isLeft: false, isTop: false };
       const startPos = { x: 0, y: -100 };
@@ -324,8 +321,7 @@ describe('FloatingVideoUtils', () => {
         minHeight,
         visibleMargin
       );
-      // Without the fix: maxHeight would be 1080 - (-100) - 50 = 1130, so 1100 < 1130 → no cap
-      // With the fix: capped at window.innerHeight - visibleMargin = 1030
+
       const expectedHeight = 1080 - 50;
       expect(result.height).toBe(expectedHeight);
       expect(result.width).toBeCloseTo(expectedHeight * ratio, 1);

@@ -1,4 +1,4 @@
-// Modal.js
+
 import React, { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import useStreamProfilesStore from '../../store/streamProfiles';
@@ -43,7 +43,6 @@ const Stream = ({ stream = null, isOpen, onClose }) => {
   const onSubmit = async (values) => {
     console.log(values);
 
-    // Convert string IDs back to integers for the API
     const payload = {
       ...values,
       channel_group: values.channel_group

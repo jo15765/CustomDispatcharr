@@ -248,7 +248,6 @@ class ManagedPluginScheduleCommitTests(ManagedPluginScheduleFixture, Transaction
         self.assertNotIn(self.old.task, celery_app.tasks)
         self.assertIn(self.old.task, PluginConfig.objects.get(key="retained").owned_tasks)
 
-        # Simulate a peer's unchanged registrations after another process commits.
         celery_app.tasks[self.old.task] = old_task
         PluginManager._instance = peer
         self.assertIs(celery_app.tasks[self.old.task], old_task)

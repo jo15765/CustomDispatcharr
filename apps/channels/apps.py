@@ -7,5 +7,4 @@ class ChannelsConfig(AppConfig):
     label = 'dispatcharr_channels'
 
     def ready(self):
-        # Import signals so they get registered.
         import apps.channels.signals

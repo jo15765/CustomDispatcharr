@@ -43,7 +43,6 @@ logger = get_logger()
 PROFILE_STATE_ACTIVE = "active"
 PROFILE_STATE_STOPPED = "stopped"
 
-# Orphan backstop TTL; refreshed while the transcode is alive, deleted on stop.
 PROFILE_KEY_TTL = 3600
 PROFILE_TTL_REFRESH_INTERVAL = 60
 
@@ -69,20 +68,15 @@ class OutputProfileManager:
         self.ts_buffer = ts_buffer
         self.worker_id = worker_id
         self.running = False
-        # Always the live process: the server treats a dead _process as a
-        # crashed profile, so restarts swap it only after the replacement spawns.
         self._process = None
         self._slot = None
         self._writer_thread = None
         self._reader_thread = None
         self._stderr_thread = None
         self._redis = RedisClient.get_client()
-        self.output_buffer = None  # assigned in start()
+        self.output_buffer = None
         self._last_ttl_refresh = 0.0
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def start(self) -> bool:
         """
@@ -166,9 +160,6 @@ class OutputProfileManager:
             f"[Profile:{self.profile_id}:{self.channel_id[:8]}] Transcode stopped"
         )
 
-    # ------------------------------------------------------------------
-    # Internal threads
-    # ------------------------------------------------------------------
 
     def _start_slot_threads(self, slot):
         """Start the stdout/stderr consumers bound to one process slot."""
@@ -275,8 +266,6 @@ class OutputProfileManager:
             noun="transcode",
         )
         if outcome == RestartOutcome.STOP and self.running:
-            # Dead process, or the pre-boundary flush could not be written.
-            # stop() during the swap has already cleared running.
             self.running = False
         return outcome
 
@@ -301,8 +290,6 @@ class OutputProfileManager:
                         break
                     continue
 
-                # FileIO.read returns None on EAGAIN. It does not raise. b"" is EOF.
-                # Treating None as EOF would drop the output on a stale select.
                 data = process.stdout.read(read_size)
                 if data is None:
                     continue
@@ -314,7 +301,7 @@ class OutputProfileManager:
                     break
 
                 if slot.abandoned.is_set():
-                    break  # retired between select and this check
+                    break
                 self.output_buffer.add_chunk(data)
 
         except Exception as e:
@@ -323,8 +310,6 @@ class OutputProfileManager:
                 f"Reader loop error: {e}", exc_info=True
             )
         finally:
-            # EOF after an intentional stdin close is a restart, not the end of
-            # the stream: the shared output ring lives on for the replacement.
             if self.output_buffer and not slot.closing.is_set():
                 self.output_buffer.stop()
             logger.info(
@@ -360,9 +345,6 @@ class OutputProfileManager:
         except Exception:
             pass
 
-    # ------------------------------------------------------------------
-    # Redis helpers
-    # ------------------------------------------------------------------
 
     def _profile_fmt(self) -> str:
         return f"mpegts:p{self.profile_id}"
@@ -444,7 +426,6 @@ class OutputProfileManager:
             ]
             self._redis.delete(*keys)
 
-            # Delete all chunk keys via scan
             buf_client = RedisClient.get_buffer()
             if buf_client:
                 prefix = RedisKeys.output_buffer_chunk_prefix(self.channel_id, fmt)

@@ -4,7 +4,7 @@ from .models import Stream, Channel, ChannelGroup
 @admin.register(Stream)
 class StreamAdmin(admin.ModelAdmin):
     list_display = (
-        'id',  # Primary Key
+        'id',
         'name',
         'channel_group',
         'url',
@@ -12,16 +12,16 @@ class StreamAdmin(admin.ModelAdmin):
         'updated_at',
     )
 
-    list_filter = ('channel_group',)  # Filter by 'channel_group' (foreign key)
+    list_filter = ('channel_group',)
 
-    search_fields = ('id', 'name', 'url', 'channel_group__name')  # Search by 'ChannelGroup' name
+    search_fields = ('id', 'name', 'url', 'channel_group__name')
 
     ordering = ('-updated_at',)
 
 @admin.register(Channel)
 class ChannelAdmin(admin.ModelAdmin):
     list_display = (
-        'id',  # Primary Key
+        'id',
         'channel_number',
         'uuid',
         'name',
@@ -29,10 +29,10 @@ class ChannelAdmin(admin.ModelAdmin):
         'epg_data'
     )
     list_filter = ('channel_group',)
-    search_fields = ('id', 'name', 'channel_group__name', 'epg_data')  # Added 'id'
+    search_fields = ('id', 'name', 'channel_group__name', 'epg_data')
     ordering = ('channel_number',)
 
 @admin.register(ChannelGroup)
 class ChannelGroupAdmin(admin.ModelAdmin):
-    list_display = ('id', 'name')  # Added 'id'
-    search_fields = ('id', 'name')  # Added 'id'
+    list_display = ('id', 'name')
+    search_fields = ('id', 'name')

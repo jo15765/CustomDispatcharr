@@ -6,7 +6,6 @@ import useVideoStore from '../../store/useVideoStore';
 import useSettingsStore from '../../store/settings';
 import { copyToClipboard } from '../../utils';
 
-// Mock stores
 vi.mock('../../store/auth', () => ({
   default: {
     getState: () => ({ accessToken: null }),
@@ -25,19 +24,16 @@ vi.mock('../../store/settings', () => ({
   default: vi.fn(),
 }));
 
-// Mock utils
 vi.mock('../../utils', () => ({
   copyToClipboard: vi.fn(),
 }));
 
-// Mock lucide-react icons
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <div data-testid="icon-list-ordered" />,
   Play: () => <div data-testid="play-icon" />,
   Copy: () => <div data-testid="copy-icon" />,
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   const actual = await vi.importActual('@mantine/core');
 
@@ -332,7 +328,6 @@ describe('SeriesModal', () => {
         <SeriesModal series={mockSeries} opened={true} onClose={vi.fn()} />
       );
 
-      //expect multiple loader instances since we have one for details and one for providers
       const loaders = screen.getAllByTestId('loader');
       expect(loaders.length).toBeGreaterThan(0);
     });
@@ -484,7 +479,7 @@ describe('SeriesModal', () => {
       await waitFor(() => {
         expect(select.value).toBe('2');
         expect(mockVODStore.fetchSeriesInfo).toHaveBeenCalledWith(1, 2);
-        // Open effect must not re-fire when selectedProvider changes.
+
         expect(mockVODStore.fetchSeriesInfo.mock.calls.length).toBe(
           openFetchCount + 1
         );
@@ -498,7 +493,6 @@ describe('SeriesModal', () => {
         <SeriesModal series={mockSeries} opened={true} onClose={vi.fn()} />
       );
 
-      // Should show loading text and loader
       expect(screen.getByText('Stream Selection')).toBeInTheDocument();
       const loaders = screen.getAllByTestId('loader');
       expect(loaders.length).toBeGreaterThan(0);
@@ -961,8 +955,8 @@ describe('SeriesModal', () => {
 
   describe('Helper Functions', () => {
     it('should format duration with hours and minutes', () => {
-      const duration = 7265; // 2h 1m 5s
-      // This tests the formatDuration function indirectly through episode display
+      const duration = 7265;
+
       const episode = {
         ...mockEpisode,
         info: { ...mockEpisode.info, duration },
@@ -982,7 +976,7 @@ describe('SeriesModal', () => {
     });
 
     it('should format duration with minutes and seconds when under an hour', () => {
-      const duration = 125; // 2m 5s
+      const duration = 125;
       const episode = {
         ...mockEpisode,
         info: { ...mockEpisode.info, duration },

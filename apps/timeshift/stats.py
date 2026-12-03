@@ -19,7 +19,6 @@ from core.utils import RedisClient
 
 logger = logging.getLogger(__name__)
 
-# Shared with views near-EOF classification (common ~1.88MB duration probes).
 EOF_PROBE_TAIL_BYTES = 2_097_152
 
 _STREAM_STATS_TO_METADATA = {
@@ -37,7 +36,6 @@ _STREAM_STATS_TO_METADATA = {
     "stream_type": ChannelMetadataField.STREAM_TYPE,
 }
 
-# Redis metadata → stats API / UI display keys (matches live stats cards).
 _METADATA_TO_DISPLAY = {
     ChannelMetadataField.RESOLUTION: "resolution",
     ChannelMetadataField.SOURCE_FPS: "source_fps",
@@ -188,7 +186,6 @@ def resolve_stats_playback_fields(
         and existing_programme_start != timestamp_utc
     )
 
-    # Near-EOF duration probes must not reanchor stats to end-of-file.
     if (
         range_start is not None
         and representation_length is not None
@@ -226,7 +223,6 @@ def resolve_stats_playback_fields(
     if range_start == 0:
         return None, now
 
-    # Plain GET (no Range): providers restart from byte 0 on reconnect.
     if range_start is None:
         return None, now
 
@@ -364,7 +360,6 @@ def update_catchup_session_position(
         "position_anchor_at": now,
         "last_active": now,
     }
-    # Must match apps.timeshift.views.CLIENT_TTL_SECONDS (stats / fingerprint).
     client_ttl_seconds = 60
 
     try:

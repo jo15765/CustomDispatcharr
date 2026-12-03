@@ -7,14 +7,12 @@ import {
 } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../api', () => ({
   default: {
     getConnectLogs: vi.fn(),
   },
 }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../constants', () => ({
   SUBSCRIPTION_EVENTS: {
     channel_start: 'Channel Started',
@@ -23,18 +21,15 @@ vi.mock('../../constants', () => ({
   },
 }));
 
-// ── CustomTable mock ───────────────────────────────────────────────────────────
 vi.mock('../tables/CustomTable', () => ({
   CustomTable: () => <div data-testid="custom-table" />,
   useTable: vi.fn(() => ({})),
 }));
 
-// ── Utils mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../utils', () => ({
   copyToClipboard: vi.fn(),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Webhook: () => <svg data-testid="icon-webhook" />,
   FileCode: () => <svg data-testid="icon-file-code" />,
@@ -42,7 +37,6 @@ vi.mock('lucide-react', () => ({
   ChevronDown: () => <svg data-testid="icon-chevron-down" />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Badge: ({ children, color, variant, size }) => (
     <span
@@ -92,7 +86,7 @@ vi.mock('@mantine/core', () => ({
       </button>
     </div>
   ),
-  // Distinguish type filter (has 'webhook' option) from integration filter
+
   Select: ({ data, value, onChange }) => {
     const isTypeFilter = data?.some((d) => d.value === 'webhook');
     return (
@@ -111,11 +105,9 @@ vi.mock('@mantine/core', () => ({
   },
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ConnectLogsSection from '../ConnectLogsSection';
 import API from '../../api';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeIntegration = (overrides = {}) => ({
   id: 1,
   name: 'My Webhook',
@@ -141,15 +133,11 @@ const expandLogs = () => {
   fireEvent.click(screen.getByTestId('logs-toggle'));
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ConnectLogsSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupApiResponse();
   });
-
-  // ── Collapsed by default ───────────────────────────────────────────────────
 
   describe('collapsed state', () => {
     it('renders the Logs section header', () => {
@@ -167,8 +155,6 @@ describe('ConnectLogsSection', () => {
       expect(API.getConnectLogs).not.toHaveBeenCalled();
     });
   });
-
-  // ── Expanding the section ──────────────────────────────────────────────────
 
   describe('expanding the section', () => {
     it('renders the log table and filters once expanded', async () => {
@@ -201,8 +187,6 @@ describe('ConnectLogsSection', () => {
       expect(screen.queryByTestId('custom-table')).not.toBeInTheDocument();
     });
   });
-
-  // ── Filters ─────────────────────────────────────────────────────────────────
 
   describe('filters', () => {
     it('populates the integration filter from the store', async () => {
@@ -238,8 +222,6 @@ describe('ConnectLogsSection', () => {
       });
     });
   });
-
-  // ── Pagination ─────────────────────────────────────────────────────────────
 
   describe('pagination', () => {
     it('refetches with page 2 when the next page button is clicked', async () => {

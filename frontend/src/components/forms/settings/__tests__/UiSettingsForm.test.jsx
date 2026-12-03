@@ -3,14 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import UiSettingsForm from '../UiSettingsForm';
 import { USER_LEVELS } from '../../../../constants';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/auth', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/outputProfiles.jsx', () => ({
   default: vi.fn((sel) => sel({ profiles: [] })),
 }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../../hooks/useBrowserStorage.jsx', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
@@ -20,7 +18,6 @@ vi.mock('../../../../hooks/useTablePreferences.jsx', () => ({
   default: vi.fn(),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/dateTimeUtils.js', () => ({
   buildTimeZoneOptions: vi.fn(),
   getDefaultTimeZone: vi.fn(),
@@ -44,7 +41,6 @@ vi.mock('../../../../utils/components/FloatingVideoUtils.js', () => ({
   savePlayerPrefs: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Select: ({ label, value, onChange, data }) => (
     <div>
@@ -77,9 +73,6 @@ vi.mock('@mantine/core', () => ({
   Stack: ({ children }) => <div>{children}</div>,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../../../store/settings.jsx';
 import useAuthStore from '../../../../store/auth';
 import useBrowserStorage from '../../../../hooks/useBrowserStorage.jsx';
@@ -91,9 +84,6 @@ import {
 import { showNotification } from '../../../../utils/notificationUtils.js';
 import { saveTimeZoneSetting } from '../../../../utils/forms/settings/UiSettingsFormUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const makeSettings = ({ timeZone = null } = {}) => ({
   system_settings: timeZone
     ? { value: { time_zone: timeZone } }
@@ -154,15 +144,10 @@ const setupMocks = ({
   };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('UiSettingsForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the Table Size select', () => {
@@ -259,8 +244,6 @@ describe('UiSettingsForm', () => {
       expect(screen.getByTestId('switch-header-pinned')).toBeChecked();
     });
   });
-
-  // ── onChange handlers ──────────────────────────────────────────────────────
 
   describe('onChange handlers', () => {
     it('calls setTableSize when Table Size select changes', () => {
@@ -360,7 +343,7 @@ describe('UiSettingsForm', () => {
         target: { value: '' },
       });
       expect(setTimeZone).not.toHaveBeenCalled();
-      // Only called during initial sync, not on empty change
+
       expect(saveTimeZoneSetting).toHaveBeenCalledTimes(1);
     });
 
@@ -379,8 +362,6 @@ describe('UiSettingsForm', () => {
     });
   });
 
-  // ── Time zone sync from settings ───────────────────────────────────────────
-
   describe('time zone sync from settings', () => {
     it('calls setTimeZone with system time_zone on mount when settings has tz', () => {
       const { setTimeZone } = setupMocks({
@@ -397,7 +378,7 @@ describe('UiSettingsForm', () => {
         timeZone: DEFAULT_TZ,
       });
       render(<UiSettingsForm />);
-      // setTimeZone is called with a function that returns prev when equal
+
       const callArg = setTimeZone.mock.calls[0]?.[0];
       if (typeof callArg === 'function') {
         expect(callArg(DEFAULT_TZ)).toBe(DEFAULT_TZ);
@@ -449,8 +430,6 @@ describe('UiSettingsForm', () => {
       });
     });
   });
-
-  // ── Error handling ─────────────────────────────────────────────────────────
 
   describe('error handling', () => {
     it('shows error notification when saveTimeZoneSetting throws on tz change', async () => {
@@ -525,8 +504,6 @@ describe('UiSettingsForm', () => {
       consoleSpy.mockRestore();
     });
   });
-
-  // ── buildTimeZoneOptions ───────────────────────────────────────────────────
 
   describe('buildTimeZoneOptions', () => {
     it('calls buildTimeZoneOptions with current timeZone value', () => {

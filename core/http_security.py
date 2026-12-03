@@ -11,7 +11,6 @@ import requests
 from requests.adapters import DEFAULT_POOLBLOCK, HTTPAdapter
 from requests.utils import should_bypass_proxies
 
-# Shared default for hop-by-hop redirect following (plugins, similar fetchers).
 DEFAULT_MAX_REDIRECTS = 5
 
 
@@ -51,8 +50,6 @@ def _url_with_fixed_ip(url: str, ip: str) -> str:
     if not parsed.hostname:
         raise ValueError("URL has no hostname.")
 
-    # Keep the original userinfo text. Rebuilding it from the parsed
-    # username and password can change escaping.
     userinfo, sep, hostport = parsed.netloc.rpartition("@")
     if hostport.startswith("["):
         bracket_end = hostport.find("]")
@@ -195,9 +192,6 @@ def validate_outbound_http_url(
         except ValueError:
             continue
 
-        # Classify loopback/private carefully:
-        # link-local (including cloud metadata 169.254.0.0/16) must stay blocked
-        # even when allow_private is set, because Python marks it is_private too.
         if ip.is_loopback:
             if not allow_loopback:
                 raise ValueError(
@@ -276,9 +270,6 @@ def get_ssrf_safe(
     for connect_ip in validated_ips:
         pinned_url = _url_with_fixed_ip(url, connect_ip)
         try:
-            # Close before returning so idle pools do not outlive the call.
-            # The in-flight streamed connection is checked out of the pool and
-            # stays usable until the caller closes the response.
             with _private_session(session) as sess:
                 if pin_tls:
                     _pin_tls_hostname(sess, sni_hostname)
@@ -291,8 +282,6 @@ def get_ssrf_safe(
                     **extra_kwargs,
                 )
         except (requests.exceptions.SSLError, requests.exceptions.ProxyError):
-            # Both subclass ConnectionError. Another address would hit the same
-            # certificate or proxy, and retrying would hide the real error.
             raise
         except requests.ConnectionError as exc:
             last_error = exc

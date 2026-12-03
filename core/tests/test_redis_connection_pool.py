@@ -35,7 +35,6 @@ class RedisConnectionPoolTests(SimpleTestCase):
         self.assertIsInstance(pool, BlockingConnectionPool)
         self.assertEqual(pool.max_connections, 7)
 
-        # Test REDIS_URL path too
         with patch.dict(os.environ, {"REDIS_URL":"redis://localhost:6379/0"}, clear=False):
 
             client = RedisClient._init_client(decode_responses=True)
@@ -70,7 +69,7 @@ class RedisConnectionPoolTests(SimpleTestCase):
                     with lock:
                         active[0] -= 1
                     pool.release(conn)
-            except Exception as exc:  # pragma: no cover - surfaced via errors
+            except Exception as exc:
                 errors.append(exc)
 
         threads = [threading.Thread(target=hold, args=(i,)) for i in range(20)]
@@ -138,7 +137,6 @@ class RedisConnectionPoolTests(SimpleTestCase):
             "/etc/ssl/certs/ca-certificates.crt",
         )
         self.assertEqual(location, "redis.example.io:6380")
-        # Connection construction must not raise TypeError on ssl=.
         with patch.object(SSLConnection, "connect", return_value=None):
             conn = pool.get_connection()
             try:

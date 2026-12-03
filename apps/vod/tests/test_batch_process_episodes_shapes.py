@@ -61,7 +61,6 @@ class BatchProcessEpisodesShapesTests(TestCase):
         self.assertEqual(M3UEpisodeRelation.objects.filter(m3u_account=self.account).count(), 2)
 
     def test_list_shaped_episodes_use_index_as_season(self):
-        # Contiguous 0-based season keys become a JSON array from PHP panels.
         episodes_data = [
             [_episode(1, 'Special', 1, season=0)],
             [_episode(11, 'S1E1', 1, season=1)],

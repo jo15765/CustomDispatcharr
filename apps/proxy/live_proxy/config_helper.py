@@ -15,7 +15,6 @@ class ConfigHelper:
         """Get a configuration value with a default fallback"""
         return getattr(Config, name, default)
 
-    # Commonly used configuration values
     @staticmethod
     def connection_timeout():
         """Seconds without data from an active stream before marking it unhealthy."""
@@ -108,17 +107,17 @@ class ConfigHelper:
     @staticmethod
     def retry_wait_interval():
         """Get wait interval between connection retries in seconds"""
-        return ConfigHelper.get('RETRY_WAIT_INTERVAL', 0.5)  # Default to 0.5 second
+        return ConfigHelper.get('RETRY_WAIT_INTERVAL', 0.5)
 
     @staticmethod
     def url_switch_timeout():
         """Get URL switch timeout in seconds (max time allowed for a stream switch operation)"""
-        return ConfigHelper.get('URL_SWITCH_TIMEOUT', 20)  # Default to 20 seconds
+        return ConfigHelper.get('URL_SWITCH_TIMEOUT', 20)
 
     @staticmethod
     def failover_grace_period():
         """Get extra time (in seconds) to allow for stream switching before disconnecting clients"""
-        return ConfigHelper.get('FAILOVER_GRACE_PERIOD', 20)  # Default to 20 seconds
+        return ConfigHelper.get('FAILOVER_GRACE_PERIOD', 20)
 
     @staticmethod
     def buffering_timeout():
@@ -147,4 +146,4 @@ class ConfigHelper:
         This controls how long we wait for each chunk before timing out.
         Set this higher (e.g., 30s) for slow providers that may have intermittent delays.
         """
-        return ConfigHelper.get('CHUNK_TIMEOUT', 5)  # Default 5 seconds
+        return ConfigHelper.get('CHUNK_TIMEOUT', 5)

@@ -31,8 +31,6 @@ class StreamURLLengthTests(TestCase):
             "attributes": {"group-title": "News"},
             "vlc_opts": {},
         }]
-        # process_m3u_batch_direct closes all DB connections for thread workers;
-        # patch that away so the TestCase connection stays usable.
         with patch("django.db.connections"):
             process_m3u_batch_direct(
                 self.account.id,

@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import CustomTable from '../CustomTable';
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../CustomTableHeader', () => ({
   default: ({ headerPinned, enableDragDrop }) => (
     <div
@@ -22,7 +21,6 @@ vi.mock('../CustomTableBody', () => ({
   ),
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children, className, style }) => (
     <div data-testid="table-box" className={className} style={style}>
@@ -31,7 +29,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeHeader = (id, size, grow = false, minSize = 50) => ({
   id,
   getSize: () => size,
@@ -72,8 +69,6 @@ describe('CustomTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders CustomTableHeader and CustomTableBody', () => {
@@ -123,8 +118,6 @@ describe('CustomTable', () => {
     });
   });
 
-  // ── Min table width ────────────────────────────────────────────────────────
-
   describe('minTableWidth calculation', () => {
     it('calculates minTableWidth from fixed-width columns', () => {
       const headers = [
@@ -151,7 +144,7 @@ describe('CustomTable', () => {
       });
       render(<CustomTable table={table} />);
       const box = screen.getByTestId('table-box');
-      // col1 (100) + grow-col minSize (80) = 180
+
       expect(box.style.minWidth).toBe('180px');
     });
 
@@ -175,8 +168,6 @@ describe('CustomTable', () => {
       expect(box.style.minWidth).toBe('0px');
     });
   });
-
-  // ── Column size CSS vars ───────────────────────────────────────────────────
 
   describe('columnSizeVars', () => {
     it('injects CSS custom properties for fixed-width columns', () => {
@@ -226,8 +217,6 @@ describe('CustomTable', () => {
     });
 
   });
-
-  // ── Props forwarding ───────────────────────────────────────────────────────
 
   describe('props forwarding', () => {
     it('passes headerPinned to CustomTableHeader', () => {

@@ -8,10 +8,8 @@ import {
   PluginRestartWarning,
 } from '../PluginWarnings';
 
-// ── Image mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../images/logo.png', () => ({ default: 'mocked-logo.png' }));
 
-// ── lucide-react mock ──────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   AlertTriangle: ({ size }) => (
     <svg data-testid="icon-alert-triangle" data-size={size} />
@@ -22,7 +20,6 @@ vi.mock('lucide-react', () => ({
   ),
 }));
 
-// ── Mantine core mock ──────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children, style }) => <div style={style}>{children}</div>,
   Text: ({ children, size, style }) => (
@@ -32,10 +29,7 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('PluginWarnings', () => {
-  // ── PluginSecurityWarning ────────────────────────────────────────────────────
 
   describe('PluginSecurityWarning', () => {
     it('renders children text', () => {
@@ -67,8 +61,6 @@ describe('PluginWarnings', () => {
       expect(screen.getByText('Critical')).toBeInTheDocument();
     });
   });
-
-  // ── PluginSupportDisclaimer ──────────────────────────────────────────────────
 
   describe('PluginSupportDisclaimer', () => {
     it('renders the disclaimer text', () => {
@@ -119,8 +111,6 @@ describe('PluginWarnings', () => {
     });
   });
 
-  // ── PluginDowngradeWarning ───────────────────────────────────────────────────
-
   describe('PluginDowngradeWarning', () => {
     it('renders children text', () => {
       render(
@@ -156,8 +146,6 @@ describe('PluginWarnings', () => {
     });
   });
 
-  // ── PluginInfoNote ───────────────────────────────────────────────────────────
-
   describe('PluginInfoNote', () => {
     it('renders children text', () => {
       render(<PluginInfoNote>This is an informational note.</PluginInfoNote>);
@@ -190,8 +178,6 @@ describe('PluginWarnings', () => {
       expect(screen.getByTestId('info-child')).toBeInTheDocument();
     });
   });
-
-  // ── PluginRestartWarning ─────────────────────────────────────────────────────
 
   describe('PluginRestartWarning', () => {
     it('renders the restart warning text', () => {
@@ -228,8 +214,6 @@ describe('PluginWarnings', () => {
       expect(screen.queryByTestId('icon-info')).not.toBeInTheDocument();
     });
   });
-
-  // ── Shared layout structure ──────────────────────────────────────────────────
 
   describe('shared layout structure', () => {
     it('PluginSecurityWarning renders xs Text', () => {

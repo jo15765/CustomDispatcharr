@@ -22,8 +22,6 @@ def feed_chunk_with_layout_watch(
     """
     while data:
         change_at = watcher.find_layout_change(data, chunk_index)
-        # Past a cut, `data` is a remainder with packets prepended, no longer
-        # the chunk the index names.
         chunk_index = None
         if change_at is None:
             return write_stdin(data)
@@ -32,11 +30,9 @@ def feed_chunk_with_layout_watch(
         if outcome == RestartOutcome.STOP:
             return False
         if outcome == RestartOutcome.KEPT:
-            # Spawn failed. Revert so a later copy of this PMT retries.
             watcher.revert_layout_change()
             return write_stdin(data)
         watcher.accept_layout_change()
-        # PAT, then a PMT section that may have started in an earlier chunk, then the media.
         data = watcher.pat_packet + watcher.leading_section + data
     return True
 
@@ -86,9 +82,6 @@ def run_ts_buffer_writer(
         indexed, new_index = ts_buffer.get_optimized_client_data_indexed(local_index)
 
         if indexed:
-            # Use each chunk's real Redis index. A hole in the middle
-            # must not slide the following chunks onto the wrong
-            # discontinuity mark.
             disc_at = set(
                 ts_buffer.discontinuities_in_range(local_index, new_index)
             )
@@ -110,14 +103,10 @@ def run_ts_buffer_writer(
                     return
                 prev_index = chunk_index
             else:
-                # Advance only when every chunk was fed. A break leaves
-                # local_index where it is so before_poll can rewind.
                 local_index = new_index
         else:
             if ts_buffer.index > local_index + skip_behind:
                 skip_to = ts_buffer.index - skip_to_margin
-                # Source switches inside the skipped range never reach
-                # the loop above, so restart for them here.
                 if ts_buffer.discontinuities_in_range(local_index, skip_to):
                     outcome = on_discontinuity(
                         reason="input discontinuity in skipped range"

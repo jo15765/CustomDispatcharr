@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ErrorBoundary from '../ErrorBoundary';
 
-// Component that throws an error for testing
 const ThrowError = ({ shouldThrow }) => {
   if (shouldThrow) {
     throw new Error('Test error');
@@ -13,7 +12,7 @@ const ThrowError = ({ shouldThrow }) => {
 describe('ErrorBoundary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Suppress console.error for cleaner test output
+
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -86,7 +85,6 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     );
 
-    // Verify error boundary rendered fallback UI
     expect(container.querySelector('[role="alert"]')).toHaveTextContent(
       'Something went wrong'
     );
@@ -99,7 +97,6 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     );
 
-    // Verify children are rendered (not error state)
     expect(screen.getByTestId('child')).toBeInTheDocument();
   });
 

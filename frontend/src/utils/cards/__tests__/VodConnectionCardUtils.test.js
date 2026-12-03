@@ -91,17 +91,17 @@ describe('VodConnectionCardUtils', () => {
 
   describe('calculateProgress', () => {
     beforeEach(() => {
-      dateTimeUtils.getNowMs.mockReturnValue(1000000); // 1000 seconds
+      dateTimeUtils.getNowMs.mockReturnValue(1000000);
     });
 
     it('should calculate progress from last_seek_percentage', () => {
       const connection = {
         last_seek_percentage: 50,
-        last_seek_timestamp: 990, // 10 seconds ago
+        last_seek_timestamp: 990,
       };
       const result = VodConnectionCardUtils.calculateProgress(connection, 200);
 
-      expect(result.currentTime).toBe(110); // 50% of 200 = 100, plus 10 elapsed
+      expect(result.currentTime).toBe(110);
       expect(result.percentage).toBeCloseTo(55);
       expect(result.totalTime).toBe(200);
     });
@@ -109,11 +109,11 @@ describe('VodConnectionCardUtils', () => {
     it('should cap currentTime at duration when seeking', () => {
       const connection = {
         last_seek_percentage: 95,
-        last_seek_timestamp: 900, // 100 seconds ago
+        last_seek_timestamp: 900,
       };
       const result = VodConnectionCardUtils.calculateProgress(connection, 200);
 
-      expect(result.currentTime).toBe(200); // Capped at duration
+      expect(result.currentTime).toBe(200);
       expect(result.percentage).toBe(100);
     });
 
@@ -148,7 +148,7 @@ describe('VodConnectionCardUtils', () => {
     it('should ensure currentTime is not negative', () => {
       const connection = {
         last_seek_percentage: 10,
-        last_seek_timestamp: 2000, // In the future somehow
+        last_seek_timestamp: 2000,
       };
       const result = VodConnectionCardUtils.calculateProgress(connection, 200);
 
@@ -210,8 +210,7 @@ describe('VodConnectionCardUtils', () => {
       const result =
         VodConnectionCardUtils.calculateConnectionDuration(connection);
 
-      // If parseInt fails, the code should still handle it
-      expect(result).toBe('45m'); // or 'Unknown duration' depending on implementation
+      expect(result).toBe('45m');
     });
   });
 
@@ -277,8 +276,7 @@ describe('VodConnectionCardUtils', () => {
         'MM/DD/YYYY'
       );
 
-      // If parseInt succeeds on any number, format will be called
-      expect(result).toBe('01/15/2024 13:00:00'); // or 'Unknown' depending on implementation
+      expect(result).toBe('01/15/2024 13:00:00');
     });
   });
 });

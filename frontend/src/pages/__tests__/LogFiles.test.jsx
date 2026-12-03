@@ -16,7 +16,6 @@ vi.mock('../../utils/dateTimeUtils.js', () => ({
   format: vi.fn(() => '14/07/2026 23:00:00'),
 }));
 
-// Stands in for the table chrome, running the real column definitions.
 vi.mock('../../components/tables/CustomTable', () => ({
   useTable: (options) => options,
   CustomTable: ({ table }) => (

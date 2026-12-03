@@ -16,8 +16,8 @@ export const computeResetSettings = (fields) => {
   }
   return result;
 };
-export const runPluginAction = async (key, actionId) => {
-  return await API.runPluginAction(key, actionId);
+export const runPluginAction = async (key, actionId, params = {}) => {
+  return await API.runPluginAction(key, actionId, params);
 };
 export const setPluginEnabled = async (key, next, acknowledgeCapabilities = []) => {
   return await API.setPluginEnabled(key, next, acknowledgeCapabilities);

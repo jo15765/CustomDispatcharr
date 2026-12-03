@@ -82,8 +82,6 @@ class LogoNameTruncationModelTests(TestCase):
         self.assertEqual(logo.name, long_name[:max_length])
 
     def test_bulk_create_truncates_long_names(self):
-        # Mirrors bulk channel creation / EPG logo apply, which use bulk_create
-        # and would otherwise raise DataError on varchar(255).
         max_length = _logo_name_max_length()
         long_name = "z" * 600
         Logo.objects.bulk_create(

@@ -15,7 +15,6 @@ from rest_framework.response import Response
 from apps.accounts.permissions import IsAdmin
 from dispatcharr.log_collector import collector_running, is_log_family_name
 
-# Above any log the collector can write: only a file it did not write is cut.
 MAX_VIEW_BYTES = 24 * 1024 * 1024
 
 
@@ -37,7 +36,6 @@ def _at_line_start(f, offset):
 
 def _resolve(name):
     """Resolve *name* to a real log file inside the log directory, else None."""
-    # DISPATCHARR_LOG_DIR may hold more than logs.
     log_dir = settings.LOG_FILE_DIR
     if not log_dir or not is_log_family_name(name):
         return None
@@ -58,7 +56,6 @@ def list_log_files(request):
     except OSError:
         names = []
     for name in names:
-        # Same containment gate as view/download: a symlink escaping the dir is never listed.
         path = _resolve(name)
         if path is None:
             continue
@@ -120,32 +117,25 @@ def get_log_file(request, name):
 
     cursor = request.GET.get("cursor", "")
     with _open_log(path) as f:
-        # Size and identity from one handle, so a rotation cannot land between them.
         stat = os.fstat(f.fileno())
         start, reset = 0, True
         if cursor:
             prev_inode, _, prev_end = cursor.partition("-")
-            # A new inode is a rotation; the old offset means nothing there.
             valid = len(prev_end) < 20 and prev_end.isdecimal()
             if prev_inode == str(stat.st_ino) and valid:
                 offset = int(prev_end)
-                # Inodes are reused; an offset mid-line did not come from this file.
                 if _at_line_start(f, offset):
                     start, reset = offset, False
-        # A tab that slept asks for more than we serve; fall back to the tail.
         truncated = stat.st_size - start > MAX_VIEW_BYTES
         if truncated:
             start, reset = stat.st_size - MAX_VIEW_BYTES, True
         f.seek(start)
-        # Bounded by the size this handle reported, not by concurrent appends.
         data = f.read(stat.st_size - start)
-        # The cap lands mid-record unless it happens to fall on a boundary.
         if truncated and not _at_line_start(f, start):
             newline = data.find(b"\n")
             if newline >= 0:
                 start += newline + 1
                 data = data[newline + 1 :]
-    # Mid-write, the tail is a fragment; it arrives whole on the next poll.
     end = data.rfind(b"\n")
     data = data[: end + 1] if end >= 0 else b""
 

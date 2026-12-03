@@ -142,8 +142,6 @@ class FetchXmltvCompletenessTests(TestCase):
         if content_length is not None:
             response.headers['content-length'] = str(content_length)
         response.iter_content = MagicMock(return_value=[body])
-        # Content-Length is the on-the-wire size; tell() reports that, which may
-        # differ from len(body) when Content-Encoding was decoded by requests.
         if wire_bytes is None:
             wire_bytes = content_length if content_length is not None else len(body)
         response.raw.tell = MagicMock(return_value=wire_bytes)
@@ -244,7 +242,6 @@ class FetchXmltvCompletenessTests(TestCase):
     @patch('apps.epg.tasks.send_epg_update')
     @patch('apps.epg.tasks.requests.get')
     def test_truncated_gzip_keeps_previous_cache(self, mock_get, _send):
-        # Valid gzip header/body that decompresses to truncated XML.
         truncated = b'<?xml version="1.0"?><tv><programme channel="a"><title>X'
         body = gzip.compress(truncated)
         mock_get.return_value = self._mock_response(body)

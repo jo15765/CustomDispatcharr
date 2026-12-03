@@ -5,7 +5,7 @@ export const getCategoryOptions = (categories, filters) => {
       .filter((cat) => {
         if (filters.type === 'movies') return cat.category_type === 'movie';
         if (filters.type === 'series') return cat.category_type === 'series';
-        return true; // 'all' shows all
+        return true;
       })
       .map((cat) => ({
         value: `${cat.name}|${cat.category_type}`,

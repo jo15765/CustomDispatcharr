@@ -23,11 +23,11 @@ const CreateChannelModal = ({
   rememberChoice,
   onRememberChoiceChange,
   onConfirm,
-  // Props for customizing the modal behavior
+
   isBulk = false,
   streamCount = 1,
   streamName = '',
-  // Channel profile props
+
   selectedProfileIds,
   onProfileIdsChange,
   channelProfiles = [],
@@ -36,11 +36,8 @@ const CreateChannelModal = ({
   const confirmLabel = isBulk ? 'Create Channels' : 'Create Channel';
   const numberingLabel = isBulk ? 'Numbering Mode' : 'Number Assignment';
 
-  // For bulk: use 'custom' mode, for single: use 'specific' mode
   const customModeValue = isBulk ? 'custom' : 'specific';
 
-  // Convert channel profiles to MultiSelect data format with groups
-  // Filter out the "All" profile (id '0') and add our own special options
   const profileOptions = [
     {
       group: 'Special',
@@ -60,19 +57,17 @@ const CreateChannelModal = ({
     },
   ];
 
-  // Handle profile selection with mutual exclusivity
   const handleProfileChange = (newValue) => {
     const lastSelected = newValue[newValue.length - 1];
 
-    // If 'all' or 'none' was just selected, clear everything else and keep only that
     if (lastSelected === 'all' || lastSelected === 'none') {
       onProfileIdsChange([lastSelected]);
     }
-    // If a specific profile was selected, remove 'all' and 'none'
+
     else if (newValue.includes('all') || newValue.includes('none')) {
       onProfileIdsChange(newValue.filter((v) => v !== 'all' && v !== 'none'));
     }
-    // Otherwise just update normally
+
     else {
       onProfileIdsChange(newValue);
     }

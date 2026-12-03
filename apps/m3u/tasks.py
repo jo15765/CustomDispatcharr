@@ -1,4 +1,3 @@
-# apps/m3u/tasks.py
 import logging
 import re
 import regex
@@ -43,7 +42,7 @@ from .utils import (
 
 logger = logging.getLogger(__name__)
 
-BATCH_SIZE = 1500  # Optimized batch size for threading
+BATCH_SIZE = 1500
 m3u_dir = os.path.join(settings.MEDIA_ROOT, "cached_m3u")
 
 _NON_TERMINAL_REFRESH_STATUSES = frozenset({
@@ -70,8 +69,6 @@ def _delete_channels_stopping_streams(channels):
             getattr(channel, "uuid", None) for channel in channel_list
         )
     except Exception as e:
-        # stop_channels is best-effort and normally never raises; never block
-        # the DB delete on proxy teardown failure.
         logger.warning("Failed stopping proxy sessions before channel delete: %s", e)
     channel_ids = [channel.id for channel in channel_list]
     Channel.objects.filter(id__in=channel_ids).delete()
@@ -204,7 +201,6 @@ def fetch_m3u_lines(account, use_cache=False):
     if account.server_url:
         if not use_cache or not os.path.exists(file_path):
             try:
-                # Try to get account-specific user agent first
                 user_agent = account.get_user_agent_string()
 
                 logger.debug(
@@ -213,37 +209,31 @@ def fetch_m3u_lines(account, use_cache=False):
                 headers = {"User-Agent": user_agent}
                 logger.info(f"Fetching from URL {account.server_url}")
 
-                # Set account status to FETCHING before starting download
                 account.status = M3UAccount.Status.FETCHING
                 account.last_message = "Starting download..."
                 account.save(update_fields=["status", "last_message"])
 
                 response = requests.get(
                     account.server_url, headers=headers, stream=True,
-                    timeout=(30, 60),  # 30s connect, 60s read between chunks
+                    timeout=(30, 60),
                 )
 
-                # Log the actual response details for debugging
                 logger.debug(f"HTTP Response: {response.status_code} from {account.server_url}")
                 logger.debug(f"Content-Type: {response.headers.get('content-type', 'Not specified')}")
                 logger.debug(f"Content-Length: {response.headers.get('content-length', 'Not specified')}")
                 logger.debug(f"Response headers: {dict(response.headers)}")
 
-                # Check if we've been redirected to a different URL
                 if hasattr(response, 'url') and response.url != account.server_url:
                     logger.warning(f"Request was redirected from {account.server_url} to {response.url}")
 
-                # Check for ANY non-success status code FIRST (before raise_for_status)
                 if response.status_code < 200 or response.status_code >= 300:
-                    # For error responses, read the content immediately (not streaming)
                     try:
-                        response_content = response.text[:1000]  # Capture up to 1000 characters
+                        response_content = response.text[:1000]
                         logger.error(f"Error response content: {response_content!r}")
                     except Exception as e:
                         logger.error(f"Could not read error response content: {e}")
                         response_content = "Could not read error response content"
 
-                    # Provide specific messages for known non-standard codes
                     if response.status_code == 884:
                         error_msg = f"Server returned HTTP 884 (authentication/authorization failure) from URL: {account.server_url}. Server message: {response_content}"
                     elif response.status_code >= 800:
@@ -271,7 +261,6 @@ def fetch_m3u_lines(account, use_cache=False):
                     )
                     return None, False
 
-                # Only call raise_for_status if we have a success code (this should not raise now)
                 response.raise_for_status()
 
                 total_size = int(response.headers.get("Content-Length", 0))
@@ -281,9 +270,6 @@ def fetch_m3u_lines(account, use_cache=False):
                 progress = 0
                 has_content = False
 
-                # Stream directly to a temp file to avoid holding the entire
-                # M3U in memory (large files can be 100MB+, which would use
-                # ~3x that in RAM in certain approaches).
                 temp_path = file_path + ".tmp"
                 try:
                     send_m3u_update(account.id, "downloading", 0)
@@ -296,14 +282,11 @@ def fetch_m3u_lines(account, use_cache=False):
                                 downloaded += len(chunk)
                                 elapsed_time = time.time() - start_time
 
-                                # Calculate download speed in KB/s
-                                speed = downloaded / elapsed_time / 1024  # in KB/s
+                                speed = downloaded / elapsed_time / 1024
 
-                                # Calculate progress percentage
                                 if total_size and total_size > 0:
                                     progress = (downloaded / total_size) * 100
 
-                                # Time remaining (in seconds)
                                 time_remaining = (
                                     (total_size - downloaded) / (speed * 1024)
                                     if speed > 0
@@ -314,7 +297,6 @@ def fetch_m3u_lines(account, use_cache=False):
                                 if current_time - last_update_time >= 0.5:
                                     last_update_time = current_time
                                     if progress > 0:
-                                        # Update the account's last_message with detailed progress info
                                         progress_msg = f"Downloading: {progress:.1f}% - {speed:.1f} KB/s - {time_remaining:.1f}s remaining"
                                         account.last_message = progress_msg
                                         account.save(update_fields=["last_message"])
@@ -329,7 +311,6 @@ def fetch_m3u_lines(account, use_cache=False):
                                             message=progress_msg,
                                         )
 
-                    # Check if we actually received any content
                     logger.info(f"Download completed. Has content: {has_content}, Content length: {downloaded} bytes")
                     if not has_content or downloaded == 0:
                         error_msg = f"Server responded successfully (HTTP {response.status_code}) but provided empty M3U file from URL: {account.server_url}"
@@ -345,36 +326,28 @@ def fetch_m3u_lines(account, use_cache=False):
                         )
                         return None, False
 
-                    # Validate the file by reading only the first portion from
-                    # disk — no need to load the entire file into memory just
-                    # to check the header.
-                    VALIDATION_READ_SIZE = 32768  # 32KB covers headers comfortably
+                    VALIDATION_READ_SIZE = 32768
                     try:
                         with open(temp_path, "rb") as vf:
                             head_bytes = vf.read(VALIDATION_READ_SIZE)
                         head_str = head_bytes.decode('utf-8', errors='ignore')
                         head_lines = head_str.strip().split('\n')
 
-                        # Count total lines efficiently without loading full file
                         with open(temp_path, "rb") as vf:
                             total_lines = sum(1 for _ in vf)
 
-                        # Log first few lines for debugging (be careful not to log too much)
                         preview_lines = head_lines[:5]
                         logger.info(f"Content preview (first 5 lines): {preview_lines}")
                         logger.info(f"Total lines in content: {total_lines}")
 
-                        # Check if it's a valid M3U file (should start with #EXTM3U or contain M3U-like content)
                         is_valid_m3u = False
 
-                        # First, check if this looks like an error response disguised as 200 OK
                         head_lower = head_str.lower()
                         if any(error_indicator in head_lower for error_indicator in [
                             '<html', '<!doctype html', 'error', 'not found', '404', '403', '500',
                             'access denied', 'unauthorized', 'forbidden', 'invalid', 'expired'
                         ]):
                             logger.warning(f"Content appears to be an error response disguised as HTTP 200: {head_str[:200]!r}")
-                            # Continue with M3U validation, but this gives us a clue
 
                         if head_lines and head_lines[0].strip().upper().startswith('#EXTM3U'):
                             is_valid_m3u = True
@@ -383,19 +356,15 @@ def fetch_m3u_lines(account, use_cache=False):
                             is_valid_m3u = True
                             logger.info("Content validated as M3U: contains #EXTINF entries")
                         elif any(line.strip().startswith('http') for line in head_lines):
-                            # Has HTTP URLs, might be a simple M3U without headers
                             is_valid_m3u = True
                             logger.info("Content validated as M3U: contains HTTP URLs")
                         elif any(line.strip().startswith(('rtsp', 'rtp', 'udp')) for line in head_lines):
-                            # Has RTSP/RTP/UDP URLs, might be a simple M3U without headers
                             is_valid_m3u = True
                             logger.info("Content validated as M3U: contains RTSP/RTP/UDP URLs")
 
                         if not is_valid_m3u:
-                            # Log what we actually received for debugging
                             logger.error(f"Invalid M3U content received. First 200 characters: {head_str[:200]!r}")
 
-                            # Try to provide more specific error messages based on content
                             if '<html' in head_lower or '<!doctype html' in head_lower:
                                 error_msg = f"Server returned HTML page instead of M3U file from URL: {account.server_url}. This usually indicates an error or authentication issue."
                             elif 'error' in head_lower or 'not found' in head_lower:
@@ -433,10 +402,8 @@ def fetch_m3u_lines(account, use_cache=False):
                         )
                         return None, False
 
-                    # Validation passed — promote temp file to final path
                     os.replace(temp_path, file_path)
 
-                    # Final update with 100% progress
                     dl_size = downloaded / 1024 / 1024
                     final_msg = f"Download complete. Size: {dl_size:.2f} MB, Time: {time.time() - start_time:.1f}s"
                     account.last_message = final_msg
@@ -444,21 +411,18 @@ def fetch_m3u_lines(account, use_cache=False):
                     send_m3u_update(account.id, "downloading", 100, message=final_msg)
 
                 finally:
-                    # Clean up temp file on any failure path
                     if os.path.exists(temp_path):
                         try:
                             os.remove(temp_path)
                         except OSError:
                             pass
             except requests.exceptions.HTTPError as e:
-                # Handle HTTP errors specifically with more context
                 status_code = e.response.status_code if e.response else "unknown"
 
-                # Try to capture the error response content
                 response_content = ""
                 if e.response:
                     try:
-                        response_content = e.response.text[:500]  # Limit to first 500 characters
+                        response_content = e.response.text[:500]
                         logger.error(f"HTTP error response content: {response_content!r}")
                     except Exception as content_error:
                         logger.error(f"Could not read HTTP error response content: {content_error}")
@@ -487,7 +451,6 @@ def fetch_m3u_lines(account, use_cache=False):
                 )
                 return None, False
             except requests.exceptions.RequestException as e:
-                # Handle other request errors (connection, timeout, etc.)
                 if "timeout" in str(e).lower():
                     error_msg = f"Timeout while fetching M3U file from URL: {account.server_url}"
                 elif "connection" in str(e).lower():
@@ -507,7 +470,6 @@ def fetch_m3u_lines(account, use_cache=False):
                 )
                 return None, False
             except Exception as e:
-                # Handle any other unexpected errors
                 error_msg = f"Unexpected error while fetching M3U file from URL: {account.server_url} - {str(e)}"
                 logger.error(error_msg)
                 _set_m3u_account_status(
@@ -521,7 +483,6 @@ def fetch_m3u_lines(account, use_cache=False):
                 )
                 return None, False
 
-        # Check if the file exists and is not empty (fallback check - should not happen with new validation)
         if not os.path.exists(file_path) or os.path.getsize(file_path) == 0:
             error_msg = f"M3U file is unexpectedly missing or empty after validation: {file_path}"
             logger.error(error_msg)
@@ -587,7 +548,6 @@ def fetch_m3u_lines(account, use_cache=False):
             )
             return None, False
 
-    # Neither server_url nor uploaded_file is available
     error_msg = "No M3U source available (missing URL and file)"
     logger.error(error_msg)
     _set_m3u_account_status(
@@ -625,8 +585,6 @@ def parse_extinf_line(line: str) -> dict:
         return None
     content = line[len("#EXTINF:") :].strip()
 
-    # Single pass: extract all attributes AND track the last attribute position.
-    # Keys are normalised to lowercase so downstream code can use plain dict.get()
     attrs = {}
     last_attr_end = 0
 
@@ -634,24 +592,18 @@ def parse_extinf_line(line: str) -> dict:
         attrs[match.group(1).lower()] = match.group(3)
         last_attr_end = match.end()
 
-    # Everything after the last attribute (skipping leading comma and whitespace) is the display name
     if last_attr_end > 0:
         remaining = content[last_attr_end:].strip()
-        # Remove leading comma if present
         if remaining.startswith(','):
             remaining = remaining[1:].strip()
         display_name = remaining
     else:
-        # No attributes found, try the old comma-split method as fallback
         parts = content.split(',', 1)
         if len(parts) == 2:
             display_name = parts[1].strip()
         else:
             display_name = content.strip()
 
-    # Per the base #EXTINF spec, the comma text is the canonical human-readable title.
-    # Fall back to tvc-guide-title, then tvg-name (which some providers use as an EPG key,
-    # not a display label), and finally the raw content if everything else is empty.
     name = display_name or attrs.get("tvc-guide-title") or attrs.get("tvg-name") or content.strip()
     return {"attributes": attrs, "display_name": display_name, "name": name}
 
@@ -694,19 +646,16 @@ def iter_m3u_entries(lines):
             parsed = parse_extinf_line(line)
             if parsed is None:
                 logger.warning(f"Line {line_num}: Failed to parse #EXTINF: {line[:200]}")
-            pending = parsed  # None if malformed; URL branch guards on `pending is not None`
+            pending = parsed
             pending_line_num = line_num
 
         elif line.startswith("#EXTGRP:"):
-            # Only apply when group-title is absent — explicit attribute wins.
             if pending is not None and "group-title" not in pending["attributes"]:
                 pending["attributes"]["group-title"] = line[len("#EXTGRP:"):].strip()
-            # else: #EXTGRP outside an entry, or group-title already set — silently skip
 
         elif line.startswith("#EXTVLCOPT:"):
             if pending is not None:
                 pending.setdefault("vlc_opts", []).append(line[len("#EXTVLCOPT:"):])
-            # else: #EXTVLCOPT outside an entry — silently skip
 
         elif pending is not None and line.startswith(("http", "rtsp", "rtp", "udp")):
             pending["url"] = normalize_stream_url(line) if line.startswith("udp") else line
@@ -714,7 +663,6 @@ def iter_m3u_entries(lines):
             pending = None
             pending_line_num = None
 
-        # else: unknown directive or bare content — skip, keeping pending intact
 
     if pending is not None:
         logger.warning(
@@ -756,8 +704,6 @@ def process_groups(account, groups, scan_start_time=None):
         groups: Dict of group names to custom properties
         scan_start_time: Timestamp when the scan started (for consistent last_seen marking)
     """
-    # Use scan_start_time if provided, otherwise current time
-    # This ensures consistency with stream processing and cleanup logic
     if scan_start_time is None:
         scan_start_time = timezone.now()
 
@@ -767,11 +713,9 @@ def process_groups(account, groups, scan_start_time=None):
     }
     logger.info(f"Currently {len(existing_groups)} existing groups")
 
-    # Check if we should auto-enable new groups based on account settings
     account_custom_props = ensure_custom_properties_dict(account.custom_properties)
     auto_enable_new_groups_live = account_custom_props.get("auto_enable_new_groups_live", True)
 
-    # Separate existing groups from groups that need to be created
     existing_group_objs = []
     groups_to_create = []
 
@@ -781,7 +725,6 @@ def process_groups(account, groups, scan_start_time=None):
         else:
             groups_to_create.append(ChannelGroup(name=group_name))
 
-    # Create new groups and fetch them back with IDs
     if groups_to_create:
         logger.info(f"Creating {len(groups_to_create)} new groups for account {account.id}")
         newly_created_group_objs = list(
@@ -793,10 +736,8 @@ def process_groups(account, groups, scan_start_time=None):
     else:
         newly_created_group_objs = []
 
-    # Combine all groups
     all_group_objs = existing_group_objs + newly_created_group_objs
 
-    # Get existing relationships for this account
     existing_relationships = _db_query_with_retry(
         lambda: {
             rel.channel_group.name: rel
@@ -815,26 +756,20 @@ def process_groups(account, groups, scan_start_time=None):
         custom_props = groups.get(group.name, {})
 
         if group.name in existing_relationships:
-            # Update existing relationship if xc_id has changed (preserve other custom properties)
             existing_rel = existing_relationships[group.name]
 
-            # Get existing custom properties (now JSONB, no need to parse)
             existing_custom_props = ensure_custom_properties_dict(
                 existing_rel.custom_properties
             )
 
-            # Get the new xc_id from groups data
             new_xc_id = custom_props.get("xc_id")
             existing_xc_id = existing_custom_props.get("xc_id")
 
-            # Only update if xc_id has changed
             if new_xc_id != existing_xc_id:
-                # Merge new xc_id with existing custom properties to preserve user settings
                 updated_custom_props = existing_custom_props.copy()
                 if new_xc_id is not None:
                     updated_custom_props["xc_id"] = new_xc_id
                 elif "xc_id" in updated_custom_props:
-                    # Remove xc_id if it's no longer provided (e.g., converting from XC to standard)
                     del updated_custom_props["xc_id"]
 
                 existing_rel.custom_properties = updated_custom_props
@@ -843,7 +778,6 @@ def process_groups(account, groups, scan_start_time=None):
                 relations_to_update.append(existing_rel)
                 logger.debug(f"Updated xc_id for group '{group.name}' from '{existing_xc_id}' to '{new_xc_id}' - account {account.id}")
             else:
-                # Update last_seen even if xc_id hasn't changed
                 if isinstance(existing_rel.custom_properties, str):
                     existing_rel.custom_properties = existing_custom_props
                 existing_rel.last_seen = scan_start_time
@@ -851,8 +785,6 @@ def process_groups(account, groups, scan_start_time=None):
                 relations_to_update.append(existing_rel)
                 logger.debug(f"xc_id unchanged for group '{group.name}' - account {account.id}")
         else:
-            # Create new relationship - this group is new to this M3U account
-            # Use the auto_enable setting to determine if it should start enabled
             if not auto_enable_new_groups_live:
                 logger.info(f"Group '{group.name}' is new to account {account.id} - creating relationship but DISABLED (auto_enable_new_groups_live=False)")
 
@@ -867,12 +799,10 @@ def process_groups(account, groups, scan_start_time=None):
                 )
             )
 
-    # Bulk create new relationships
     if relations_to_create:
         ChannelGroupM3UAccount.objects.bulk_create(relations_to_create, ignore_conflicts=True)
         logger.debug(f"Created {len(relations_to_create)} new group relationships for account {account.id}")
 
-    # Bulk update existing relationships
     if relations_to_update:
         ChannelGroupM3UAccount.objects.bulk_update(relations_to_update, ['custom_properties', 'last_seen', 'is_stale'])
         logger.info(f"Updated {len(relations_to_update)} existing group relationships for account {account.id}")
@@ -886,13 +816,11 @@ def cleanup_stale_group_relationships(account, scan_start_time):
     if account.locked and account.name == CUSTOM_M3U_ACCOUNT_NAME:
         return 0
 
-    # Calculate cutoff date for stale group relationships
     stale_cutoff = scan_start_time - timezone.timedelta(days=account.stale_stream_days)
     logger.info(
         f"Removing group relationships not seen since {stale_cutoff} for M3U account {account.id}"
     )
 
-    # Find stale relationships
     stale_relationships = ChannelGroupM3UAccount.objects.filter(
         m3u_account=account,
         last_seen__lt=stale_cutoff
@@ -907,27 +835,22 @@ def cleanup_stale_group_relationships(account, scan_start_time):
             f"{[rel.channel_group.name for rel in relations_to_delete]}"
         )
 
-        # Delete the stale relationships
         stale_relationships.delete()
 
-        # Check if any of the deleted relationships left groups with no remaining associations
         orphaned_group_ids = []
         for rel in relations_to_delete:
             group = rel.channel_group
 
-            # Check if this group has any remaining M3U account relationships
             remaining_m3u_relationships = ChannelGroupM3UAccount.objects.filter(
                 channel_group=group
             ).exists()
 
-            # Check if this group has any direct channels (not through M3U accounts)
             has_direct_channels = group.related_channels().exists()
 
             if not remaining_m3u_relationships and not has_direct_channels:
                 orphaned_group_ids.append(group.id)
                 logger.debug(f"Group '{group.name}' has no remaining associations and will be deleted")
 
-        # Delete truly orphaned groups
         if orphaned_group_ids:
             orphaned_groups = ChannelGroup.objects.filter(
                 id__in=orphaned_group_ids,
@@ -951,7 +874,6 @@ def collect_xc_streams(account_id, enabled_groups):
     all_streams = []
     filtered_count = 0
 
-    # Create a mapping from category_id to group info for filtering
     enabled_category_ids = {}
     for group_name, props in enabled_groups.items():
         if "xc_id" in props:
@@ -973,9 +895,8 @@ def collect_xc_streams(account_id, enabled_groups):
                 f"{xc_client.username}/{xc_client.password}/"
             )
 
-            # Fetch ALL live streams in a single API call (much more efficient)
             logger.info("Fetching ALL live streams from XC provider...")
-            all_xc_streams = xc_client.get_all_live_streams()  # Get all streams without category filter
+            all_xc_streams = xc_client.get_all_live_streams()
 
             if not all_xc_streams:
                 logger.warning("No live streams returned from XC provider")
@@ -983,7 +904,6 @@ def collect_xc_streams(account_id, enabled_groups):
 
             logger.info(f"Retrieved {len(all_xc_streams)} total live streams from provider")
 
-            # Filter streams based on enabled categories
             for stream in all_xc_streams:
                 category_id = str(stream.get("category_id", ""))
                 if category_id not in enabled_category_ids:
@@ -1029,7 +949,6 @@ def collect_xc_streams(account_id, enabled_groups):
                 })
                 filtered_count += 1
 
-            # Drop the full provider catalog before returning; only filtered rows are needed.
             del all_xc_streams
             gc.collect()
 
@@ -1119,7 +1038,6 @@ def _parse_batch_stream_counts(result):
 def process_xc_category_direct(account_id, batch, groups, hash_keys):
     from django.db import connections
 
-    # Ensure clean database connections for threading
     connections.close_all()
 
     account = M3UAccount.objects.select_related("user_agent").get(id=account_id)
@@ -1136,18 +1054,15 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
             account.password,
             account.get_user_agent_string(),
         ) as xc_client:
-            # Log the batch details to help with debugging
             logger.debug(f"Processing XC batch: {batch}")
 
             for group_name, props in batch.items():
-                # Check if we have a valid xc_id for this group
                 if "xc_id" not in props:
                     logger.error(
                         f"Missing xc_id for group {group_name} in batch {batch}"
                     )
                     continue
 
-                # Get actual group ID from the mapping
                 group_id = groups.get(group_name)
                 if not group_id:
                     logger.error(f"Group {group_name} not found in enabled groups")
@@ -1188,7 +1103,6 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
                         tvg_logo = stream.get("stream_icon", "")
                         group_title = group_name
                         stream_chno = stream.get("num")
-                        # Convert stream_chno to float if valid, otherwise None
                         if stream_chno is not None:
                             try:
                                 stream_chno = float(stream_chno)
@@ -1231,7 +1145,6 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
                     )
                     continue
 
-        # Process all found streams
         existing_streams = {
             s.stream_hash: s
             for s in Stream.objects.filter(stream_hash__in=stream_hashes.keys()).select_related('m3u_account').only(
@@ -1242,7 +1155,6 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
         for stream_hash, stream_props in stream_hashes.items():
             if stream_hash in existing_streams:
                 obj = existing_streams[stream_hash]
-                # Optimized field comparison for XC streams
                 changed = (
                     obj.name != stream_props["name"] or
                     obj.url != stream_props["url"] or
@@ -1261,7 +1173,7 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
                     for key, value in stream_props.items():
                         setattr(obj, key, value)
                     obj.last_seen = timezone.now()
-                    obj.updated_at = timezone.now()  # Update timestamp only for changed streams
+                    obj.updated_at = timezone.now()
                     obj.is_stale = False
                     streams_to_update.append(obj)
                 else:
@@ -1269,13 +1181,12 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
                     obj.is_stale = False
                     streams_to_touch.append(obj)
 
-                # Remove from existing_streams since we've processed it
                 del existing_streams[stream_hash]
             else:
                 stream_props["last_seen"] = timezone.now()
                 stream_props["updated_at"] = (
                     timezone.now()
-                )  # Set initial updated_at for new streams
+                )
                 stream_props["is_stale"] = False
                 streams_to_create.append(Stream(**stream_props))
 
@@ -1288,7 +1199,6 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
                     streams_to_update, streams_to_touch, batch_size=150,
                 )
 
-                # Update last_seen for any remaining existing streams that weren't processed
                 if len(existing_streams.keys()) > 0:
                     Stream.objects.bulk_update(existing_streams.values(), ["last_seen"])
         except Exception as e:
@@ -1307,10 +1217,8 @@ def process_xc_category_direct(account_id, batch, groups, hash_keys):
         logger.error(f"XC category processing error: {str(e)}")
         retval = f"Error processing XC batch: {str(e)}"
     finally:
-        # Clean up database connections for threading
         connections.close_all()
 
-    # Aggressive garbage collection
     del streams_to_create, streams_to_update, streams_to_touch, stream_hashes, existing_streams
     gc.collect()
 
@@ -1325,7 +1233,6 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
     """
     from django.db import connections
 
-    # Ensure clean database connections for threading
     connections.close_all()
 
     account = M3UAccount.objects.select_related("user_agent").get(id=account_id)
@@ -1376,14 +1283,12 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
                 logger.debug("Stream excluded by filter, skipping.")
                 continue
 
-            # Filter out disabled groups for this account
             if group_title not in groups:
                 logger.debug(
                     f"Skipping stream in disabled or excluded group: {group_title}"
                 )
                 continue
 
-            # Determine provider-specific fields first
             provider_stream_id = None
             channel_num = None
             account_type_for_hash = None
@@ -1403,7 +1308,6 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
                     except (ValueError, TypeError):
                         pass
             else:
-                # For standard M3U accounts, check for tvg-chno or channel-number
                 tvg_chno = get_case_insensitive_attr(stream_info["attributes"], "tvg-chno", None)
                 if tvg_chno is None:
                     tvg_chno = get_case_insensitive_attr(stream_info["attributes"], "channel-number", None)
@@ -1413,7 +1317,6 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
                     except (ValueError, TypeError):
                         pass
 
-            # Generate hash once with all parameters
             stream_hash = Stream.generate_hash_key(
                 name, url, tvg_id, hash_keys, m3u_id=account_id, group=group_title,
                 account_type=account_type_for_hash, stream_id=provider_stream_id
@@ -1465,7 +1368,6 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
     for stream_hash, stream_props in stream_hashes.items():
         if stream_hash in existing_streams:
             obj = existing_streams[stream_hash]
-            # Optimized field comparison
             changed = (
                 obj.name != stream_props["name"] or
                 obj.url != stream_props["url"] or
@@ -1502,7 +1404,6 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
             else:
                 streams_to_touch.append(obj)
         else:
-            # New stream
             stream_props["last_seen"] = timezone.now()
             stream_props["updated_at"] = timezone.now()
             stream_props["is_stale"] = False
@@ -1517,8 +1418,6 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
                 streams_to_update, streams_to_touch, batch_size=200,
             )
     except Exception as e:
-        # The batch rolled back, so none of its streams got a fresh last_seen;
-        # the refresh must not treat it as processed.
         logger.error(f"Bulk operation failed: {str(e)}")
         connections.close_all()
         raise
@@ -1532,10 +1431,8 @@ def process_m3u_batch_direct(account_id, batch, groups, hash_keys, compiled_filt
         )
     )
 
-    # Clean up database connections for threading
     connections.close_all()
 
-    # Free batch data structures (reference-counted deallocation)
     del streams_to_create, streams_to_update, streams_to_touch, stream_hashes, existing_streams
     gc.collect()
 
@@ -1644,7 +1541,7 @@ def _process_stream_batches_with_retry(
             except Exception as e:
                 logger.error(f"Error in {error_label} {batch_idx}: {str(e)}")
                 if result is None:
-                    completed_batches += 1  # Still count it to avoid hanging
+                    completed_batches += 1
                     failed_batches.append((batch_idx, batches[batch_idx]))
             finally:
                 batches[batch_idx] = None
@@ -1703,8 +1600,6 @@ def _delete_streams_by_ids(stream_ids):
             ChannelStream.objects.filter(stream_id__in=locked_ids)._raw_delete(using)
             Stream.objects.filter(id__in=locked_ids)._raw_delete(using)
             if affected_channel_ids:
-                # Same transaction as the deletes. retry_on_deadlock cannot run
-                # here; a deadlock aborts the batch and leaves streams in place.
                 rollup_catchup_for_channels(affected_channel_ids)
             deleted += len(locked_ids)
 
@@ -1721,20 +1616,17 @@ def cleanup_streams(account_id, scan_start_time=timezone.now):
         f"Found {len(existing_groups)} active groups for M3U account {account_id}"
     )
 
-    # Calculate cutoff date for stale streams
     stale_cutoff = scan_start_time - timezone.timedelta(days=account.stale_stream_days)
     logger.info(
         f"Removing streams not seen since {stale_cutoff} for M3U account {account_id}"
     )
 
-    # Streams that are not in active groups
     group_filtered_ids = list(
         Stream.objects.filter(m3u_account=account)
         .exclude(channel_group__in=existing_groups)
         .values_list("id", flat=True)
     )
 
-    # Streams that haven't been seen for longer than stale_stream_days
     stale_ids = list(
         Stream.objects.filter(
             m3u_account=account, last_seen__lt=stale_cutoff
@@ -1744,7 +1636,6 @@ def cleanup_streams(account_id, scan_start_time=timezone.now):
     deleted_count = len(group_filtered_ids)
     stale_count = len(stale_ids)
 
-    # A stream can match both filters; delete each id once.
     stream_ids = list(dict.fromkeys(group_filtered_ids + stale_ids))
     total_deleted = _delete_streams_by_ids(stream_ids)
 
@@ -1783,7 +1674,6 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
     groups = {"Default Group": {}}
 
     if account.account_type == M3UAccount.Types.XC:
-        # Log detailed information about the account
         logger.info(
             f"Processing XC account {account_id} with URL: {account.server_url}"
         )
@@ -1791,7 +1681,6 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
             f"Username: {account.username}, Has password: {'Yes' if account.password else 'No'}"
         )
 
-        # Validate required fields
         if not account.server_url:
             error_msg = "Missing server URL for Xtream Codes account"
             logger.error(error_msg)
@@ -1825,16 +1714,13 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
             return error_msg, None
 
         try:
-            # Ensure server URL is properly formatted
             server_url = account.server_url.rstrip("/")
             if not (
                 server_url.startswith("http://") or server_url.startswith("https://")
             ):
                 server_url = f"http://{server_url}"
 
-            # User agent handling - completely rewritten
             try:
-                # Debug the user agent issue
                 logger.debug(f"Getting user agent for account {account.id}")
                 user_agent_string = account.get_user_agent_string()
                 logger.debug(f"Final user agent string: {user_agent_string}")
@@ -1850,23 +1736,18 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
                 f"Creating XCClient with URL: {account.server_url}, Username: {account.username}, User-Agent: {user_agent_string}"
             )
 
-            # Create XCClient with explicit error handling
             try:
                 with XCClient(
                     account.server_url, account.username, account.password, user_agent_string
                 ) as xc_client:
                     logger.info(f"XCClient instance created successfully")
 
-                    # Queue async profile refresh task to run in background
-                    # This prevents any delay in the main refresh process
                     try:
                         logger.info(f"Queueing background profile refresh for account {account.name}")
                         refresh_account_profiles.delay(account.id)
                     except Exception as e:
                         logger.warning(f"Failed to queue profile refresh task: {str(e)}")
-                        # Don't fail the main refresh if profile refresh can't be queued
 
-                    # Get categories with detailed error handling
                     try:
                         logger.info(f"Getting live categories from XC server")
                         xc_categories = xc_client.get_live_categories()
@@ -1874,7 +1755,6 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
                             f"Found {len(xc_categories)} categories: {xc_categories}"
                         )
 
-                        # Validate response
                         if not isinstance(xc_categories, list):
                             error_msg = (
                                 f"Unexpected response from XC server: {xc_categories}"
@@ -1904,12 +1784,10 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
                                 "xc_id": cat_id,
                             }
                     except Exception as e:
-                        # Determine if this is an authentication error or category retrieval error
                         error_str = str(e).lower()
-                        # Check for authentication-related keywords or HTTP status codes commonly used for auth failures
                         is_auth_error = any(keyword in error_str for keyword in [
                             'auth', 'credential', 'login', 'unauthorized', 'forbidden',
-                            '401', '403', '512', '513'  # HTTP status codes: 401 Unauthorized, 403 Forbidden, 512-513 (non-standard auth failure)
+                            '401', '403', '512', '513'
                         ])
 
                         if is_auth_error:
@@ -1964,7 +1842,6 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
     else:
         source, success = fetch_m3u_lines(account, use_cache)
         if not success:
-            # If fetch failed, don't continue processing
             lock_renewer.stop()
             release_task_lock("refresh_m3u_account_groups", account_id)
             return account.last_message or f"Failed to fetch M3U data for account_id={account_id}.", None
@@ -2008,13 +1885,11 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
 
         logger.info(f"M3U parsing complete - Valid streams: {valid_stream_count}")
 
-        # Log group statistics
         logger.info(
             f"Found {len(groups)} groups in M3U file: {', '.join(list(groups.keys())[:20])}"
             + ("..." if len(groups) > 20 else "")
         )
 
-        # Cache processed data
         cache_path = os.path.join(m3u_dir, f"{account_id}.json")
         with open(cache_path, "w", encoding="utf-8") as f:
             json.dump(
@@ -2034,7 +1909,6 @@ def refresh_m3u_groups(account_id, use_cache=False, full_refresh=False, scan_sta
     release_task_lock("refresh_m3u_account_groups", account_id)
 
     if not full_refresh:
-        # Use update() instead of save() to avoid triggering signals
         M3UAccount.objects.filter(id=account_id).update(
             status=M3UAccount.Status.PENDING_SETUP,
             last_message="M3U groups loaded. Please select groups or refresh M3U to complete setup.",
@@ -2060,7 +1934,6 @@ def delete_m3u_refresh_task_by_id(account_id):
         task = None
         task_name = f"m3u_account-refresh-{account_id}"
 
-        # Look for task by name
         try:
             from django_celery_beat.models import PeriodicTask, IntervalSchedule
 
@@ -2070,14 +1943,11 @@ def delete_m3u_refresh_task_by_id(account_id):
             logger.warning(f"No PeriodicTask found with name {task_name}")
             return False
 
-        # Now delete the task and its interval
         if task:
-            # Store interval info before deleting the task
             interval_id = None
             if hasattr(task, "interval") and task.interval:
                 interval_id = task.interval.id
 
-                # Count how many TOTAL tasks use this interval (including this one)
                 tasks_with_same_interval = PeriodicTask.objects.filter(
                     interval_id=interval_id
                 ).count()
@@ -2085,13 +1955,10 @@ def delete_m3u_refresh_task_by_id(account_id):
                     f"Interval {interval_id} is used by {tasks_with_same_interval} tasks total"
                 )
 
-            # Delete the task first
             task_id = task.id
             task.delete()
             logger.debug(f"Successfully deleted periodic task {task_id}")
 
-            # Now check if we should delete the interval
-            # We only delete if it was the ONLY task using this interval
             if interval_id and tasks_with_same_interval == 1:
                 try:
                     interval = IntervalSchedule.objects.get(id=interval_id)
@@ -2161,7 +2028,6 @@ def _pick_target_number(
         chno = stream.stream_chno
         if chno is not None and chno not in used_numbers:
             return chno
-        # No usable provider number: fall back into the configured range.
         return _next_available_number(used_numbers, fallback_start, end=end_number)
     if mode == "next_available":
         return _next_available_number(used_numbers, 1)
@@ -2216,22 +2082,18 @@ def sync_auto_channels(account_id, scan_start_time=None):
     from django.utils import timezone
 
     channel_name_max_len = Channel._meta.get_field("name").max_length
-    # Per-call cap on the rename substitution; bounds catastrophic
-    # backtracking on a user-supplied pattern so it cannot hang the worker.
     rename_regex_timeout = 0.1
 
     try:
         account = M3UAccount.objects.select_related("user_agent").get(id=account_id)
         logger.info(f"Starting auto channel sync for M3U account {account.name}")
 
-        # Always use scan_start_time as the cutoff for last_seen
         if scan_start_time is not None:
             if isinstance(scan_start_time, str):
                 scan_start_time = timezone.datetime.fromisoformat(scan_start_time)
         else:
             scan_start_time = timezone.now()
 
-        # Get groups with auto sync enabled for this account
         auto_sync_groups = ChannelGroupM3UAccount.objects.filter(
             m3u_account=account, enabled=True, auto_channel_sync=True
         ).select_related("channel_group")
@@ -2240,23 +2102,11 @@ def sync_auto_channels(account_id, scan_start_time=None):
         channels_updated = 0
         channels_deleted = 0
         channels_failed = 0
-        # Per-failure context for the completion notification. Each entry
-        # carries a typed ``reason`` so the modal can group counts by
-        # cause; the cap keeps the WebSocket payload bounded but is sized
-        # generously to cover realistic multi-provider failure sets.
-        # Full per-stream detail still goes to ``logger.warning`` for
-        # power-user diagnostics regardless of the cap.
         failed_stream_details = []
         FAILURE_LOG_LIMIT = 1000
         rejected_logo_urls = set()
         rejected_logo = object()
 
-        # Group range reservations (start+end) are advisory and NOT seeded
-        # here: two groups with overlapping ranges must cooperate, so only
-        # actually-occupied numbers constrain assignment.
-        # Hidden auto-created channels stay in the seed because the renumber
-        # loop iterates current provider streams (which excludes hidden
-        # ones); excluding them here would let sync reclaim their numbers.
         used_numbers = set(
             Channel.objects.exclude(
                 auto_created=True,
@@ -2264,9 +2114,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 hidden_from_output=False,
             ).values_list("channel_number", flat=True)
         )
-        # Override pins are global reservations: effective_channel_number
-        # uses the override, so the picker must treat those numbers as
-        # taken or sync can produce duplicate effective channel numbers.
         from apps.channels.models import ChannelOverride
 
         used_numbers.update(
@@ -2279,13 +2126,10 @@ def sync_auto_channels(account_id, scan_start_time=None):
         for group_relation in auto_sync_groups:
             channel_group = group_relation.channel_group
             start_number = group_relation.auto_sync_channel_start or 1.0
-            # Optional upper bound; _next_available_number returns None when
-            # exhausted, which the per-stream loop converts to a failure.
             end_number = group_relation.auto_sync_channel_end
 
-            # Get force_dummy_epg, group_override, and regex patterns from group custom_properties
             group_custom_props = {}
-            force_dummy_epg = False  # Backward compatibility: legacy option to disable EPG
+            force_dummy_epg = False
             override_group_id = None
             name_regex_pattern = None
             name_replace_pattern = None
@@ -2296,9 +2140,9 @@ def sync_auto_channels(account_id, scan_start_time=None):
             channel_sort_reverse = False
             stream_profile_id = None
             custom_logo_id = None
-            custom_epg_id = None  # New option: select specific EPG source (takes priority over force_dummy_epg)
-            channel_numbering_mode = "fixed"  # Default mode
-            channel_numbering_fallback = 1  # Default fallback for provider mode
+            custom_epg_id = None
+            channel_numbering_mode = "fixed"
+            channel_numbering_fallback = 1
             group_custom_props = ensure_custom_properties_dict(
                 group_relation.custom_properties
             )
@@ -2328,7 +2172,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 group_custom_props.get("skip_channel_profile_memberships") is True
             )
 
-            # Determine which group to use for created channels
             target_group = channel_group
             if override_group_id:
                 try:
@@ -2345,18 +2188,12 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 f"Processing auto sync for group: {channel_group.name} (mode: {channel_numbering_mode}, start: {start_number})"
             )
 
-            # Get all current streams in this group for this M3U account, filter out stale streams
             current_streams = Stream.objects.filter(
                 m3u_account=account,
                 channel_group=channel_group,
                 last_seen__gte=scan_start_time,
             )
 
-            # Filter streams in Python using the same `regex` module as the
-            # preview API. This ensures auto-sync accepts the same patterns
-            # the user tested in the frontend (e.g. `(?)` as a no-op inline
-            # modifier), and avoids passing potentially incompatible syntax
-            # to PostgreSQL's regex engine.
             streams_is_list = False
             if name_match_regex:
                 try:
@@ -2368,8 +2205,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         f"Invalid name_match_regex '{name_match_regex}' for group '{channel_group.name}': {e}. Skipping name filter."
                     )
 
-            # Exclude regex runs after the include filter so the two
-            # compose: include narrows, exclude removes from what's left.
             if name_match_exclude_regex:
                 try:
                     exclude_re = regex.compile(name_match_exclude_regex, regex.IGNORECASE)
@@ -2380,7 +2215,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         f"Invalid name_match_exclude_regex '{name_match_exclude_regex}' for group '{channel_group.name}': {e}. Skipping exclude filter."
                     )
 
-            # --- APPLY CHANNEL SORT ORDER ---
             if channel_sort_order and channel_sort_order != "":
                 if channel_sort_order == "name":
                     if not streams_is_list:
@@ -2423,7 +2257,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         order_prefix = "-" if channel_sort_reverse else ""
                         current_streams = current_streams.order_by(f"{order_prefix}id")
             else:
-                # Provider order (default) - can still be reversed
                 if streams_is_list:
                     current_streams.sort(
                         key=lambda s: s.id,
@@ -2433,10 +2266,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     order_prefix = "-" if channel_sort_reverse else ""
                     current_streams = current_streams.order_by(f"{order_prefix}id")
 
-            # Scoped to this group so the loop below runs in O(group size).
-            # Multi-stream channels are deduped by channel_id so every
-            # stream_id maps to the same in-memory Channel instance and
-            # post-loop bulk_update writes the merged state.
             existing_channel_map = {}
             existing_channels_by_id = {}
             existing_channel_streams = (
@@ -2455,22 +2284,17 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     )
                     existing_channel_map[cs.stream_id] = canonical
 
-            # Track which streams we've processed
             processed_stream_ids = set()
 
-            # Check if we have streams - handle both QuerySet and list cases
             has_streams = (
                 len(current_streams) > 0
                 if streams_is_list
                 else current_streams.exists()
             )
 
-            # Bulk pre-fetch collapses N+1 Logo/EPGData lookups into a
-            # pair of in_bulk() calls.
             from apps.channels.models import Logo
             from apps.epg.models import EPGSource
 
-            # Resolve the group's custom EPG source once.
             custom_epg_source = None
             custom_dummy_epg_data = None
             if custom_epg_id:
@@ -2494,7 +2318,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         f"auto-match"
                     )
 
-            # Resolve the group's custom logo once.
             custom_logo = None
             if custom_logo_id:
                 try:
@@ -2508,11 +2331,8 @@ def sync_auto_channels(account_id, scan_start_time=None):
 
             logo_cache_by_url = {}
             epg_cache_by_tvg_id = {}
-            # URLs accepted by the group warmup below. Resolver trusts this
-            # set so valid streams do not re-encode/re-validate every hit.
             valid_logo_urls = set()
             if has_streams:
-                # Collect unique URLs / tvg_ids in one DB call each.
                 stream_iter = (
                     current_streams
                     if streams_is_list
@@ -2554,14 +2374,10 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 }
                 unique_tvg_ids.discard(None)
                 unique_tvg_ids.discard("")
-                # Skip the EPG cache when force_dummy_epg with no
-                # custom source override; the resolver always returns None.
                 want_epg_cache = unique_tvg_ids and (
                     not force_dummy_epg or custom_epg_id
                 )
                 if want_epg_cache:
-                    # Scope to the group's pinned source so foreign-source
-                    # tvg_id matches do not leak in.
                     epg_q = EPGData.objects.filter(tvg_id__in=unique_tvg_ids)
                     if (
                         custom_epg_source is not None
@@ -2600,8 +2416,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     logo_cache_by_url[url] = created
                     return created
 
-                # Rare: URL was not part of the group warmup. Keep the
-                # index-size guard before get_or_create.
                 validated_url = validate_logo_url(
                     url,
                     context=f"stream '{stream.name or 'Unknown'}'",
@@ -2648,9 +2462,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
 
             if not has_streams:
                 logger.debug(f"No streams found in group {channel_group.name}")
-                # No streams left in the group: drop the visible auto
-                # channels. Hidden channels are preserved so the hide
-                # flag survives temporary provider drops (event/PPV).
                 channels_to_delete = [
                     ch
                     for ch in existing_channel_map.values()
@@ -2664,7 +2475,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     )
                 continue
 
-            # Prepare profiles to assign to new channels
             from apps.channels.models import ChannelProfile, ChannelProfileMembership
 
             profiles_to_assign = []
@@ -2674,7 +2484,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     and isinstance(channel_profile_ids, list)
                     and len(channel_profile_ids) > 0
                 ):
-                    # Convert all to int (in case they're strings)
                     try:
                         profile_ids = [int(pid) for pid in channel_profile_ids]
                     except Exception:
@@ -2685,7 +2494,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 else:
                     profiles_to_assign = list(ChannelProfile.objects.all())
 
-            # Get stream profile to assign if specified
             from core.models import StreamProfile
             stream_profile_to_assign = None
             if stream_profile_id:
@@ -2702,9 +2510,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
 
             current_channel_number = start_number
 
-            # Renumber existing channels to match sort order. Compact
-            # mode skips this; the end-of-iteration pack is the source
-            # of truth and would overwrite the renumber.
             compact_mode = bool(group_custom_props.get("compact_numbering"))
             channels_to_renumber = []
             temp_channel_number = start_number
@@ -2722,16 +2527,11 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         end_number=end_number,
                     )
 
-                    # Range exhausted: leave the channel at its existing
-                    # number. The renumber pass is sort-optimization only;
-                    # no failure record needed.
                     if target_number is None:
-                        # Preserve the channel's current number in used_numbers
                         if channel.channel_number is not None:
                             used_numbers.add(channel.channel_number)
                         continue
 
-                    # Add this number to used_numbers so we don't reuse it in this batch
                     used_numbers.add(target_number)
 
                     if channel.channel_number != target_number:
@@ -2741,13 +2541,11 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             f"Will renumber channel '{channel.name}' to {target_number}"
                         )
 
-                    # Only increment temp_channel_number in fixed mode
                     if channel_numbering_mode == "fixed":
                         temp_channel_number += 1.0
-                        if temp_channel_number % 1 != 0:  # Has decimal
+                        if temp_channel_number % 1 != 0:
                             temp_channel_number = int(temp_channel_number) + 1.0
 
-            # Bulk update channel numbers if any need renumbering
             if channels_to_renumber:
                 Channel.objects.bulk_update(
                     channels_to_renumber, ["channel_number"], batch_size=500
@@ -2756,15 +2554,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     f"Renumbered {len(channels_to_renumber)} channels to maintain sort order"
                 )
 
-            # Range enforcement runs in fixed mode only: it is the one mode with
-            # a user-set [start, end]. Provider numbers are authoritative and
-            # next_available has no range, so their channels are never deleted
-            # for falling outside start/end.
-            #
-            # Channels outside the range are deleted (hidden ones preserved);
-            # the creation loop below re-adds the freed streams inside the range,
-            # so the net effect is a renumber, not a failure. Runs first so the
-            # freed slots are available.
             if end_number is not None and channel_numbering_mode == "fixed":
                 overflow_delete_ids = []
                 for stream_id, ch in list(existing_channel_map.items()):
@@ -2791,50 +2580,30 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         f"group '{channel_group.name}'"
                     )
 
-            # Reset channel number counter for processing new channels
             current_channel_number = start_number
 
-            # Per-channel changes are buffered and bulk_update'd once after the
-            # loop. update_fields is set explicitly so post_save signals only
-            # fire for receivers whose tracked field actually changed.
             existing_dirty_channels = []
             existing_dirty_ids = set()
             existing_dirty_field_set = set()
-            # Subset of channels whose epg_data actually changed in this
-            # pass. Used by the dispatcher below to fire the EPG parse
-            # task only for those, not for every channel in
-            # existing_dirty_channels.
             epg_dirty_channel_ids = set()
 
-            # New channels are buffered and bulk_create'd after the loop.
-            # bulk_create skips post_save, so the EPG parse task is dispatched
-            # once per unique epg_data_id below rather than per channel.
-            # Pairs are (Channel(), Stream) so the post-loop step can attach
-            # ChannelStream rows using the IDs Postgres returns.
             new_channels_pending = []
 
             for stream in current_streams:
                 processed_stream_ids.add(stream.id)
                 try:
-                    # Parse custom properties for additional info
                     stream_custom_props = stream.custom_properties or {}
                     tvc_guide_stationid = stream_custom_props.get("tvc-guide-stationid")
 
-                    # --- REGEX FIND/REPLACE LOGIC ---
                     original_name = stream.name
                     new_name = original_name
                     if name_regex_pattern is not None:
-                        # If replace is None, treat as empty string (remove match)
                         replace = (
                             name_replace_pattern
                             if name_replace_pattern is not None
                             else ""
                         )
                         try:
-                            # Use the regex module (not stdlib re) so rename
-                            # patterns match the JS-style semantics the UI
-                            # authors and the preview uses; the timeout bounds
-                            # catastrophic backtracking.
                             safe_replace_pattern = convert_js_numbered_backreferences(replace)
                             new_name = regex.sub(
                                 name_regex_pattern,
@@ -2848,24 +2617,11 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             )
                             new_name = original_name
 
-                    # Channel.name is bounded by the column length; a rename
-                    # that expands past it would otherwise fail the whole
-                    # bulk_create and abort the sync. Cap it so one overlong
-                    # result cannot break the batch, and so the preview (which
-                    # applies the same cap) stays faithful.
                     new_name = new_name[:channel_name_max_len]
 
-                    # Check if we already have a channel for this stream
                     existing_channel = existing_channel_map.get(stream.id)
 
                     if existing_channel:
-                        # Track only the fields that actually changed, so the
-                        # eventual UPDATE writes one column per change instead
-                        # of every column on every channel. The dirty list is
-                        # accumulated and bulk_update'd after the loop -
-                        # which avoids issuing an UPDATE per channel and
-                        # avoids firing the EPG post_save signal on saves
-                        # that didn't touch epg_data.
                         dirty_fields = []
 
                         if existing_channel.name != new_name:
@@ -2880,20 +2636,15 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             existing_channel.tvc_guide_stationid = tvc_guide_stationid
                             dirty_fields.append("tvc_guide_stationid")
 
-                        # The group override may direct sync to a different
-                        # ChannelGroup than the one currently on the row.
                         if existing_channel.channel_group_id != target_group.id:
                             existing_channel.channel_group = target_group
                             dirty_fields.append("channel_group")
 
-                        # Logo: custom group setting wins; otherwise stream logo
                         current_logo = (
                             custom_logo
                             if custom_logo_id and custom_logo is not None
                             else _resolve_logo_for_stream(stream)
                         )
-                        # A rejected provider value must not erase a valid
-                        # logo already assigned to an existing channel.
                         if current_logo is not rejected_logo:
                             current_logo_id = (
                                 current_logo.id if current_logo else None
@@ -2902,7 +2653,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                                 existing_channel.logo = current_logo
                                 dirty_fields.append("logo")
 
-                        # EPG: handled centrally by _resolve_epg_for_stream
                         current_epg_data = _resolve_epg_for_stream(stream)
                         current_epg_id = (
                             current_epg_data.id if current_epg_data else None
@@ -2913,7 +2663,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             if current_epg_id is not None:
                                 epg_dirty_channel_ids.add(existing_channel.id)
 
-                        # Stream profile: only set if group has one configured
                         if (
                             stream_profile_to_assign is not None
                             and existing_channel.stream_profile_id
@@ -2927,9 +2676,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             dirty_fields.append("is_radio")
 
                         if dirty_fields:
-                            # Multi-stream channels appear once per stream;
-                            # dedupe by id so bulk_update does not double-fire
-                            # and channels_updated does not double-count.
                             if existing_channel.id not in existing_dirty_ids:
                                 existing_dirty_channels.append(existing_channel)
                                 existing_dirty_ids.add(existing_channel.id)
@@ -2937,8 +2683,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             existing_dirty_field_set.update(dirty_fields)
 
                     else:
-                        # Range exhaustion is surfaced to the user via the
-                        # completion notification, not swallowed.
                         target_number = _pick_target_number(
                             channel_numbering_mode,
                             stream,
@@ -2966,11 +2710,8 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             processed_stream_ids.add(stream.id)
                             continue
 
-                        # Add this number to used_numbers
                         used_numbers.add(target_number)
 
-                        # Resolve every FK BEFORE the create call so the
-                        # initial INSERT carries the complete row.
                         new_logo = (
                             custom_logo
                             if custom_logo_id and custom_logo is not None
@@ -3000,10 +2741,9 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             )
                         )
 
-                    # Increment channel number for next iteration (only in fixed mode)
                     if channel_numbering_mode == "fixed":
                         current_channel_number += 1.0
-                        if current_channel_number % 1 != 0:  # Has decimal
+                        if current_channel_number % 1 != 0:
                             current_channel_number = int(current_channel_number) + 1.0
 
                 except Exception as e:
@@ -3021,10 +2761,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                         })
                     continue
 
-            # Bulk-create channels, then dependent rows using the IDs
-            # Postgres returns. bulk_create skips post_save, so the EPG
-            # parse task is dispatched explicitly per-epg_data_id below
-            # to avoid flooding Celery at scale.
             if new_channels_pending:
                 channel_objs = [pair[0] for pair in new_channels_pending]
                 streams_for_new = [pair[1] for pair in new_channels_pending]
@@ -3073,10 +2809,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     f"{len(unique_epg_ids)} unique EPG id(s)"
                 )
 
-            # bulk_update writes only the columns named in `fields` and
-            # bypasses post_save, so the EPG refresh signal cannot fire here.
-            # Dispatch one parse task per unique EPGData id when epg_data was
-            # in the dirty set, mirroring the new-channel path above.
             if existing_dirty_channels:
                 Channel.objects.bulk_update(
                     existing_dirty_channels,
@@ -3098,9 +2830,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 )
 
             if not skip_profile_memberships:
-                # Reconcile ChannelProfileMembership in two writes: one
-                # bulk_update for enable-flips, one bulk_create for missing
-                # rows. Avoids a per-channel save loop.
                 existing_channel_ids = [
                     c.id for c in existing_channel_map.values()
                 ]
@@ -3156,9 +2885,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                             f"{len(rows_to_create)} created)"
                         )
 
-            # Delete channels whose streams have all disappeared.
-            # Hidden channels are preserved so event/PPV holds across
-            # provider drops.
             channel_streams_in_group = {}
             for stream_id, channel in existing_channel_map.items():
                 channel_streams_in_group.setdefault(channel.id, []).append(
@@ -3180,9 +2906,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     f"Deleted {deleted_count} auto channels for removed streams"
                 )
 
-            # Compact-mode pack: hidden channels release their number and
-            # visible channels pack contiguously into [start, end]. Runs
-            # after create/update/delete so the channel set is stable.
             if compact_mode:
                 from apps.channels.compact_numbering import repack_group
 
@@ -3217,7 +2940,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                     f"{pack_result['failed']} failed"
                 )
 
-            # Release per-group working sets before the next group iteration.
             del (
                 current_streams,
                 logo_cache_by_url,
@@ -3228,11 +2950,6 @@ def sync_auto_channels(account_id, scan_start_time=None):
                 processed_stream_ids,
             )
 
-        # Cleanup mode read from account.custom_properties.orphan_channel_cleanup:
-        # "always" (default; key absent) removes every orphan auto channel;
-        # "preserve_customized" keeps those with a ChannelOverride row;
-        # "never" disables cleanup. Hidden channels are preserved across all
-        # modes so event/PPV channels that come and go are not silently lost.
         cleanup_mode = ensure_custom_properties_dict(account.custom_properties).get(
             "orphan_channel_cleanup", "always"
         )
@@ -3307,8 +3024,6 @@ def refresh_account_profiles(account_id):
 
         from apps.m3u.models import M3UAccountProfile
 
-        # select_related so M3UAccountProfile.save()'s account_type check
-        # (see model's exp_date sync) doesn't issue a query per profile.
         profiles = M3UAccountProfile.objects.filter(
             m3u_account=account,
             is_active=True
@@ -3318,14 +3033,12 @@ def refresh_account_profiles(account_id):
             logger.info(f"No active profiles found for account {account.name}")
             return f"No active profiles for account {account_id}"
 
-        # Get user agent for this account
         try:
             user_agent_string = account.get_user_agent_string()
         except Exception as e:
             user_agent_string = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
             logger.warning(f"Error getting user agent, using fallback: {str(e)}")
         logger.debug(f"Using user agent for profile refresh: {user_agent_string}")
-        # Get rate limiting delay from settings
         profile_delay = getattr(settings, 'XC_PROFILE_REFRESH_DELAY', 2.5)
 
         profiles_updated = 0
@@ -3335,34 +3048,28 @@ def refresh_account_profiles(account_id):
 
         for idx, profile in enumerate(profiles):
             try:
-                # Add delay between profiles to prevent rate limiting (except for first profile)
                 if idx > 0:
                     logger.info(f"Waiting {profile_delay}s before refreshing next profile to avoid rate limiting")
                     time.sleep(profile_delay)
 
-                # Get transformed credentials for this specific profile
                 profile_url, profile_username, profile_password = get_transformed_credentials(account, profile)
                 if not (profile_url and profile_username and profile_password):
                     profiles_failed += 1
                     continue
 
-                # Create a separate XC client for this profile's credentials
                 with XCClient(
                     profile_url,
                     profile_username,
                     profile_password,
                     user_agent_string
                 ) as profile_client:
-                    # Authenticate with this profile's credentials
                     if profile_client.authenticate():
-                        # Get account information specific to this profile's credentials
                         profile_account_info = profile_client.get_account_info()
                         if not isinstance(profile_account_info, dict):
                             raise TypeError(
                                 f"Unexpected account info type: {type(profile_account_info).__name__}"
                             )
 
-                        # Merge with existing custom_properties if they exist
                         profile.custom_properties = {
                             **ensure_custom_properties_dict(
                                 profile.custom_properties
@@ -3381,7 +3088,6 @@ def refresh_account_profiles(account_id):
                 profiles_failed += 1
                 logger.error(f"Failed to update account information for profile '{profile.name}': {str(profile_error)}")
                 _release_task_db_connection()
-                # Continue with other profiles even if one fails
 
         result_msg = f"Profile refresh complete for account {account.name}: {profiles_updated} updated, {profiles_failed} failed"
         logger.info(result_msg)
@@ -3418,7 +3124,6 @@ def refresh_account_info(profile_id):
             release_task_lock("refresh_account_info", profile_id)
             return f"Profile {profile_id} belongs to account {account.id} which is not an XtreamCodes account."
 
-        # Get transformed credentials using the helper function
         transformed_url, transformed_username, transformed_password = get_transformed_credentials(account, profile)
         if not (transformed_url and transformed_username and transformed_password):
             error_msg = (
@@ -3427,19 +3132,17 @@ def refresh_account_info(profile_id):
             release_task_lock("refresh_account_info", profile_id)
             return error_msg
 
-        # Initialize XtreamCodes client with extracted/transformed credentials
         client = XCClient(
             transformed_url,
             transformed_username,
             transformed_password,
             account.get_user_agent_string(),
-        )        # Authenticate and get account info
+        )
         auth_result = client.authenticate()
         if not auth_result:
             error_msg = f"Authentication failed for profile {profile.name} ({profile_id})"
             logger.error(error_msg)
 
-            # Send error notification to frontend via websocket
             send_websocket_update(
                 "updates",
                 "update",
@@ -3455,17 +3158,14 @@ def refresh_account_info(profile_id):
             release_task_lock("refresh_account_info", profile_id)
             return error_msg
 
-        # Get account information
         account_info = client.get_account_info()
 
-        # Update only this specific profile with the new account info
         profile.custom_properties = {
             **ensure_custom_properties_dict(profile.custom_properties),
             **account_info,
         }
         profile.save(update_fields=['custom_properties', 'exp_date'])
 
-        # Send success notification to frontend via websocket
         send_websocket_update(
             "updates",
             "update",
@@ -3521,9 +3221,6 @@ def refresh_single_m3u_account(account_id):
     if not acquire_task_lock("refresh_single_m3u_account", account_id):
         return f"Task already running for account_id={account_id}."
 
-    # Keep the lock alive while this long-running task is working.
-    # Without renewal, the 300s lock TTL can expire during large
-    # downloads/parses, allowing duplicate tasks to start.
     lock_renewer = TaskLockRenewer("refresh_single_m3u_account", account_id)
     lock_renewer.start()
 
@@ -3562,9 +3259,8 @@ def refresh_single_m3u_account(account_id):
 
 def _refresh_single_m3u_account_impl(account_id):
     """Implementation of M3U account refresh with guaranteed memory cleanup."""
-    # Record start time
-    refresh_start_timestamp = timezone.now()  # For the cleanup function
-    start_time = time.time()  # For tracking elapsed time as float
+    refresh_start_timestamp = timezone.now()
+    start_time = time.time()
     streams_created = 0
     streams_updated = 0
     streams_unchanged = 0
@@ -3577,7 +3273,6 @@ def _refresh_single_m3u_account_impl(account_id):
             logger.debug(f"Account {account_id} is not active, skipping.")
             return
 
-        # Set status to fetching and replace stale completion messages.
         _set_m3u_account_status(
             account_id,
             M3UAccount.Status.FETCHING,
@@ -3596,18 +3291,15 @@ def _refresh_single_m3u_account_impl(account_id):
                 len(compiled_stream_filters),
             )
 
-        # Check if VOD is enabled for this account
         vod_enabled = ensure_custom_properties_dict(account.custom_properties).get(
             'enable_vod', False
         )
 
     except M3UAccount.DoesNotExist:
-        # The M3U account doesn't exist, so delete the periodic task if it exists
         logger.warning(
             f"M3U account with ID {account_id} not found, but task was triggered. Cleaning up orphaned task."
         )
 
-        # Call the helper function to delete the task
         if delete_m3u_refresh_task_by_id(account_id):
             logger.info(
                 f"Successfully cleaned up orphaned task for M3U account {account_id}"
@@ -3617,7 +3309,6 @@ def _refresh_single_m3u_account_impl(account_id):
 
         return f"M3UAccount with ID={account_id} not found or inactive, task cleaned up"
 
-    # Fetch M3U lines and handle potential issues
     extinf_data = []
     groups = None
 
@@ -3629,14 +3320,12 @@ def _refresh_single_m3u_account_impl(account_id):
 
             extinf_data = data["extinf_data"]
             groups = data["groups"]
-            del data  # Free top-level dict; extinf_data/groups retain their references
+            del data
         except json.JSONDecodeError as e:
-            # Handle corrupted JSON file
             logger.error(
                 f"Error parsing cached M3U data for account {account_id}: {str(e)}"
             )
 
-            # Backup the corrupted file for potential analysis
             backup_path = f"{cache_path}.corrupted"
             try:
                 os.rename(cache_path, backup_path)
@@ -3646,7 +3335,6 @@ def _refresh_single_m3u_account_impl(account_id):
                     f"Failed to rename corrupted cache file: {str(rename_err)}"
                 )
 
-            # Reset the data to empty structures
             extinf_data = []
             groups = None
         except Exception as e:
@@ -3660,7 +3348,6 @@ def _refresh_single_m3u_account_impl(account_id):
             result = refresh_m3u_groups(account_id, full_refresh=True, scan_start_time=refresh_start_timestamp)
             logger.trace(f"refresh_m3u_groups result: {result}")
 
-            # Check for completely empty result or missing groups
             if not result or result[1] is None:
                 logger.error(
                     f"Failed to refresh M3U groups for account {account_id}: {result}"
@@ -3692,14 +3379,12 @@ def _refresh_single_m3u_account_impl(account_id):
 
             extinf_data, groups = result
 
-            # XC accounts can have empty extinf_data but valid groups
             try:
                 account = M3UAccount.objects.select_related("user_agent").get(id=account_id)
                 is_xc_account = account.account_type == M3UAccount.Types.XC
             except M3UAccount.DoesNotExist:
                 is_xc_account = False
 
-            # For XC accounts, empty extinf_data is normal at this stage
             if not extinf_data and not is_xc_account:
                 logger.error(f"No streams found for non-XC account {account_id}")
                 error_msg = "No streams found in M3U source"
@@ -3725,16 +3410,11 @@ def _refresh_single_m3u_account_impl(account_id):
             )
             return "Failed to update m3u account"
 
-    # Only proceed with parsing if we actually have data and no errors were encountered
-    # Get account type to handle XC accounts differently
     try:
         is_xc_account = account.account_type == M3UAccount.Types.XC
     except Exception:
         is_xc_account = False
 
-    # Modified validation logic for different account types.
-    # Empty non-XC streams already returned above; this covers missing groups
-    # and other empty-data cases without emitting a second m3u_error.
     if (not groups) or (not is_xc_account and not extinf_data):
         logger.error(f"No data to process for account {account_id}")
         error_msg = "No data available for processing"
@@ -3754,28 +3434,23 @@ def _refresh_single_m3u_account_impl(account_id):
             )
         return "Failed to update m3u account, no data available"
 
-    # Use this account's own hash key override when set, otherwise fall
-    # back to the global M3U Hash Key setting.
     hash_keys = account.get_effective_hash_keys()
 
     existing_groups = {
         group.name: group.id
         for group in ChannelGroup.objects.filter(
-            m3u_accounts__m3u_account=account,  # Filter by the M3UAccount
-            m3u_accounts__enabled=True,  # Filter by the enabled flag in the join table
+            m3u_accounts__m3u_account=account,
+            m3u_accounts__enabled=True,
         )
     }
 
     try:
-        # Set status to parsing
         account.status = M3UAccount.Status.PARSING
         account.save(update_fields=["status"])
 
-        # Commit any pending transactions before threading
         from django.db import transaction
         transaction.commit()
 
-        # Initialize stream counters
         streams_created = 0
         streams_updated = 0
         streams_unchanged = 0
@@ -3785,7 +3460,6 @@ def _refresh_single_m3u_account_impl(account_id):
             logger.debug(
                 f"Processing Standard account ({account_id}) with groups: {existing_groups}"
             )
-            # Break into batches and process with threading - use global batch size
             batches = [
                 extinf_data[i : i + BATCH_SIZE]
                 for i in range(0, len(extinf_data), BATCH_SIZE)
@@ -3793,7 +3467,6 @@ def _refresh_single_m3u_account_impl(account_id):
 
             logger.info(f"Processing {len(extinf_data)} streams in {len(batches)} thread batches")
 
-            # Use 2 threads for optimal database connection handling
             max_workers = min(2, len(batches))
             logger.debug(f"Using {max_workers} threads for processing")
 
@@ -3811,14 +3484,11 @@ def _refresh_single_m3u_account_impl(account_id):
 
             logger.info(f"Thread-based processing completed for account {account_id}")
 
-            # Parsed catalog is no longer needed; drop before stale cleanup / auto-sync.
             del extinf_data, batches
             gc.collect()
         else:
-            # For XC accounts, get the groups with their custom properties containing xc_id
             logger.debug(f"Processing XC account with groups: {existing_groups}")
 
-            # Get the ChannelGroupM3UAccount entries with their custom_properties
             channel_group_relationships = ChannelGroupM3UAccount.objects.filter(
                 m3u_account=account, enabled=True
             ).select_related("channel_group")
@@ -3828,7 +3498,6 @@ def _refresh_single_m3u_account_impl(account_id):
                 group_name = rel.channel_group.name
                 group_id = rel.channel_group.id
 
-                # Load the custom properties with the xc_id
                 custom_props = ensure_custom_properties_dict(rel.custom_properties)
                 if "xc_id" in custom_props:
                     filtered_groups[group_name] = {
@@ -3847,16 +3516,12 @@ def _refresh_single_m3u_account_impl(account_id):
                 f"Filtered {len(filtered_groups)} groups for processing: {filtered_groups}"
             )
 
-            # Collect all XC streams in a single API call and filter by enabled categories
             logger.info("Fetching all XC streams from provider and filtering by enabled categories...")
             all_xc_streams = collect_xc_streams(account_id, filtered_groups)
 
             del channel_group_relationships, filtered_groups
 
             if not all_xc_streams:
-                # Empty XC fetch (provider hiccup, fetch error, or no enabled
-                # category matched) must not fall through to stale-marking and
-                # auto-sync, which would delete the entire auto-created lineup.
                 logger.error(
                     f"No streams collected from XC provider for account "
                     f"{account_id}; aborting refresh to preserve the existing "
@@ -3873,7 +3538,6 @@ def _refresh_single_m3u_account_impl(account_id):
                 )
                 return "Failed to update m3u account, no streams returned from provider"
             else:
-                # Now batch by stream count (like standard M3U processing)
                 batches = [
                     all_xc_streams[i : i + BATCH_SIZE]
                     for i in range(0, len(all_xc_streams), BATCH_SIZE)
@@ -3881,10 +3545,8 @@ def _refresh_single_m3u_account_impl(account_id):
 
                 logger.info(f"Processing {len(all_xc_streams)} XC streams in {len(batches)} batches")
 
-                # Free the original list; batches hold independent sliced copies
                 del all_xc_streams
 
-                # Use threading for XC stream processing - now with consistent batch sizes
                 max_workers = min(4, len(batches))
                 logger.debug(f"Using {max_workers} threads for XC stream processing")
 
@@ -3908,8 +3570,6 @@ def _refresh_single_m3u_account_impl(account_id):
                 gc.collect()
 
         if failed_batch_count:
-            # Stale marking and auto-sync compare last_seen against this
-            # refresh, so they would treat the failed batches' streams as gone.
             logger.error(
                 f"{failed_batch_count} batch(es) failed for account {account_id}; "
                 f"skipping stale marking and cleanup for this incomplete refresh."
@@ -3925,7 +3585,6 @@ def _refresh_single_m3u_account_impl(account_id):
                 notify_error=True,
                 ws_error=error_msg,
             )
-            # Committed batches already changed Stream rows.
             try:
                 rollup_channel_catchup_fields(account_id)
             except Exception as e:
@@ -3936,36 +3595,29 @@ def _refresh_single_m3u_account_impl(account_id):
             invalidate_output_caches_after_m3u_refresh()
             return "Failed to update m3u account, one or more batches failed to process"
 
-        # Ensure all database transactions are committed before cleanup
         logger.info(
             f"All thread processing completed, ensuring DB transactions are committed before cleanup"
         )
-        # Force a simple DB query to ensure connection sync
         Stream.objects.filter(
             id=-1
-        ).exists()  # This will never find anything but ensures DB sync
+        ).exists()
 
-        # Mark streams that weren't seen in this refresh as stale (pending deletion)
         streams_stale = Stream.objects.filter(
             m3u_account=account,
             last_seen__lt=refresh_start_timestamp
         ).update(is_stale=True)
         logger.info(f"Marked {streams_stale} streams as stale for account {account_id}")
 
-        # Mark group relationships that weren't seen in this refresh as stale (pending deletion)
         stale_group_count = ChannelGroupM3UAccount.objects.filter(
             m3u_account=account,
             last_seen__lt=refresh_start_timestamp
         ).update(is_stale=True)
         logger.info(f"Marked {stale_group_count} group relationships as stale for account {account_id}")
 
-        # Now run cleanup
         streams_deleted = cleanup_streams(account_id, refresh_start_timestamp)
 
-        # Cleanup stale group relationships (follows same retention policy as streams)
         cleanup_stale_group_relationships(account, refresh_start_timestamp)
 
-        # Run auto channel sync after successful refresh
         auto_sync_message = ""
         auto_sync_result = {}
         try:
@@ -4006,13 +3658,10 @@ def _refresh_single_m3u_account_impl(account_id):
         except Exception as e:
             logger.error(f"Error rolling up catch-up fields for account {account_id}: {str(e)}")
 
-        # Calculate elapsed time
         elapsed_time = time.time() - start_time
 
-        # Calculate total streams processed
         streams_processed = streams_created + streams_updated + streams_unchanged
 
-        # Set status to success and update timestamp BEFORE sending the final update
         account.status = M3UAccount.Status.SUCCESS
         account.last_message = (
             f"Processing completed in {elapsed_time:.1f} seconds. "
@@ -4023,15 +3672,11 @@ def _refresh_single_m3u_account_impl(account_id):
         account.updated_at = timezone.now()
         account.save(update_fields=["status", "last_message", "updated_at"])
 
-        # Streams / auto-synced channels may have changed names, numbers,
-        # logos, or membership. Clear M3U playlist cache and XMLTV channel
-        # list cache so clients do not keep the pre-refresh snapshot.
         from apps.output.streaming_chunk_cache import (
             invalidate_output_caches_after_m3u_refresh,
         )
         invalidate_output_caches_after_m3u_refresh()
 
-        # Log system event for M3U refresh
         log_system_event(
             event_type='m3u_refresh',
             account_name=account.name,
@@ -4043,12 +3688,11 @@ def _refresh_single_m3u_account_impl(account_id):
             total_processed=streams_processed,
         )
 
-        # Send final update with complete metrics and explicitly include success status
         send_m3u_update(
             account_id,
             "parsing",
             100,
-            status="success",  # Explicitly set status to success
+            status="success",
             elapsed_time=elapsed_time,
             time_remaining=0,
             streams_processed=streams_processed,
@@ -4056,9 +3700,6 @@ def _refresh_single_m3u_account_impl(account_id):
             streams_updated=streams_updated,
             streams_stale=streams_stale,
             streams_deleted=streams_deleted,
-            # Structured auto-sync counts so the frontend can render a
-            # warning card when anything failed, without parsing the
-            # free-text last_message.
             channels_created=auto_sync_result.get("channels_created", 0),
             channels_updated=auto_sync_result.get("channels_updated", 0),
             channels_deleted=auto_sync_result.get("channels_deleted", 0),
@@ -4070,7 +3711,6 @@ def _refresh_single_m3u_account_impl(account_id):
         del auto_sync_result
         gc.collect()
 
-        # Trigger VOD refresh if enabled and account is XtreamCodes type
         if vod_enabled and account.account_type == M3UAccount.Types.XC:
             logger.info(f"VOD is enabled for account {account_id}, triggering VOD refresh")
             try:
@@ -4084,7 +3724,6 @@ def _refresh_single_m3u_account_impl(account_id):
         logger.error(f"Error processing M3U for account {account_id}: {str(e)}")
         raise
     finally:
-        # Free large data structures regardless of success or failure
         if 'existing_groups' in locals():
             del existing_groups
         if 'extinf_data' in locals():
@@ -4106,7 +3745,6 @@ def _refresh_single_m3u_account_impl(account_id):
 
         gc.collect()
 
-        # Remove cache file after processing (success or failure)
         cache_path = os.path.join(m3u_dir, f"{account_id}.json")
         try:
             os.remove(cache_path)
@@ -4117,7 +3755,6 @@ def _refresh_single_m3u_account_impl(account_id):
 
 
 def send_m3u_update(account_id, action, progress, **kwargs):
-    # Start with the base data dictionary
     data = {
         "progress": progress,
         "type": "m3u_refresh",
@@ -4125,8 +3762,6 @@ def send_m3u_update(account_id, action, progress, **kwargs):
         "action": action,
     }
 
-    # Only fetch the account when we actually need to fill in missing fields.
-    # Many callers in tight loops already pass status/message; skip the DB hit then.
     if "status" not in kwargs or "message" not in kwargs:
         try:
             account = M3UAccount.objects.only("status", "last_message").get(id=account_id)
@@ -4137,11 +3772,9 @@ def send_m3u_update(account_id, action, progress, **kwargs):
         except Exception:
             pass
 
-    # Add the additional key-value pairs from kwargs
     data.update(kwargs)
     send_websocket_update("updates", "update", data, collect_garbage=False)
 
-    # Explicitly clear data reference to help garbage collection
     data = None
 
 
@@ -4167,7 +3800,6 @@ def evaluate_profile_expiration_notification(profile):
     expired_key = f"xc-exp-expired-{profile.id}"
 
     if exp <= now:
-        # Already expired — delete warning, create/update expired notification
         deleted_warning = list(
             SystemNotification.objects.filter(notification_key=warning_key)
             .values_list("notification_key", flat=True)
@@ -4202,7 +3834,6 @@ def evaluate_profile_expiration_notification(profile):
         return expired_key
 
     elif exp <= warning_threshold:
-        # Expiring within 7 days — delete expired notification, create/update warning
         deleted_expired = list(
             SystemNotification.objects.filter(notification_key=expired_key)
             .values_list("notification_key", flat=True)
@@ -4245,7 +3876,6 @@ def evaluate_profile_expiration_notification(profile):
         return warning_key
 
     else:
-        # Not expiring soon — delete any stale notifications
         deleted_keys = list(
             SystemNotification.objects.filter(
                 notification_key__in=[warning_key, expired_key]
@@ -4271,7 +3901,6 @@ def check_account_expirations():
     from core.models import SystemNotification
     from core.utils import send_notification_dismissed
 
-    # Find all active profiles with an exp_date that is set
     expiring_profiles = (
         M3UAccountProfile.objects.filter(
             m3u_account__is_active=True,
@@ -4288,7 +3917,6 @@ def check_account_expirations():
         if active_key:
             active_notification_keys.add(active_key)
 
-    # Delete stale notifications for profiles whose expiration was extended
     stale = SystemNotification.objects.filter(
         is_active=True,
     ).filter(

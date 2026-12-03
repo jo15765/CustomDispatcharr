@@ -10,10 +10,6 @@ import {
   getLogoOptions,
 } from '../../../utils/tables/ChannelsTableUtils.js';
 
-// Surfaces server-side validation failures so the user knows the
-// inline edit was rejected (otherwise the cell silently reverts).
-// Exported so unit tests can verify the message composition without
-// mounting the component.
 export const notifyInlineSaveError = (columnId, error) => {
   const detail =
     error?.body?.detail ||
@@ -29,12 +25,10 @@ export const notifyInlineSaveError = (columnId, error) => {
   });
 };
 
-// Lightweight wrapper that only renders full editable cell when unlocked
-// This prevents 250+ heavy component instances when table is locked
 const EditableCellWrapper = memo(
   ({ children, getValue, isUnlocked, renderLocked }) => {
     if (!isUnlocked) {
-      // Render lightweight locked view
+
       return renderLocked ? (
         renderLocked(getValue())
       ) : (
@@ -50,17 +44,15 @@ const EditableCellWrapper = memo(
         </Box>
       );
     }
-    // Only render heavy component when unlocked
+
     return children;
   }
 );
 
-// Editable text cell
 export const EditableTextCell = ({ row, column, getValue }) => {
   const isUnlocked = useChannelsTableStore((s) => s.isUnlocked);
   const [isFocused, setIsFocused] = useState(false);
 
-  // When locked or not focused, show simple display
   if (!isUnlocked || !isFocused) {
     return (
       <Box
@@ -78,7 +70,6 @@ export const EditableTextCell = ({ row, column, getValue }) => {
     );
   }
 
-  // Only mount heavy component when actually editing
   return (
     <EditableTextCellInner
       row={row}
@@ -89,7 +80,6 @@ export const EditableTextCell = ({ row, column, getValue }) => {
   );
 };
 
-// Inner component with all the editing logic - only rendered when focused
 const EditableTextCellInner = ({ row, column, getValue, onBlur }) => {
   const initialValue = getValue() || '';
   const [value, setValue] = useState(initialValue);
@@ -107,7 +97,7 @@ const EditableTextCellInner = ({ row, column, getValue, onBlur }) => {
 
   const saveValue = useCallback(
     async (newValue) => {
-      // Don't save if not mounted or value hasn't changed
+
       if (!isMounted.current || newValue === previousValue.current) {
         return;
       }
@@ -118,13 +108,11 @@ const EditableTextCellInner = ({ row, column, getValue, onBlur }) => {
         );
         previousValue.current = newValue;
 
-        // Update the table store to reflect the change
         if (response) {
           useChannelsTableStore.getState().updateChannel(response);
         }
       } catch (error) {
-        // Surface server-side errors (e.g. max_length=512, validator
-        // rejection) so the user knows the change was not saved.
+
         notifyInlineSaveError(column.id, error);
         setValue(previousValue.current || '');
       }
@@ -147,12 +135,10 @@ const EditableTextCellInner = ({ row, column, getValue, onBlur }) => {
     const newValue = e.currentTarget.value;
     setValue(newValue);
 
-    // Clear existing timer
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
 
-    // Set new timer
     debounceTimer.current = setTimeout(() => {
       saveValue(newValue);
     }, 500);
@@ -187,7 +173,6 @@ const EditableTextCellInner = ({ row, column, getValue, onBlur }) => {
   );
 };
 
-// Editable number cell
 export const EditableNumberCell = ({ row, column, getValue }) => {
   const isUnlocked = useChannelsTableStore((s) => s.isUnlocked);
   const [isFocused, setIsFocused] = useState(false);
@@ -200,7 +185,6 @@ export const EditableNumberCell = ({ row, column, getValue }) => {
         : value
       : '';
 
-  // When locked or not focused, show simple display
   if (!isUnlocked || !isFocused) {
     return (
       <Box
@@ -227,7 +211,6 @@ export const EditableNumberCell = ({ row, column, getValue }) => {
   );
 };
 
-// Inner component with all the editing logic - only rendered when focused
 const EditableNumberCellInner = ({ row, column, getValue, onBlur }) => {
   const initialValue = getValue();
   const [value, setValue] = useState(initialValue);
@@ -244,17 +227,16 @@ const EditableNumberCellInner = ({ row, column, getValue, onBlur }) => {
 
   const saveValue = useCallback(
     async (newValue) => {
-      // Don't save if not mounted or value hasn't changed
+
       if (!isMounted.current || newValue === previousValue.current) {
         return;
       }
 
-      // For channel_number, don't save null/undefined values
       if (
         column.id === 'channel_number' &&
         (newValue === null || newValue === undefined || newValue === '')
       ) {
-        // Revert to previous value
+
         setValue(previousValue.current);
         return;
       }
@@ -265,19 +247,16 @@ const EditableNumberCellInner = ({ row, column, getValue, onBlur }) => {
         );
         previousValue.current = newValue;
 
-        // Update the table store to reflect the change
         if (response) {
           useChannelsTableStore.getState().updateChannel(response);
 
-          // If channel_number was changed, refetch to reorder the table
           if (column.id === 'channel_number') {
             await requeryChannels();
             onBlur();
           }
         }
       } catch (error) {
-        // Surface server-side errors (channel_number out-of-range,
-        // collision, etc.) so the user knows the change was not saved.
+
         notifyInlineSaveError(column.id, error);
         setValue(previousValue.current);
       }
@@ -323,14 +302,12 @@ const EditableNumberCellInner = ({ row, column, getValue, onBlur }) => {
   );
 };
 
-// Editable select cell for groups
 export const EditableGroupCell = ({ row, channelGroups }) => {
   const isUnlocked = useChannelsTableStore((s) => s.isUnlocked);
   const [isFocused, setIsFocused] = useState(false);
   const groupId = row.original.channel_group_id;
   const groupName = channelGroups[groupId]?.name || '';
 
-  // Show simple display when locked OR when unlocked but not focused
   if (!isUnlocked || !isFocused) {
     return (
       <Box
@@ -359,7 +336,6 @@ export const EditableGroupCell = ({ row, channelGroups }) => {
   );
 };
 
-// Inner component with all the editing logic - only rendered when focused
 const EditableGroupCellInner = ({
   row,
   channelGroups,
@@ -372,7 +348,7 @@ const EditableGroupCellInner = ({
 
   const saveValue = useCallback(
     async (newGroupId) => {
-      // Don't save if value hasn't changed
+
       if (String(newGroupId) === String(previousGroupId.current)) {
         return;
       }
@@ -387,7 +363,6 @@ const EditableGroupCellInner = ({
         );
         previousGroupId.current = newGroupId;
 
-        // Update the table store to reflect the change
         if (response) {
           useChannelsTableStore.getState().updateChannel(response);
         }
@@ -436,7 +411,6 @@ const EditableGroupCellInner = ({
   );
 };
 
-// Editable select cell for EPG
 export const EditableEPGCell = ({
   row,
   getValue,
@@ -448,7 +422,6 @@ export const EditableEPGCell = ({
   const [isFocused, setIsFocused] = useState(false);
   const epgDataId = getValue();
 
-  // Format display text - needed for both locked and unlocked states
   const epgObj = epgDataId ? tvgsById[epgDataId] : null;
   const tvgId = epgObj?.tvg_id;
   const epgName =
@@ -462,17 +435,14 @@ export const EditableEPGCell = ({
         ? epgObj.name
         : 'Not Assigned';
 
-  // Show skeleton while EPG data is loading (only if channel has an EPG assignment)
   const isEpgDataPending = epgDataId && !epgObj && !tvgsLoaded;
 
-  // Build tooltip content
   const tooltip = epgObj
     ? `${epgName ? `EPG Name: ${epgName}\n` : ''}${epgObj.name ? `TVG Name: ${epgObj.name}\n` : ''}${tvgId ? `TVG-ID: ${tvgId}` : ''}`.trim()
     : '';
 
-  // Show simple display when locked OR when unlocked but not focused
   if (!isUnlocked || !isFocused) {
-    // If loading EPG data, show skeleton
+
     if (isEpgDataPending) {
       return (
         <Box
@@ -533,7 +503,6 @@ export const EditableEPGCell = ({
   );
 };
 
-// Inner component with all the editing logic - only rendered when focused
 const EditableEPGCellInner = ({
   row,
   tvgsById,
@@ -547,7 +516,7 @@ const EditableEPGCellInner = ({
 
   const saveValue = useCallback(
     async (newEpgDataId) => {
-      // Don't save if value hasn't changed
+
       if (String(newEpgDataId) === String(previousEpgDataId.current)) {
         return;
       }
@@ -562,7 +531,6 @@ const EditableEPGCellInner = ({
         );
         previousEpgDataId.current = newEpgDataId;
 
-        // Update the table store to reflect the change
         if (response) {
           useChannelsTableStore.getState().updateChannel(response);
         }
@@ -580,7 +548,6 @@ const EditableEPGCellInner = ({
     onBlur();
   };
 
-  // Build EPG options
   const epgOptions = useMemo(() => {
     return getEpgOptions(tvgsById, epgs);
   }, [tvgsById, epgs]);
@@ -611,7 +578,6 @@ const EditableEPGCellInner = ({
   );
 };
 
-// Editable cell for Logo selection
 export const EditableLogoCell = ({
   row,
   getValue,
@@ -624,13 +590,12 @@ export const EditableLogoCell = ({
 
   const handleClick = () => {
     if (isUnlocked) {
-      // Ensure logos are loaded when user tries to edit
+
       ensureLogosLoaded?.();
       setIsFocused(true);
     }
   };
 
-  // Show simple display when locked OR when unlocked but not focused
   if (!isUnlocked || !isFocused) {
     return (
       <Box
@@ -664,16 +629,15 @@ export const EditableLogoCell = ({
   );
 };
 
-// Inner component with all the editing logic - only rendered when focused
 const EditableLogoCellInner = ({ row, logoId, onBlur }) => {
-  // Subscribe directly to the logos store so we get updates when logos load
+
   const channelLogos = useLogosStore((s) => s.channelLogos);
   const previousLogoId = useRef(logoId);
   const [searchValue, setSearchValue] = useState('');
 
   const saveValue = useCallback(
     async (newLogoId) => {
-      // Don't save if value hasn't changed
+
       if (String(newLogoId) === String(previousLogoId.current)) {
         return;
       }
@@ -688,7 +652,6 @@ const EditableLogoCellInner = ({ row, logoId, onBlur }) => {
         );
         previousLogoId.current = newLogoId;
 
-        // Update the table store to reflect the change
         if (response) {
           useChannelsTableStore.getState().updateChannel(response);
         }
@@ -706,16 +669,13 @@ const EditableLogoCellInner = ({ row, logoId, onBlur }) => {
     onBlur();
   };
 
-  // Build logo options with logo data
   const logoOptions = useMemo(() => {
     return getLogoOptions(channelLogos);
   }, [channelLogos]);
 
-  // Get display text for the current logo
   const displayText =
     logoId && channelLogos[logoId] ? channelLogos[logoId].name : 'Default';
 
-  // Custom option renderer to show logo images
   const renderOption = ({ option }) => {
     if (option.value === 'null') {
       return <div style={{ padding: '8px 12px' }}>Default</div>;

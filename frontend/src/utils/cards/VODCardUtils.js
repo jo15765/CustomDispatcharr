@@ -12,5 +12,4 @@ export const getSeasonLabel = (vod) => {
     : '';
 };
 
-/** Prefer proxied cache_url for VOD posters; fall back to the raw provider URL. */
 export const vodLogoSrc = (logo) => logo?.cache_url || logo?.url || null;

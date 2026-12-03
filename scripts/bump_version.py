@@ -11,7 +11,6 @@ def bump_version(version_type='patch'):
     version_file = Path(__file__).parent.parent / "version.py"
     content = version_file.read_text()
 
-    # Extract version
     version_match = re.search(r"__version__ = '(\d+)\.(\d+)\.(\d+)'", content)
     if not version_match:
         print("Could not find version number in version.py")
@@ -19,7 +18,6 @@ def bump_version(version_type='patch'):
 
     major, minor, patch = map(int, version_match.groups())
 
-    # Update version based on type
     if version_type == 'major':
         major += 1
         minor = 0
@@ -27,19 +25,17 @@ def bump_version(version_type='patch'):
     elif version_type == 'minor':
         minor += 1
         patch = 0
-    else:  # patch
+    else:
         patch += 1
 
     new_version = f"{major}.{minor}.{patch}"
 
-    # Update version in file
     new_content = re.sub(
         r"__version__ = '\d+\.\d+\.\d+'",
         f"__version__ = '{new_version}'",
         content
     )
 
-    # Reset build number
     new_content = re.sub(
         r"__build__ = '\d+'",
         "__build__ = '0'",

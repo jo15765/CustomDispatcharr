@@ -16,9 +16,6 @@ from apps.proxy.live_proxy.redis_keys import RedisKeys
 from apps.proxy.live_proxy.input.manager import StreamManager
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 CHANNEL_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -31,7 +28,7 @@ def _make_stream_manager(tried_stream_ids=None, max_retries=3):
     sm.worker_id = "worker-1"
     sm.max_retries = max_retries
     sm.tried_stream_ids = tried_stream_ids if tried_stream_ids is not None else set()
-    sm.running = False  # while-loop exits immediately
+    sm.running = False
     sm.connected = False
     sm.transcode_process_active = False
     sm._buffer_check_timers = []
@@ -65,7 +62,6 @@ def _run_finally_block(sm, owner_value, current_state):
     """
     redis = sm.buffer.redis_client
 
-    # Mock the owner key GET — the finally block calls redis.get(owner_key)
     def get_side_effect(key):
         if "owner" in key:
             return owner_value
@@ -73,13 +69,11 @@ def _run_finally_block(sm, owner_value, current_state):
 
     redis.get.side_effect = get_side_effect
 
-    # Mock hget for state field lookup in the PRE_ACTIVE guard
     if current_state is not None:
         redis.hget.return_value = current_state.encode('utf-8')
     else:
         redis.hget.return_value = None
 
-    # Reset hset so we can detect whether ERROR was written
     redis.hset.reset_mock()
     redis.setex.reset_mock()
 
@@ -89,23 +83,18 @@ def _run_finally_block(sm, owner_value, current_state):
             mock_cfg.max_retries.return_value = sm.max_retries
             sm.run()
 
-    # Check if hset was called with ERROR state
     if redis.hset.called:
         mapping = redis.hset.call_args[1].get('mapping', {})
         return mapping.get(ChannelMetadataField.STATE) == ChannelState.ERROR
     return False
 
 
-# ---------------------------------------------------------------------------
-# stream_manager.run() finally block: ownership + state guard behavior
-# ---------------------------------------------------------------------------
 
 class StreamManagerFinallyBlockTests(TestCase):
     """The run() finally block writes ERROR if the worker is still the owner
     (normal case) OR if ownership expired and the channel is still in a
     pre-active state (no new owner has taken over)."""
 
-    # --- Owner still valid: always write ERROR ---
 
     def test_owner_writes_error_regardless_of_state(self):
         """When we're still the owner, always write ERROR."""
@@ -122,7 +111,6 @@ class StreamManagerFinallyBlockTests(TestCase):
         mapping = sm.buffer.redis_client.hset.call_args[1]['mapping']
         self.assertEqual(mapping[ChannelMetadataField.STATE], ChannelState.ERROR)
 
-    # --- Ownership expired, no new owner: use state guard ---
 
     def test_no_owner_initializing_writes_error(self):
         """Ownership expired + INITIALIZING = write ERROR."""
@@ -159,7 +147,6 @@ class StreamManagerFinallyBlockTests(TestCase):
         sm = _make_stream_manager()
         self.assertFalse(_run_finally_block(sm, None, None))
 
-    # --- New owner took over: never clobber ---
 
     def test_new_owner_initializing_does_not_write(self):
         """Another worker owns the channel — do NOT clobber."""
@@ -171,7 +158,6 @@ class StreamManagerFinallyBlockTests(TestCase):
         sm = _make_stream_manager()
         self.assertFalse(_run_finally_block(sm, b"other-worker", ChannelState.ACTIVE))
 
-    # --- Stopping key and error messages ---
 
     def test_stopping_key_set_on_error_update(self):
         """When ERROR is written, stopping key must also be set."""
@@ -202,9 +188,6 @@ class StreamManagerFinallyBlockTests(TestCase):
         self.assertIn("5", error_msg)
 
 
-# ---------------------------------------------------------------------------
-# ChannelState.PRE_ACTIVE: verify contents and immutability
-# ---------------------------------------------------------------------------
 
 class PreActiveStateTests(TestCase):
     """Verify PRE_ACTIVE contains the correct states and is immutable."""

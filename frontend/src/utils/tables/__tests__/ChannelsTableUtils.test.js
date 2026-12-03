@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as ChannelsTableUtils from '../ChannelsTableUtils';
 
-// ── Dependency mocks ────────────────────────────────────────────────────────
 vi.mock('../../forms/ChannelUtils.js', () => ({
   normalizeFieldValue: vi.fn((field, value) => {
     if (value === '' || value === null || value === undefined) return null;
@@ -40,7 +39,7 @@ vi.mock('../../../api.js', () => ({
 import API from '../../../api.js';
 
 describe('ChannelsTableUtils', () => {
-  // ── buildInlinePatch ────────────────────────────────────────────────────────
+
   describe('buildInlinePatch', () => {
     describe('manual channel (auto_created = false)', () => {
       const row = { id: 1, auto_created: false, name: 'CNN' };
@@ -147,7 +146,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── getEpgOptions ───────────────────────────────────────────────────────────
   describe('getEpgOptions', () => {
     const epgs = {
       1: { id: 1, name: 'EPG Alpha' },
@@ -167,7 +165,7 @@ describe('ChannelsTableUtils', () => {
 
     it('returns an option for each tvg entry', () => {
       const options = ChannelsTableUtils.getEpgOptions(tvgsById, epgs);
-      expect(options).toHaveLength(4); // 1 null + 3 tvgs
+      expect(options).toHaveLength(4);
     });
 
     it('formats label as "EPG Name | tvg_id | tvg name" when all present and name differs from tvg_id', () => {
@@ -205,7 +203,7 @@ describe('ChannelsTableUtils', () => {
 
     it('sorts options by EPG source name then tvg_id', () => {
       const options = ChannelsTableUtils.getEpgOptions(tvgsById, epgs);
-      // EPG Alpha entries (cnn, espn) should come before EPG Beta (bbc)
+
       const labels = options.slice(1).map((o) => o.label);
       const alphaCnn = labels.findIndex((l) => l.includes('cnn'));
       const alphaEspn = labels.findIndex((l) => l.includes('espn'));
@@ -221,7 +219,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── getLogoOptions ──────────────────────────────────────────────────────────
   describe('getLogoOptions', () => {
     const logos = {
       1: { id: 1, name: 'ABC Logo' },
@@ -240,7 +237,7 @@ describe('ChannelsTableUtils', () => {
 
     it('returns an option for each logo', () => {
       const options = ChannelsTableUtils.getLogoOptions(logos);
-      expect(options).toHaveLength(4); // 1 default + 3 logos
+      expect(options).toHaveLength(4);
     });
 
     it('uses logo name as label', () => {
@@ -269,7 +266,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── buildM3UUrl ─────────────────────────────────────────────────────────────
   describe('buildM3UUrl', () => {
     const baseUrl = 'http://localhost/output/m3u';
     const defaults = {
@@ -330,7 +326,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── buildEPGUrl ─────────────────────────────────────────────────────────────
   describe('buildEPGUrl', () => {
     const baseUrl = 'http://localhost/output/epg';
     const defaults = {
@@ -382,7 +377,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── buildHDHRUrl ────────────────────────────────────────────────────────────
   describe('buildHDHRUrl', () => {
     it('returns hdhrUrl unchanged when no output profile', () => {
       expect(ChannelsTableUtils.buildHDHRUrl('', 'http://localhost/hdhr')).toBe(
@@ -403,7 +397,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── buildFetchParams ────────────────────────────────────────────────────────
   describe('buildFetchParams', () => {
     const defaults = {
       pagination: { pageIndex: 0, pageSize: 50 },
@@ -565,7 +558,6 @@ describe('ChannelsTableUtils', () => {
     });
   });
 
-  // ── API wrapper functions ───────────────────────────────────────────────────
   describe('API wrappers', () => {
     beforeEach(() => vi.clearAllMocks());
 

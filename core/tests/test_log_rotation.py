@@ -9,7 +9,7 @@ from core.utils import clamp_int
 
 class ClampIntTests(TestCase):
     def test_coerces_and_clamps(self):
-        self.assertEqual(clamp_int("abc", 10, 1, 1000), 10)  # garbage -> default
+        self.assertEqual(clamp_int("abc", 10, 1, 1000), 10)
         self.assertEqual(clamp_int(None, 10, 1, 1000), 10)
         self.assertEqual(clamp_int("50", 10, 1, 1000), 50)
         self.assertEqual(clamp_int(5000, 10, 1, 1000), 1000)
@@ -17,7 +17,6 @@ class ClampIntTests(TestCase):
         self.assertEqual(clamp_int(10.9, 10, 1, 1000), 10)
 
 
-# locmem cache: isolates this test's settings write from the shared Redis-backed group cache.
 @override_settings(
     CACHES={
         "default": {
@@ -35,8 +34,8 @@ class SystemSettingsCoercionTests(TestCase):
             inst, {"value": {"log_max_mb": "abc", "log_keep": 999}}
         )
         inst.refresh_from_db()
-        self.assertEqual(inst.value["log_max_mb"], 5)  # garbage -> default
-        self.assertEqual(inst.value["log_keep"], 50)  # above max -> clamped
+        self.assertEqual(inst.value["log_max_mb"], 5)
+        self.assertEqual(inst.value["log_keep"], 50)
 
     def test_update_keeps_redaction_on_unless_explicitly_off(self):
         inst, _ = CoreSettings.objects.get_or_create(

@@ -1,5 +1,4 @@
-// Returns {name, start, end}[] for groups whose declared ranges
-// intersect this group's range, or [] when there is no overlap.
+
 import { getGroupReservation } from './GroupSyncUtils.js';
 
 export const computeRangeOverlapsFor = (group, groupStates) => {

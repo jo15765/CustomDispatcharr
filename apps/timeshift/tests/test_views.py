@@ -85,8 +85,6 @@ class FindTsSyncTests(TestCase):
         self.assertEqual(_find_ts_sync(preamble + aligned), len(preamble))
 
     def test_returns_minus_one_when_no_chain_exists(self):
-        # Three lone 0x47 bytes that are NOT spaced at 188 - must not be
-        # mistaken for a sync chain.
         self.assertEqual(_find_ts_sync(b"\x47\x00\x00\x47\x00\x00\x47" * 50), -1)
 
     def test_returns_minus_one_for_short_buffer(self):
@@ -107,8 +105,6 @@ def _fake_upstream(status_code, *, content_type="video/mp2t", body=b"", url=None
     resp.url = url or "http://cdn.example.test/timeshift.ts"
     resp.iter_content = MagicMock(return_value=iter([body] if body else []))
     resp.close = MagicMock()
-    # Simulate raw.read() for the TS sync peek in _stream_from_provider.
-    # For 200 responses, return valid TS bytes so the peek check passes.
     if status_code in (200, 206) and not body:
         ts_peek = _make_ts_payload()
         resp.raw = MagicMock()
@@ -153,12 +149,10 @@ class StreamFromProviderStatusMappingTests(TestCase):
         mocked_open.return_value = _fake_upstream(404)
         response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 404)
-        # Every candidate is attempted before giving up.
         self.assertEqual(mocked_open.call_count, 3)
 
     @patch.object(views, "_open_upstream")
     def test_upstream_403_short_circuits_loop(self, mocked_open):
-        # 403 is decisive (auth) - no retry of further candidates.
         mocked_open.return_value = _fake_upstream(403)
         response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 403)
@@ -212,8 +206,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_content_length_ignores_unknown_total_chunk_size(self, mocked_open):
-        # ``bytes 0-1023/*`` only describes this chunk. Do not store 1024 as
-        # the archive size over a previously known total.
         redis = _FakeRedis()
         session_id = "sess-unknown-total"
         pool_key = views._pool_key(session_id)
@@ -254,8 +246,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_cached_client_416_still_passes_through(self, mocked_open):
-        # A viewer's own Range past EOF is not a scrub offset. Do not retry
-        # the portal with a different file.
         cdn = "http://cdn.example.test/tok/archive.ts"
         rejected = _fake_upstream(416, url=cdn)
         rejected.headers["Content-Range"] = "bytes */1000"
@@ -297,7 +287,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
         self.assertTrue(
             mocked_open.call_args_list[1].kwargs.get("allow_redirects", True)
         )
-        # Fresh portal response re-stores CDN URL.
         self.assertEqual(
             redis.hget(views._pool_key(session_id), "final_url"),
             cdn + "?fresh=1",
@@ -305,9 +294,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_upstream_302_short_circuits_loop(self, mocked_open):
-        # Any 3xx is decisive: for XC providers a 302 is the first sign of
-        # an IP ban, so the cascade must STOP hammering immediately instead
-        # of retrying other URL shapes (which escalates the ban).
         mocked_open.return_value = _fake_upstream(302)
         response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 400)
@@ -315,11 +301,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_upstream_500_continues_to_next_candidate(self, mocked_open):
-        # A 5xx is format-specific on many XC servers (PHP fatal with
-        # display_errors off turns an "Undefined array key" warning into a
-        # hard 500), so the cascade must keep trying - the next timestamp
-        # shape often succeeds.  Regression: providers that 500 on the first
-        # shape used to fail outright because the loop short-circuited.
         mocked_open.side_effect = [
             _fake_upstream(500),
             _fake_upstream(200, body=_make_ts_payload()),
@@ -333,7 +314,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_all_candidates_500_returns_error(self, mocked_open):
-        # Every shape 500s → all candidates attempted, then a clean error.
         mocked_open.return_value = _fake_upstream(500)
         response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 400)
@@ -382,7 +362,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_second_candidate_succeeds_after_404(self, mocked_open):
-        # Primary 404 → second candidate 200 → streams successfully.
         mocked_open.side_effect = [
             _fake_upstream(404),
             _fake_upstream(200, body=_make_ts_payload()),
@@ -416,12 +395,9 @@ class StreamFromProviderStatusMappingTests(TestCase):
         """Once a candidate succeeds for an account, the next request reorders
         the list so the cached winner is tried first - saving cascade
         overhead on fast-forward."""
-        # locmem cache: isolates this test from the shared Redis-backed django
-        # cache (which persists across runs and parallel test sessions).
         from django.core.cache import cache as django_cache
         django_cache.delete(TimeshiftRedisKeys.format_cache(999))
 
-        # First request: candidate index 1 wins after index 0 returns 404.
         mocked_open.side_effect = [
             _fake_upstream(404),
             _fake_upstream(200, body=_make_ts_payload()),
@@ -434,8 +410,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(mocked_open.call_count, 2)
 
-        # Second request: cached winner (index 1) is tried first, succeeds
-        # immediately - no cascade.
         mocked_open.reset_mock()
         mocked_open.side_effect = [_fake_upstream(200, body=_make_ts_payload())]
         with patch.object(views, "RedisClient"), \
@@ -444,8 +418,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
             r2 = views._stream_from_provider(**kwargs)
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(mocked_open.call_count, 1)
-        # Confirm the URL used is the SQL-datetime candidate (index 1 in the
-        # original list set up in setUp), not the dash-only one (index 0).
         self.assertIn("17:00:00", mocked_open.call_args_list[0][0][0])
 
     @patch.object(views, "_open_upstream")
@@ -465,14 +437,10 @@ class StreamFromProviderStatusMappingTests(TestCase):
              patch.object(views, "_unregister_stats_client"):
             response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 200)
-        # PHP response was rejected, second candidate accepted
         self.assertEqual(mocked_open.call_count, 2)
 
     @patch.object(views, "_open_upstream")
     def test_416_range_not_satisfiable_passes_through(self, mocked_open):
-        # A tail/seek probe past EOF must go back to the client verbatim,
-        # never cascaded to other URL shapes (byte offsets are file-specific,
-        # so cascading only multiplies upstream connections).
         resp = _fake_upstream(416)
         resp.headers = {"Content-Type": "video/mp2t", "Content-Range": "bytes */1000"}
         mocked_open.return_value = resp
@@ -481,14 +449,10 @@ class StreamFromProviderStatusMappingTests(TestCase):
         self.assertEqual(response.status_code, 416)
         self.assertEqual(response["Content-Range"], "bytes */1000")
         self.assertTrue(getattr(response, "timeshift_passthrough", False))
-        # No cascade: the first (and only) candidate decided the outcome.
         self.assertEqual(mocked_open.call_count, 1)
 
     @patch.object(views, "_open_upstream")
     def test_partial_206_to_range_request_accepted_mid_packet(self, mocked_open):
-        # A 206 answering a Range request legitimately starts mid-TS-packet
-        # (no 0x47 sync at offset 0). It must be served, not rejected as a
-        # PHP error and cascaded across every URL shape and provider account.
         mid_packet = b"\x00" * 300
         self.assertEqual(_find_ts_sync(mid_packet), -1)
         resp = _fake_upstream(206, body=mid_packet)
@@ -508,9 +472,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
     def test_partial_206_with_sync_in_peek_not_trimmed(
         self, mocked_open, mock_iter,
     ):
-        # Near-EOF range probes often land on a TS sync byte mid-buffer. The
-        # partial-response path must win over sync trimming or Content-Length
-        # will not match bytes actually streamed.
         preamble = b"\x00" * 80
         peek = preamble + _make_ts_payload(1024 - len(preamble))
         self.assertGreater(_find_ts_sync(peek), 0)
@@ -535,8 +496,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_partial_206_html_error_still_rejected(self, mocked_open):
-        # The mid-packet allowance is gated on content type: a 206 whose body
-        # is an HTML/PHP error page must still be rejected and cascaded.
         html = b"<html><body>error</body></html>"
         bad = _fake_upstream(206, content_type="text/html", body=html)
         bad.raw = MagicMock()
@@ -553,8 +512,6 @@ class StreamFromProviderStatusMappingTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_206_without_range_header_still_requires_sync(self, mocked_open):
-        # Without a Range header a 206 is unexpected; it must still pass the
-        # TS-sync probe (the mid-packet allowance is range-only).
         mid_packet = b"\x00" * 300
         bad = _fake_upstream(206, body=mid_packet)
         bad.raw = MagicMock()
@@ -668,7 +625,6 @@ class _FakeRedis:
     def pipeline(self, transaction=False):
         return _FakeRedisPipeline(self)
 
-    # --- hash + lock surface for the session slot ---
     def hgetall(self, key):
         value = self.store.get(key)
         return dict(value) if isinstance(value, dict) else {}
@@ -721,7 +677,6 @@ class _FakeRedis:
             return 1
         return 0
 
-    # --- set surface for the idle-session pool ---
     def sadd(self, key, *members):
         existing = self.store.get(key)
         if not isinstance(existing, set):
@@ -873,15 +828,11 @@ class TimeshiftProxyTimestampWiringTests(TestCase):
         return response, sentinel, build_mock, duration_mock, stream_mock
 
     def test_candidates_get_provider_local_timestamp(self):
-        # June → CEST: 17:00 UTC must reach the URL builder as 19:00 Brussels.
         response, sentinel, build_mock, duration_mock, _ = self._call("2026-06-08:17-00")
         self.assertIs(response, sentinel)
         self.assertEqual(build_mock.call_args[0][2], "2026-06-08:19-00")
 
     def test_path_duration_preferred_over_epg(self):
-        # PATH ``/timeshift/.../40/.../8.ts`` is programme minutes; +5 buffer
-        # becomes 45. EPG lookup must not run when the client supplied a
-        # usable duration.
         _, _, build_mock, duration_mock, stream_mock = self._call("2026-06-08:17-00")
         duration_mock.assert_not_called()
         self.assertEqual(build_mock.call_args[0][3], 45)
@@ -912,7 +863,6 @@ class TimeshiftProxyTimestampWiringTests(TestCase):
         stream_mock.assert_not_called()
 
     def test_network_access_denied_returns_403(self):
-        # Same network gate as other XC API endpoints (player_api, xmltv, etc.).
         request = self.factory.get(_proxy_url())
         with patch("apps.accounts.xc_auth.network_access_allowed", return_value=False) as gate, \
              patch("apps.accounts.xc_auth.get_xc_user") as lookup, \
@@ -1023,8 +973,6 @@ class TimeshiftProxyFailoverTests(TestCase):
         )
         self.assertIs(response, ok)
         self.assertEqual(stream_mock.call_count, 2)
-        # Each attempt used its own provider context: credentials resolved per
-        # account/profile (via get_transformed_credentials) and its stream id.
         self.assertEqual(
             [c.args[0] for c in build_mock.call_args_list],
             [("http://a1.test", "u1", "p"), ("http://a2.test", "u2", "p")],
@@ -1061,7 +1009,6 @@ class TimeshiftProxyFailoverTests(TestCase):
         ok = MagicMock(status_code=200)
         response, stream_mock, _, _ = self._call(streams, [ok])
         self.assertIs(response, ok)
-        # Only the eligible third stream produced an upstream attempt.
         self.assertEqual(stream_mock.call_count, 1)
         self.assertEqual(stream_mock.call_args.kwargs["account_id"], 3)
 
@@ -1076,9 +1023,6 @@ class TimeshiftProxyFailoverTests(TestCase):
         self.assertEqual(limits_mock.call_count, 1)
 
     def test_passthrough_is_not_failed_over_to_other_accounts(self):
-        # A terminal range answer (e.g. 416 past EOF) must be returned as-is;
-        # the loop must NOT try the next account, whose byte offsets would not
-        # match this file and which would just burn another provider slot.
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111"),
             _make_catchup_stream(account_id=2, stream_id="222"),
@@ -1160,7 +1104,6 @@ class _ProxyLoopTestMixin:
                           side_effect=provider_responses) as stream_mock:
             redis_cls.get_client.return_value = self.fake_redis
             channel_lookup.return_value = MagicMock(id=8, name="Test", logo_id=None)
-            # Exposed before the call so raising tests can still assert on them.
             self.reserve_mock = reserve_mock
             self.release_mock = release_mock
             self.creds_mock = creds_mock
@@ -1175,10 +1118,6 @@ class TimeshiftProxyFailoverHardeningTests(_ProxyLoopTestMixin, TestCase):
     """Ban-safety and per-provider context guarantees of the failover loop."""
 
     def test_decisive_failure_skips_same_accounts_other_streams(self):
-        # Account 1 carries two variants (e.g. FHD + HD). A decisive
-        # (auth/ban-class) failure on the first must NOT retry account 1's
-        # second stream - that would hammer a banning provider - but a
-        # DIFFERENT account stays fair game.
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111"),
             _make_catchup_stream(account_id=1, stream_id="112"),
@@ -1194,8 +1133,6 @@ class TimeshiftProxyFailoverHardeningTests(_ProxyLoopTestMixin, TestCase):
         )
 
     def test_soft_failure_still_tries_same_accounts_other_streams(self):
-        # A soft failure (404: this stream's archive missing) is stream-
-        # specific - the same account's other variant may still have it.
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111"),
             _make_catchup_stream(account_id=1, stream_id="112"),
@@ -1210,8 +1147,6 @@ class TimeshiftProxyFailoverHardeningTests(_ProxyLoopTestMixin, TestCase):
         )
 
     def test_each_stream_uses_its_own_provider_timezone(self):
-        # June: 17:00 UTC = 19:00 Brussels (CEST) but 13:00 New York (EDT).
-        # The converted timestamp must be recomputed per attempt.
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111",
                                  provider_tz="Europe/Brussels"),
@@ -1296,9 +1231,6 @@ class StreamFromProviderDecisiveEdgeTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_406_is_decisive_and_marks_response(self, mocked_open):
-        # 406 = IP-wide block in the XC ban escalation - single attempt,
-        # generic 400 to the client, and the failover loop must see the
-        # decisive marker so it skips this account's other streams.
         mocked_open.return_value = _fake_upstream(406)
         response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 400)
@@ -1319,8 +1251,6 @@ class StreamFromProviderDecisiveEdgeTests(TestCase):
         response = views._stream_from_provider(**self.kwargs)
         self.assertEqual(response.status_code, 400)
         self.assertEqual(mocked_open.call_count, 1)
-        # Transport errors are host-level, not auth/ban-class: the failover
-        # loop may still try a different account.
         self.assertFalse(getattr(response, "timeshift_decisive", False))
 
 
@@ -1360,7 +1290,6 @@ class CatchupStreamsDbTests(TestCase):
         from apps.channels.utils import get_channel_catchup_streams
 
         result = get_channel_catchup_streams(self.channel)
-        # Inactive-account and non-catchup streams excluded; channelstream order.
         self.assertEqual([s.id for s in result], [self.s_first.id, self.s_second.id])
 
     def test_channel_without_catchup_flag_returns_empty(self):
@@ -1410,8 +1339,6 @@ class AuthHelpersDbTests(TestCase):
         self.assertEqual(error.status_code, 401)
 
     def test_user_without_xc_password_rejected(self):
-        # Accounts with no xc_password set (e.g. admins) must be denied even
-        # if the caller guesses any string - there is nothing to compare to.
         user, error = self._authorize("ts-test-noxc", "")
         self.assertIsNone(user)
         self.assertEqual(error.status_code, 401)
@@ -1425,7 +1352,6 @@ class AuthHelpersDbTests(TestCase):
         self.assertEqual(error.status_code, 401)
 
     def test_user_level_gate(self):
-        # Level-0 viewer with no profiles: allowed on level-0, denied on level-10.
         self.assertEqual(
             views.get_channel_for_user(self.viewer, id=self.basic_channel.id),
             self.basic_channel,
@@ -1438,8 +1364,6 @@ class AuthHelpersDbTests(TestCase):
         from django.http import Http404
 
         request = RequestFactory().get("/timeshift/")
-        # The response path releases the ORM connection. Leave it open here so
-        # the test transaction can keep querying.
         with patch.object(views, "close_old_connections"), \
              patch.object(views, "authorize_xc_client", return_value=(self.viewer, None)):
             with self.assertNumQueries(1):
@@ -1471,7 +1395,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         self.reserve_mock.assert_called_once()
         reserved_profile = self.reserve_mock.call_args.args[0]
         self.assertEqual(reserved_profile.id, 31)
-        # The reserved profile's id is what reaches the stats metadata.
         self.assertEqual(stream_mock.call_args.kwargs["m3u_profile_id"], 31)
 
     def test_slot_released_after_failed_attempt(self):
@@ -1480,7 +1403,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
             streams, [MagicMock(status_code=404, timeshift_decisive=False)]
         )
         self.assertEqual(response.status_code, 404)
-        # The failed attempt's slot was released and its pool entry removed.
         self.release_mock.assert_called_once_with(31, self.fake_redis)
         self.assertEqual(self._pool_entry_ids(), [])
 
@@ -1488,8 +1410,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         streams = [_make_catchup_stream(account_id=1, stream_id="111", profile_id=31)]
         response, _, _ = self._call(streams, [MagicMock(status_code=200)])
         self.assertEqual(response.status_code, 200)
-        # Slot still owned by the (mocked) streaming session: a busy pool entry
-        # remains for the next request to reuse, nothing released yet.
         self.release_mock.assert_not_called()
         self.assertEqual(len(self._pool_entry_ids()), 1)
 
@@ -1504,7 +1424,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(stream_mock.call_count, 1)
         self.release_mock.assert_called_once_with(31, self.fake_redis)
-        # Decisive skip means the second stream never reserved a slot.
         self.assertEqual(self.reserve_mock.call_count, 1)
 
     def test_profile_full_walks_to_next_profile_same_account(self):
@@ -1517,12 +1436,10 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
             reserve_results=[(False, 1, "profile_full"), (True, 1, None)],
         )
         self.assertEqual(response.status_code, 200)
-        # Default profile full -> alternate profile reserved and used.
         self.assertEqual(
             [c.args[0].id for c in self.reserve_mock.call_args_list], [31, 32]
         )
         self.assertEqual(stream_mock.call_args.kwargs["m3u_profile_id"], 32)
-        # Credentials were resolved for the RESERVED (alternate) profile.
         self.assertIs(self.creds_mock.call_args.args[1], alt)
 
     def test_all_profiles_full_returns_503_without_upstream_attempt(self):
@@ -1537,15 +1454,11 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
                 (False, 1, "credential_full"),
             ],
         )
-        # Pool capacity exhausted everywhere: 503 (VOD's pool-exhausted
-        # status), and crucially the provider was never contacted.
         self.assertEqual(response.status_code, 503)
         stream_mock.assert_not_called()
         self.release_mock.assert_not_called()
 
     def test_capacity_failure_is_not_decisive_for_the_account(self):
-        # profile_full on account 1's first stream must NOT mark account 1
-        # decisive - capacity is transient, unlike a ban-class status.
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111", profile_id=31),
             _make_catchup_stream(account_id=1, stream_id="112", profile_id=31),
@@ -1555,13 +1468,10 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
             reserve_results=[(False, 1, "profile_full"), (True, 1, None)],
         )
         self.assertEqual(response.status_code, 200)
-        # Second stream of the SAME account still got its reservation attempt.
         self.assertEqual(self.reserve_mock.call_count, 2)
         self.assertEqual(stream_mock.call_count, 1)
 
     def test_account_without_active_default_profile_is_skipped(self):
-        # Mirrors live dispatch: no active default profile -> skip the account
-        # without reserving anything.
         stream = _make_catchup_stream(account_id=1, stream_id="111")
         stream.m3u_account.profiles.filter.return_value = [_make_alt_profile(32)]
         response, stream_mock, _ = self._call([stream], [])
@@ -1570,9 +1480,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         stream_mock.assert_not_called()
 
     def test_exception_from_provider_releases_slot(self):
-        # An unexpected exception between reserve and response construction
-        # must release the slot before propagating - otherwise the counter
-        # (no TTL) leaks until the next Redis flush.
         streams = [_make_catchup_stream(account_id=1, stream_id="111", profile_id=31)]
         with self.assertRaises(RuntimeError):
             self._call(streams, RuntimeError("boom"))
@@ -1580,9 +1487,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         self.assertEqual(self._pool_entry_ids(), [])
 
     def test_exception_before_upstream_releases_slot(self):
-        # Same guarantee for failures BEFORE the upstream call (URL building,
-        # credential resolution, user-agent lookup) - the guarded window
-        # starts right after the reservation.
         streams = [_make_catchup_stream(account_id=1, stream_id="111", profile_id=31)]
         with self.assertRaises(RuntimeError):
             self._call(streams, [], build_side_effect=RuntimeError("boom"))
@@ -1591,9 +1495,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         self.assertEqual(self._pool_entry_ids(), [])
 
     def test_mixed_capacity_then_upstream_failure_returns_failure(self):
-        # Mixed outcome: one stream capacity-blocked, another actually tried
-        # upstream and failed -> the REAL upstream failure wins over 503
-        # (capacity was not the sole blocker).
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111", profile_id=31),
             _make_catchup_stream(account_id=2, stream_id="222", profile_id=41),
@@ -1606,7 +1507,6 @@ class TimeshiftSlotPoolTests(_ProxyLoopTestMixin, TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_mixed_upstream_failure_then_capacity_returns_failure(self):
-        # Same in the opposite order.
         streams = [
             _make_catchup_stream(account_id=1, stream_id="111", profile_id=31),
             _make_catchup_stream(account_id=2, stream_id="222", profile_id=41),
@@ -1673,9 +1573,6 @@ class TimeshiftPoolReleaseTests(TestCase):
         release_mock.assert_not_called()
 
     def test_wrapper_close_releases_even_when_generator_never_started(self):
-        # The WSGI layer can close the response before the first chunk is
-        # pulled; closing a never-started generator runs NO body code, so the
-        # generator's own finally cannot be the only release point.
         finally_ran = []
 
         def gen():
@@ -1688,11 +1585,9 @@ class TimeshiftPoolReleaseTests(TestCase):
         wrapper = views._SlotReleasingStream(gen(), on_close)
         wrapper.close()
         on_close.assert_called_once()
-        self.assertEqual(finally_ran, [])  # proves the leak this wrapper fixes
+        self.assertEqual(finally_ran, [])
 
     def test_streaming_response_close_invokes_wrapper_close(self):
-        # Locks the Django contract the wrapper relies on: an iterator with a
-        # close() method is registered as a resource closer of the response.
         from django.http import StreamingHttpResponse
 
         on_close = MagicMock()
@@ -1761,23 +1656,18 @@ class TimeshiftTakeoverTests(TestCase):
                 self.redis, self.user, 8, "8_2026-06-09-20-00", "current",
             )
         conns_mock.assert_called_once_with(5)
-        # Takeover defers slot release to the displaced generator's stop path;
-        # it only drops stats and signals the stop key.
         release_mock.assert_not_called()
         unregister_mock.assert_called_once_with(
             self.redis, stats_channel_id, old_client,
         )
         stop_key = RedisKeys.client_stop(programme_vid, old_client)
         self.assertIn(stop_key, self.redis.store)
-        # Channel 9's session untouched: no stop key set for it.
         other_stop = RedisKeys.client_stop(
             "9_2026-06-08-17-00_222", "other"
         )
         self.assertNotIn(other_stop, self.redis.store)
 
     def test_leaves_sibling_requests_of_current_playback(self):
-        # Concurrent range/probe requests of the SAME playback must not
-        # displace one another.
         connections = [
             self._conn("8_2026-06-08-17-00_111", "sibling"),
         ]
@@ -1793,8 +1683,6 @@ class TimeshiftTakeoverTests(TestCase):
         unregister_mock.assert_not_called()
 
     def test_channel_id_prefix_cannot_match_other_channels(self):
-        # Channel 8 must not displace channel 80/81 sessions (prefix ends
-        # with an underscore).
         connections = [
             self._conn("80_2026-06-08-17-00_111", "c80"),
         ]
@@ -1820,9 +1708,6 @@ class TimeshiftTakeoverTests(TestCase):
         conns_mock.assert_not_called()
 
     def test_proxy_runs_takeover_before_stream_limit_check(self):
-        # Order matters: with terminate_on_limit_exceeded=False a seek must
-        # displace its own predecessor BEFORE the limit check counts it, or
-        # the user's own seek gets denied.
         call_order = []
         request = RequestFactory().get(_proxy_url())
         with patch.object(views, "authorize_xc_client", return_value=(MagicMock(id=5), None)), \
@@ -2226,7 +2111,6 @@ class TimeshiftSessionReuseTests(TestCase):
         self.assertEqual(
             [c.kwargs["account_id"] for c in stream_mock.call_args_list], [1, 2]
         )
-        # Reuse reserved once; failover reserved only for the other account.
         self.assertEqual(reserve_mock.call_count, 2)
 
     def _call_reused_session(self, timestamp, media_id):
@@ -2264,9 +2148,6 @@ class TimeshiftSessionReuseTests(TestCase):
         return response, ok, attempt_mock
 
     def test_session_new_start_opens_provider_not_cdn_range(self):
-        # Client FF rebuilds /timeshift/.../<new_start>/... with the same
-        # session_id. The provider positions that start; do not guess a byte
-        # offset on the CDN file opened for the previous start.
         _seed_pool_session(self.redis, session_id=self.SESSION)
         cdn = "http://cdn.example/archive.ts?token=ok"
         self.redis.hset(self._pool_key(), mapping={
@@ -2406,27 +2287,17 @@ class TimeshiftSessionReuseTests(TestCase):
         self.assertEqual(attempt_mock.call_args.kwargs.get("final_url"), cdn)
 
     def test_reused_session_serves_requested_timestamp_not_stored_anchor(self):
-        # Field bug: rewind to X, play, then FF. Some clients keep the
-        # ?session_id= query when rebuilding the seek URL with a new start,
-        # and the reused session replayed the STORED position, snapping
-        # playback back to the rewind anchor X. The reuse path must always
-        # serve the REQUESTED timestamp.
         _seed_pool_session(self.redis, session_id=self.SESSION)
         response, ok, attempt_mock = self._call_reused_session(
             "2026-06-08:17-30", "8_2026-06-08-17-30",
         )
         self.assertIs(response, ok)
-        # June -> CEST: 17:30 UTC reaches the provider as 19:30 local, never
-        # the session's stored 19:00 anchor.
         self.assertEqual(
             attempt_mock.call_args.kwargs["provider_timestamp"],
             "2026-06-08:19-30",
         )
 
     def test_reused_session_moves_pool_entry_to_requested_position(self):
-        # The descriptor must follow the seek so fingerprint matching and
-        # same-channel displacement compare against the position actually
-        # being served.
         _seed_pool_session(self.redis, session_id=self.SESSION)
         self._call_reused_session(
             "2026-06-08:17-30", "8_2026-06-08-17-30",
@@ -2441,9 +2312,6 @@ class TimeshiftSessionReuseTests(TestCase):
         )
 
     def test_position_move_drops_previous_byte_state(self):
-        # content_length / serving_range / final_url describe ONE provider file;
-        # carrying them across a seek would feed near-EOF heuristics another
-        # programme's size and hit the wrong CDN token. Same-start keeps them.
         _seed_pool_session(self.redis, session_id=self.SESSION)
         self.redis.hset(self._pool_key(), mapping={
             "content_length": "2000000000",
@@ -2458,7 +2326,6 @@ class TimeshiftSessionReuseTests(TestCase):
         self.assertIsNone(self.redis.hget(self._pool_key(), "serving_range"))
         self.assertIsNone(self.redis.hget(self._pool_key(), "final_url"))
 
-        # Same start as the open archive: keep the cached CDN file state.
         cdn = "http://cdn.example/same.ts"
         self.redis.hset(self._pool_key(), mapping={
             "content_length": "1000000",
@@ -2505,8 +2372,6 @@ class TimeshiftSessionReuseTests(TestCase):
         self.assertEqual(self.redis.hget(self._pool_key(), "final_url"), cdn)
 
     def test_position_update_never_resurrects_vanished_entry(self):
-        # If the pool key expired/vanished mid-request, writing to it would
-        # recreate a partial TTL-less hash that 503-wedges the session_id.
         views._update_pool_position(
             self.redis, self.SESSION,
             media_id="8_2026-06-08-17-30",
@@ -2515,8 +2380,6 @@ class TimeshiftSessionReuseTests(TestCase):
         self.assertFalse(self.redis.exists(self._pool_key()))
 
     def test_reused_session_tz_falls_back_to_reserved_profile(self):
-        # Legacy pool entries without provider_tz_name fall back to the
-        # reserved profile's server_info for conversion.
         _seed_pool_session(self.redis, session_id=self.SESSION, provider_tz_name=None)
         self.redis.hset(self._pool_key(), "provider_tz_name", "")
         profile = MagicMock(id=31, custom_properties={
@@ -2555,9 +2418,6 @@ class TimeshiftSessionReuseTests(TestCase):
         )
 
     def test_seek_same_session_new_timestamp_serves_new_position(self):
-        # End-to-end repro of the field report: idle session anchored at
-        # 17-00, then a timestamp-jump request for 17-30 carrying the SAME
-        # session_id (no Range header).
         _seed_pool_session(self.redis, session_id=TEST_SESSION_ID)
         with patch.object(views, "release_profile_slot"):
             views._release_pool_session(self.redis, TEST_SESSION_ID, 31)
@@ -2688,7 +2548,6 @@ class TimeshiftSessionRedirectTests(TestCase):
             client_user_agent="vlc-test",
             busy="1",
         )
-        # Programme-change preempt ignores hops within the startup window.
         redis.hset(
             views._pool_key(existing),
             "last_activity",
@@ -2828,10 +2687,6 @@ class TimeshiftStreamLimitExemptionTests(TestCase):
         self.assertFalse(allowed)
 
     def test_same_session_probe_allowed_via_stable_stats_channel(self):
-        # Programme hop: the active connection is tracked under the stable
-        # stats channel id (timeshift_{channel}_{client_id}) from an OLDER
-        # programme, while this request is for a NEW programme timestamp on
-        # the same channel. Same client/channel must still be exempt.
         connections = [{
             "media_id": f"8_{TEST_SESSION_ID}",
             "client_id": TEST_SESSION_ID,
@@ -2918,7 +2773,6 @@ class TimeshiftRangeClassificationTests(TestCase):
         )
 
     def test_bytes_zero_does_not_displace_active_start_stream(self):
-        # Scrub rule stays false; plain-reconnect preempts bytes=0- at serve time.
         self.assertFalse(
             views._should_displace_busy_playback("bytes=0-", busy_serving_range="start")
         )
@@ -2989,14 +2843,12 @@ class TimeshiftRangeClassificationTests(TestCase):
         self.assertFalse(views._archive_anchor_differs({}, "2026-06-08:17-30"))
 
     def test_near_eof_probe_uses_cached_content_length(self):
-        # 5 MB into a 10 MB file is a scrub, not a tail probe.
         self.assertFalse(
             views._is_near_eof_probe("bytes=5000000-", content_length="10000000")
         )
         self.assertTrue(
             views._should_displace_busy_playback("bytes=5000000-", content_length="10000000")
         )
-        # Within 2 MiB of EOF (incl. common 1.88MB / 10000-packet probes).
         self.assertTrue(
             views._is_near_eof_probe("bytes=9990000-", content_length="10000000")
         )
@@ -3065,7 +2917,6 @@ class TimeshiftRangeClassificationTests(TestCase):
         )
 
     def test_active_playback_seek_always_preempts(self):
-        # Heartbeats keep last_activity fresh; seek during play must still preempt.
         redis = _FakeRedis()
         _seed_pool_session(
             redis, session_id=TEST_SESSION_ID,
@@ -3486,8 +3337,6 @@ class TimeshiftStatsClientTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_stream_schedules_grace_on_plain_client_disconnect(self, mocked_open):
-        # Known client disconnect (no preempt stop key): defer stats removal so
-        # a reconnect within the grace window keeps connected_at continuity.
         ts = _make_ts_payload(65536)
         upstream = MagicMock()
         upstream.status_code = 206
@@ -3743,8 +3592,6 @@ class TimeshiftStatsClientTests(TestCase):
 
     @patch.object(views, "_open_upstream")
     def test_stream_skips_grace_when_newer_generation_active(self, mocked_open):
-        # Seek race: the replacement stream bumps generation before the old
-        # generator's finally runs (VLC resets TCP without a polled stop key).
         ts = _make_ts_payload(2048)
         upstream = MagicMock()
         upstream.status_code = 206
@@ -4764,7 +4611,6 @@ class TimeshiftScrubPreemptTests(TestCase):
         reserve_mock.assert_not_called()
         release_mock.assert_not_called()
         self.assertEqual(self.redis.hget(pool_key, "busy"), "1")
-        # Drain the short probe body so the generator finishes cleanly.
         self.assertEqual(b"".join(response.streaming_content), body)
         upstream.close.assert_called()
 
@@ -4995,7 +4841,6 @@ class TimeshiftScrubPreemptTests(TestCase):
         preempt_mock.assert_not_called()
         reuse_mock.assert_called_once()
         attempt_mock.assert_not_called()
-        # Pool acquire re-reserves the idle slot once; failover must not add another.
         reserve_mock.assert_called_once_with(profile, self.redis)
 
 
@@ -5252,10 +5097,6 @@ class RollupSelfHealDbTests(TestCase):
         return channel, stream
 
     def test_bulk_stream_delete_resets_channel_flags_via_signal(self):
-        # Queryset deletes still cascade through ChannelStream post_delete
-        # (signal listeners disable Django's fast-delete path), which must reset
-        # the channel's denormalized catch-up fields. cleanup_streams() does not
-        # use this path; it raw-deletes and rolls the affected channels up once.
         from apps.channels.models import Stream
 
         channel, stream = self._make_channel_with_catchup_stream("ts-rollup-bulk")
@@ -5270,8 +5111,6 @@ class RollupSelfHealDbTests(TestCase):
         self.assertEqual(channel.catchup_days, 0)
 
     def test_rollup_self_heals_stale_channel_with_non_catchup_stream(self):
-        # Channel still linked to the account but no active catch-up streams
-        # (e.g. catch-up flag cleared on import). Rollup must reset stale flags.
         from apps.channels.models import Channel, ChannelStream, Stream
         from apps.m3u.tasks import rollup_channel_catchup_fields
 
@@ -5313,13 +5152,10 @@ class RollupSelfHealDbTests(TestCase):
         self.assertEqual(channel.catchup_days, 9)
 
     def test_rollup_keeps_and_corrects_channels_with_catchup_streams(self):
-        # The self-heal pass must not touch channels that legitimately have
-        # catch-up streams. The account-scoped pass still corrects their values.
         from apps.channels.models import Channel
         from apps.m3u.tasks import rollup_channel_catchup_fields
 
         channel, _ = self._make_channel_with_catchup_stream("ts-rollup-valid", days=7)
-        # Knock the denormalized values out of sync (bypasses signals).
         Channel.objects.filter(pk=channel.pk).update(is_catchup=False, catchup_days=0)
 
         rollup_channel_catchup_fields(self.account.id)

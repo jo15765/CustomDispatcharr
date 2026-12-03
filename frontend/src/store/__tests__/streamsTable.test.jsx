@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import useStreamsTableStore from '../streamsTable';
 
-// Mock localStorage / sessionStorage
 const createStorageMock = () => {
   let store = {};
 
@@ -69,10 +68,9 @@ describe('useStreamsTableStore', () => {
     });
 
     it('should initialize pagination with localStorage value if available', () => {
-      // Set localStorage BEFORE getting the store state
+
       localStorageMock.setItem('streams-page-size', JSON.stringify(100));
 
-      // Now update the store to re-read from localStorage
       useStreamsTableStore.setState({
         pagination: {
           pageIndex: 0,
@@ -86,7 +84,7 @@ describe('useStreamsTableStore', () => {
     });
 
     it('should use default page size if localStorage is empty', () => {
-      // Ensure localStorage is empty
+
       localStorageMock.clear();
 
       useStreamsTableStore.setState({
@@ -122,7 +120,7 @@ describe('useStreamsTableStore', () => {
 
       expect(result.current.streams).toEqual(mockResults);
       expect(result.current.totalCount).toBe(100);
-      expect(result.current.pageCount).toBe(2); // Math.ceil(100 / 50)
+      expect(result.current.pageCount).toBe(2);
     });
 
     it('should calculate pageCount correctly with different page sizes', () => {
@@ -134,7 +132,7 @@ describe('useStreamsTableStore', () => {
         result.current.queryStreams({ results: [], count: 75 }, mockParams);
       });
 
-      expect(result.current.pageCount).toBe(3); // Math.ceil(75 / 25)
+      expect(result.current.pageCount).toBe(3);
     });
 
     it('should handle empty results', () => {
@@ -324,17 +322,14 @@ describe('useStreamsTableStore', () => {
     it('should handle a typical query flow', () => {
       const { result } = renderHook(() => useStreamsTableStore());
 
-      // Set pagination
       act(() => {
         result.current.setPagination({ pageIndex: 0, pageSize: 25 });
       });
 
-      // Set sorting
       act(() => {
         result.current.setSorting([{ id: 'created_at', desc: true }]);
       });
 
-      // Query streams
       const mockResults = [
         { id: 1, name: 'Stream 1' },
         { id: 2, name: 'Stream 2' },
@@ -348,17 +343,14 @@ describe('useStreamsTableStore', () => {
         );
       });
 
-      // Set query IDs
       act(() => {
         result.current.setAllQueryIds([1, 2, 3, 4, 5]);
       });
 
-      // Select streams
       act(() => {
         result.current.setSelectedStreamIds([1, 2]);
       });
 
-      // Set last query params
       act(() => {
         result.current.setLastQueryParams(mockParams);
       });

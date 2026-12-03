@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../store/useVideoStore.jsx', () => ({
   default: Object.assign(vi.fn(), {
@@ -9,7 +8,6 @@ vi.mock('../../../store/useVideoStore.jsx', () => ({
   }),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   format: vi.fn(),
   isAfter: vi.fn(),
@@ -43,7 +41,6 @@ vi.mock('../../../utils/forms/RecordingDetailsModalUtils.js', () => ({
 
 vi.mock('../../../images/logo.png', () => ({ default: 'default-logo.png' }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Check: () => <svg data-testid="icon-check" />,
   Pencil: () => <svg data-testid="icon-pencil" />,
@@ -51,7 +48,6 @@ vi.mock('lucide-react', () => ({
   X: () => <svg data-testid="icon-x" />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled }) => (
     <button data-testid="action-icon" onClick={onClick} disabled={disabled}>
@@ -126,7 +122,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import RecordingDetailsModal from '../RecordingDetailsModal';
 import useChannelsStore from '../../../store/channels.jsx';
 import useVideoStore from '../../../store/useVideoStore.jsx';
@@ -142,7 +137,6 @@ import * as RecordingCardUtils from '../../../utils/cards/RecordingCardUtils.js'
 import * as RecordingDetailsModalUtils from '../../../utils/forms/RecordingDetailsModalUtils.js';
 import dayjs from 'dayjs';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const PAST = '2020-01-01T10:00:00Z';
 const FUTURE = '2099-01-01T10:00:00Z';
 const NOW = '2024-06-01T12:00:00Z';
@@ -240,7 +234,6 @@ const defaultProps = () => ({
   onEdit: vi.fn(),
 });
 
-// ── Tests ──────────────────────────────────────────────────────────────────────
 describe('RecordingDetailsModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -256,8 +249,6 @@ describe('RecordingDetailsModal', () => {
       undefined
     );
   });
-
-  // ── Visibility ───────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
@@ -284,8 +275,6 @@ describe('RecordingDetailsModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Content rendering ────────────────────────────────────────────────────────
 
   describe('content rendering', () => {
     it('renders the recording title', () => {
@@ -368,8 +357,6 @@ describe('RecordingDetailsModal', () => {
     });
   });
 
-  // ── Watch buttons ────────────────────────────────────────────────────────────
-
   describe('Watch button', () => {
     it('renders Watch button for completed recording', () => {
       render(<RecordingDetailsModal {...defaultProps()} />);
@@ -445,8 +432,6 @@ describe('RecordingDetailsModal', () => {
     });
   });
 
-  // ── Edit button ──────────────────────────────────────────────────────────────
-
   describe('Edit button', () => {
     it('renders the Edit button', () => {
       const futureRecording = makeRecording({
@@ -481,8 +466,6 @@ describe('RecordingDetailsModal', () => {
       expect(onEdit).toHaveBeenCalledWith(futureRecording);
     });
   });
-
-  // ── Inline editing ───────────────────────────────────────────────────────────
 
   describe('inline metadata editing', () => {
     it('shows edit inputs when pencil icon is clicked', () => {
@@ -592,8 +575,6 @@ describe('RecordingDetailsModal', () => {
     });
   });
 
-  // ── Refresh artwork ──────────────────────────────────────────────────────────
-
   describe('refresh artwork', () => {
     it('calls refreshArtwork with recording id on click', async () => {
       render(<RecordingDetailsModal {...defaultProps()} />);
@@ -629,8 +610,6 @@ describe('RecordingDetailsModal', () => {
       });
     });
   });
-
-  // ── ComSkip ──────────────────────────────────────────────────────────────────
 
   describe('run comskip', () => {
     it('calls runComSkip with the recording', async () => {
@@ -683,8 +662,6 @@ describe('RecordingDetailsModal', () => {
       expect(screen.queryByText('Remove commercials')).not.toBeInTheDocument();
     });
   });
-
-  // ── Series / episodes ────────────────────────────────────────────────────────
 
   describe('series group', () => {
     const makeSeriesRecording = () =>
@@ -770,8 +747,6 @@ describe('RecordingDetailsModal', () => {
     });
   });
 
-  // ── safeRecording merging ────────────────────────────────────────────────────
-
   describe('safeRecording store merge', () => {
     it('picks updated recording from store while preserving _group_count', () => {
       const original = makeRecording({ _group_count: 3 });
@@ -793,14 +768,12 @@ describe('RecordingDetailsModal', () => {
     });
   });
 
-  // ── Optimistic state reset ───────────────────────────────────────────────────
-
   describe('optimistic state reset on recording change', () => {
     it('resets saved title when recording id changes', async () => {
       const { rerender } = render(
         <RecordingDetailsModal {...defaultProps()} />
       );
-      // Save a new title
+
       fireEvent.click(screen.getByTestId('icon-pencil').closest('button'));
       fireEvent.change(screen.getByTestId('textinput-Recording title'), {
         target: { value: 'Custom' },
@@ -810,7 +783,6 @@ describe('RecordingDetailsModal', () => {
         expect(screen.getByText('Custom')).toBeInTheDocument()
       );
 
-      // Switch to a different recording
       const newRecording = makeRecording({ id: 'rec-2' });
       setupMocks({ recording: newRecording });
       rerender(

@@ -16,12 +16,9 @@ class CustomUserAdmin(UserAdmin):
         ('Important dates', {'fields': ('last_login', 'date_joined')}),
     )
 
-# Unregister default Group admin and re-register it.
 admin.site.unregister(Group)
 admin.site.register(Group, GroupAdmin)
 
-# Defense in depth: if /admin/login/ is reachable (e.g. nginx rule missed),
-# share the same per-IP "login" throttle budget as JWT token obtain.
 if not getattr(admin.site, "_dispatcharr_login_rate_limited", False):
     _original_admin_login = admin.site.login
 

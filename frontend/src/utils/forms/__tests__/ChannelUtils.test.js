@@ -17,7 +17,6 @@ import {
   isFormFieldOverridden,
 } from '../ChannelUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     matchChannelEpg: vi.fn(),
@@ -29,7 +28,6 @@ vi.mock('../../../api.js', () => ({
   },
 }));
 
-// ── Fixtures ───────────────────────────────────────────────────────────────────
 const makeChannel = (overrides = {}) => ({
   id: 'ch-1',
   name: 'HBO',
@@ -52,14 +50,10 @@ const makeChannelGroups = () => ({
 
 const makeChannelStreams = () => [{ id: 's1' }, { id: 's2' }];
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ChannelUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── matchChannelEpg ──────────────────────────────────────────────────────────
 
   describe('matchChannelEpg', () => {
     it('calls API.matchChannelEpg with the channel id', () => {
@@ -76,8 +70,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── createLogo ───────────────────────────────────────────────────────────────
-
   describe('createLogo', () => {
     it('calls API.createLogo with the provided logo data', () => {
       const logoData = { name: 'My Logo', url: '/logo.png' };
@@ -93,8 +85,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── addChannel ───────────────────────────────────────────────────────────────
-
   describe('addChannel', () => {
     it('calls API.addChannel with the channel object', () => {
       const channel = makeChannel();
@@ -109,8 +99,6 @@ describe('ChannelUtils', () => {
       expect(result).toEqual({ id: 'ch-new' });
     });
   });
-
-  // ── requeryChannels ──────────────────────────────────────────────────────────
 
   describe('requeryChannels', () => {
     it('calls API.requeryChannels', () => {
@@ -130,8 +118,6 @@ describe('ChannelUtils', () => {
       await expect(requeryChannels()).rejects.toThrow('network');
     });
   });
-
-  // ── getChannelFormDefaultValues ──────────────────────────────────────────────
 
   describe('getChannelFormDefaultValues', () => {
     it('returns all channel field values as strings where required', () => {
@@ -261,8 +247,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── getFormattedValues ───────────────────────────────────────────────────────
-
   describe('getFormattedValues', () => {
     it('converts "0" stream_profile_id to null', () => {
       const result = getFormattedValues({
@@ -348,8 +332,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── handleEpgUpdate ──────────────────────────────────────────────────────────
-
   describe('handleEpgUpdate', () => {
     const makeValues = (overrides = {}) => ({
       name: 'HBO',
@@ -398,7 +380,7 @@ describe('ChannelUtils', () => {
             streams: ['s1', 's2'],
           })
         );
-        // epg_data_id must NOT be in the updateChannel call
+
         const callArg = API.updateChannel.mock.calls[0][0];
         expect(callArg).not.toHaveProperty('epg_data_id');
       });
@@ -406,7 +388,7 @@ describe('ChannelUtils', () => {
       it('does not call API.updateChannel when formattedValues only contains epg_data_id', async () => {
         const channel = makeChannel({ epg_data_id: 'epg-old' });
         const values = makeValues({ epg_data_id: 'epg-new' });
-        // Only epg_data_id in formatted — after stripping it, nothing remains
+
         await handleEpgUpdate(
           channel,
           values,
@@ -509,8 +491,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── normalizeFieldValue ──────────────────────────────────────────────────────
-
   describe('normalizeFieldValue', () => {
     it('returns null for empty string', () => {
       expect(normalizeFieldValue('name', '')).toBeNull();
@@ -569,24 +549,15 @@ describe('ChannelUtils', () => {
     });
 
     it('returns null for non-integer FK id input', () => {
-      // parseInt('abc') is NaN, which is_not_finite, returns null.
+
       expect(normalizeFieldValue('logo_id', 'abc')).toBeNull();
     });
   });
 
-  // ── normalizeFieldValue: sentinel battery ────────────────────────────────────
-  // Every overridable form field gets walked through the sentinel matrix so
-  // future field additions inherit coverage automatically. Add the field to
-  // OVERRIDABLE_FIELDS in ChannelUtils.js, then add its row to the matrix
-  // below.
-
   describe('normalizeFieldValue: sentinel battery', () => {
-    // Sentinels common to all fields that must always normalize to null.
+
     const universalNullSentinels = ['', null, undefined, '-1'];
 
-    // (field, expectations) pairs for every overridable form field.
-    // Each row documents what the field accepts as input and what
-    // normalizeFieldValue must return for the canonical inputs.
     const matrix = [
       {
         field: 'name',
@@ -638,14 +609,14 @@ describe('ChannelUtils', () => {
         field: 'logo_id',
         kind: 'fk-int',
         passthrough: [['10', 10]],
-        // '0' is a domain sentinel: the picker's "Default" option.
+
         zeroSentinelIsNull: true,
       },
       {
         field: 'stream_profile_id',
         kind: 'fk-int',
         passthrough: [['2', 2]],
-        // '0' is a domain sentinel: "(use default)" in the form.
+
         zeroSentinelIsNull: true,
       },
     ];
@@ -672,8 +643,6 @@ describe('ChannelUtils', () => {
       });
     });
   });
-
-  // ── getProviderHint / getFkProviderHint ──────────────────────────────────────
 
   describe('getProviderHint', () => {
     it('returns null for null channel', () => {
@@ -740,8 +709,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── listOverriddenFields ─────────────────────────────────────────────────────
-
   describe('listOverriddenFields', () => {
     it('returns [] for channel without override', () => {
       const ch = makeChannel({ override: null });
@@ -763,8 +730,6 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── isFormFieldOverridden ────────────────────────────────────────────────────
-
   describe('isFormFieldOverridden', () => {
     it('returns false for manual channels', () => {
       const ch = makeChannel({ auto_created: false });
@@ -781,10 +746,6 @@ describe('ChannelUtils', () => {
       expect(isFormFieldOverridden(ch, 'name', 'Provider Name')).toBe(false);
     });
 
-    // A persisted override whose value coincides with the provider value
-    // must still count as overridden, so the reset affordance stays
-    // available to clear it. Value-only detection wrongly returned false
-    // here (pencil showed, reset button vanished).
     it('returns true when a persisted override exists even if its value equals the provider value', () => {
       const ch = makeChannel({
         auto_created: true,
@@ -804,15 +765,13 @@ describe('ChannelUtils', () => {
     });
   });
 
-  // ── buildOverridePayload ─────────────────────────────────────────────────────
-
   describe('buildOverridePayload', () => {
     it('returns undefined for null channel', () => {
       expect(buildOverridePayload(null, {})).toBeUndefined();
     });
 
     it('returns null when every form value matches provider', () => {
-      // No override needed => signal "delete the override row" via null.
+
       const ch = makeChannel();
       const formattedValues = {
         name: ch.name,
@@ -860,17 +819,13 @@ describe('ChannelUtils', () => {
       const payload = buildOverridePayload(ch, formattedValues);
       expect(payload).not.toBeNull();
       expect(payload.name).toBe('ESPN-NEW');
-      // Fields that match provider are emitted as null (clear that
-      // override field; ensures returning to provider value is cleanly
-      // expressed through one PATCH).
+
       expect(payload.channel_number).toBeNull();
       expect(payload.tvg_id).toBeNull();
     });
 
     it('coerces FK id "10" string to int 10 before comparing against provider 10', () => {
-      // Without normalization, "10" !== 10 would falsely emit logo_id as
-      // a divergence; the test pins normalizeFieldValue's role in the
-      // diff path.
+
       const ch = makeChannel({ logo_id: 10 });
       const formattedValues = {
         name: ch.name,
@@ -882,12 +837,10 @@ describe('ChannelUtils', () => {
         epg_data_id: ch.epg_data_id,
         stream_profile_id: ch.stream_profile_id,
       };
-      // No actual divergence; helper should return null.
+
       expect(buildOverridePayload(ch, formattedValues)).toBeNull();
     });
   });
-
-  // ── clearChannelOverrides ────────────────────────────────────────────────────
 
   describe('clearChannelOverrides', () => {
     it('PATCHes the channel with override:null', () => {

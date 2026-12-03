@@ -141,14 +141,14 @@ describe('PluginCard', () => {
 
   it('shows the disable action for an enabled plugin', () => {
     renderCard();
-    expect(screen.getByRole('button', { name: 'Disable plugin' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument();
     expect(screen.queryByText('Disabled')).not.toBeInTheDocument();
   });
 
-  it('shows a plain status and enable action for a disabled plugin', () => {
+  it('shows a plain status and no enable button for a disabled plugin', () => {
     renderCard({ plugin: { ...mockPlugin, enabled: false } });
     expect(screen.getByText('Disabled').tagName).toBe('SPAN');
-    expect(screen.getByRole('button', { name: 'Enable plugin' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enable plugin' })).not.toBeInTheDocument();
   });
 
   it('shows missing plugin warning when plugin is missing', () => {
@@ -171,6 +171,12 @@ describe('PluginCard', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/plugins/test-plugin');
   });
 
+  it('opens the left-menu plugin page when the plugin declares one', () => {
+    renderCard({ plugin: { ...mockPlugin, page: { title: 'Test Plugin', layout: 'settings' } } });
+    fireEvent.click(screen.getByText('Open'));
+    expect(mockNavigate).toHaveBeenCalledWith('/plugin-pages/test-plugin');
+  });
+
   it('navigates to the plugin detail page when the name is clicked', () => {
     renderCard();
     fireEvent.click(screen.getByText('Test Plugin'));
@@ -181,95 +187,35 @@ describe('PluginCard', () => {
     defaultProps.onToggleEnabled.mockResolvedValue({ success: true });
     renderCard();
 
-    fireEvent.click(screen.getByRole('button', { name: mockPlugin.enabled ? 'Disable plugin' : 'Enable plugin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
 
     await waitFor(() => {
       expect(defaultProps.onToggleEnabled).toHaveBeenCalledWith('test-plugin', false, []);
     });
   });
 
-  it('requires trust for first-time enable', async () => {
-    const firstTimePlugin = {
-      ...mockPlugin,
-      enabled: false,
-      ever_enabled: false,
-      acknowledged_capabilities: [],
-    };
-    defaultProps.onRequireTrust.mockResolvedValue(true);
-    defaultProps.onToggleEnabled.mockResolvedValue({ success: true });
-
-    renderCard({ plugin: firstTimePlugin });
-    fireEvent.click(screen.getByRole('button', { name: 'Enable plugin' }));
-
-    await waitFor(() => {
-      expect(defaultProps.onRequireTrust).toHaveBeenCalledWith(firstTimePlugin);
-      expect(defaultProps.onToggleEnabled).toHaveBeenCalledWith(
-        'test-plugin',
-        true,
-        ['background_tasks']
-      );
+  it('does not offer enable on the card', () => {
+    renderCard({
+      plugin: { ...mockPlugin, enabled: false, ever_enabled: false, acknowledged_capabilities: [] },
     });
-  });
-
-  it('does not enable if trust is denied', async () => {
-    const firstTimePlugin = {
-      ...mockPlugin,
-      enabled: false,
-      ever_enabled: false,
-      acknowledged_capabilities: [],
-    };
-    defaultProps.onRequireTrust.mockResolvedValue(false);
-
-    renderCard({ plugin: firstTimePlugin });
-    fireEvent.click(screen.getByRole('button', { name: 'Enable plugin' }));
-
-    await waitFor(() => {
-      expect(defaultProps.onRequireTrust).toHaveBeenCalled();
-      expect(defaultProps.onToggleEnabled).not.toHaveBeenCalled();
-    });
-  });
-
-  it('requires trust again when an already-enabled plugin adds a capability', async () => {
-    const updatedPlugin = {
-      ...mockPlugin,
-      enabled: false,
-      ever_enabled: true,
-      capabilities: [
-        { id: 'background_tasks', label: 'Run background tasks' },
-        { id: 'persistent_service', label: 'Run a persistent background service' },
-      ],
-      acknowledged_capabilities: ['background_tasks'],
-    };
-    defaultProps.onRequireTrust.mockResolvedValue(true);
-    defaultProps.onToggleEnabled.mockResolvedValue({ success: true });
-
-    renderCard({ plugin: updatedPlugin });
-    fireEvent.click(screen.getByRole('button', { name: 'Enable plugin' }));
-
-    await waitFor(() => {
-      expect(defaultProps.onRequireTrust).toHaveBeenCalledWith(updatedPlugin);
-      expect(defaultProps.onToggleEnabled).toHaveBeenCalledWith(
-        'test-plugin',
-        true,
-        ['background_tasks', 'persistent_service']
-      );
-    });
+    expect(screen.queryByRole('button', { name: 'Enable plugin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enable' })).not.toBeInTheDocument();
   });
 
   it('reverts state if toggle fails', async () => {
     defaultProps.onToggleEnabled.mockResolvedValue({ success: false });
     renderCard();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Disable plugin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Disable plugin' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument();
     });
   });
 
-  it('is disabled when plugin is missing', () => {
+  it('hides disable when the plugin files are missing', () => {
     renderCard({ plugin: { ...mockPlugin, missing: true } });
-    expect(screen.getByRole('button', { name: 'Enable plugin' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument();
   });
 
   it('calls onRequestDelete when Uninstall is clicked', () => {
@@ -301,13 +247,13 @@ describe('PluginCard', () => {
         <PluginCard {...defaultProps} />
       </MemoryRouter>
     );
-    expect(screen.getByRole('button', { name: 'Disable plugin' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
         <PluginCard {...defaultProps} plugin={{ ...mockPlugin, enabled: false }} />
       </MemoryRouter>
     );
-    expect(screen.getByRole('button', { name: 'Enable plugin' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument();
   });
 });

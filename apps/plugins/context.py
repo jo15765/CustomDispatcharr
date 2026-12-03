@@ -53,8 +53,6 @@ def plugin_has_capability(capability_id: str) -> bool:
 
     manifest_schema_version = _plugin_manifest_schema_version.get()
     capabilities = _plugin_capabilities.get()
-    # Candidate code runs before reload replaces the registry entry. An
-    # explicit execution snapshot must take precedence over outgoing metadata.
     if manifest_schema_version is not None and capabilities is not None:
         return (
             not manifest_version_enforces_sandbox(manifest_schema_version)

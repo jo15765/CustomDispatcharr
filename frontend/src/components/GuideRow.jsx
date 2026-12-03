@@ -11,8 +11,6 @@ import { Play } from 'lucide-react';
 import logo from '../images/logo.png';
 import LazyLogo from './LazyLogo';
 
-// Buffer in pixels beyond the viewport edges to render programs.
-// This prevents pop-in when scrolling horizontally.
 const H_BUFFER = 600;
 
 const TOTAL_PLACEHOLDERS = Math.ceil(24 / 2);
@@ -54,7 +52,8 @@ const PlaceholderProgram = React.memo(
   }
 );
 
-const GuideRow = React.memo(({ index, style, data }) => {
+const GuideRow = React.memo(
+  ({ index, style, data, ariaAttributes, ...rowProps }) => {
   const {
     filteredChannels,
     programsByChannelId,
@@ -65,7 +64,7 @@ const GuideRow = React.memo(({ index, style, data }) => {
     guideScrollLeftRef,
     viewportWidth,
     timelineStartMs,
-  } = data;
+  } = data ?? rowProps;
 
   const [hovered, setHovered] = useState(false);
 
@@ -77,8 +76,6 @@ const GuideRow = React.memo(({ index, style, data }) => {
   const channelPrograms = programsByChannelId.get(channel.id) || [];
   const rowHeight = rowHeights[index] ?? PROGRAM_HEIGHT;
 
-  // Horizontal viewport culling — only render programs whose pixel range
-  // overlaps the visible scroll window (plus a buffer to avoid pop-in).
   const scrollLeft = guideScrollLeftRef.current;
   const vpLeft = scrollLeft - H_BUFFER;
   const vpRight = scrollLeft + viewportWidth + H_BUFFER;
@@ -89,13 +86,14 @@ const GuideRow = React.memo(({ index, style, data }) => {
       MINUTE_BLOCK_WIDTH;
     const durationMin = (program.endMs - program.startMs) / 60000;
     const widthPx = (durationMin / MINUTE_INCREMENT) * MINUTE_BLOCK_WIDTH;
-    // Program is visible if its right edge is past vpLeft AND left edge is before vpRight
+
     return leftPx + widthPx > vpLeft && leftPx < vpRight;
   });
 
   return (
     <div
       data-testid="guide-row"
+      {...ariaAttributes}
       style={{ ...style, width: contentWidth, height: rowHeight }}
     >
       <Box

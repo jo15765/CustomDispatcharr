@@ -52,7 +52,6 @@ class WorkerProcessInitPluginDiscoveryTests(SimpleTestCase):
                 "apps.plugins.loader.PluginManager.get",
                 side_effect=RuntimeError("plugin loader exploded"),
             ):
-                # Must NOT raise.
                 init_worker_process()
 
     def test_swallows_discover_plugins_errors(self):
@@ -67,7 +66,6 @@ class WorkerProcessInitPluginDiscoveryTests(SimpleTestCase):
             with patch(
                 "apps.plugins.loader.PluginManager.get", return_value=mock_pm
             ):
-                # Must NOT raise.
                 init_worker_process()
 
     def test_handler_is_connected_to_worker_process_init(self):

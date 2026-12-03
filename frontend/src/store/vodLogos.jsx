@@ -55,7 +55,6 @@ const useVODLogosStore = create((set) => ({
     try {
       const response = await api.getVODLogos(params);
 
-      // Handle both paginated and non-paginated responses
       const logos = Array.isArray(response) ? response : response.results || [];
       const total = response.count || logos.length;
 
@@ -103,7 +102,6 @@ const useVODLogosStore = create((set) => ({
     try {
       const result = await api.cleanupUnusedVODLogos();
 
-      // Refresh the logos after cleanup
       const state = useVODLogosStore.getState();
       await state.fetchVODLogos({
         page: state.currentPage,
@@ -121,10 +119,9 @@ const useVODLogosStore = create((set) => ({
     try {
       const response = await api.getVODLogos({
         used: 'false',
-        page_size: 1, // Fetch only 1 item to minimize data transfer
+        page_size: 1,
       });
 
-      // Return the count from the paginated response
       return response.count || 0;
     } catch (error) {
       console.error('Failed to fetch unused logos count:', error);

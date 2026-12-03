@@ -26,47 +26,19 @@ from ...utils import get_logger
 
 logger = get_logger()
 
-# Output manager states stored in Redis (shared vocabulary with fMP4)
 HLS_STATE_INITIALIZING = "initializing"
 HLS_STATE_ACTIVE = "active"
 HLS_STATE_STOPPED = "stopped"
 
-# Redis TTL for state/playlist keys
 HLS_KEY_TTL = 3600
-# The owner lock is refreshed every DEMAND_CHECK_INTERVAL, so it can expire
-# soon after its holder does. A long-lived lock left behind by a dead worker
-# makes ensure_output_format believe the output is still being produced
-# elsewhere, and nothing restarts the segmenter until the key finally expires.
 HLS_OWNER_TTL = 60
 
-# HLS segmenter knobs (code-level ConfigHelper / TSConfig attrs). Not exposed
-# in the DB-backed Proxy Settings UI; add CoreSettings keys later if needed.
 DEFAULT_SEGMENT_DURATION = 4
-# Target Redis retention depth for finished HLS segments (used to size chunk
-# TTL). The advertised playlist window tracks whatever is still in Redis
-# (minus a segment about to expire), not this fixed count.
 DEFAULT_WINDOW_SIZE = 10
-# Cold-start gate: do not publish the playlist descriptor until the
-# rolling window holds at least this much media time (sum of EXTINF),
-# so the first manifest is deep enough to avoid an early underrun.
-# This is video time, not wall clock. One steady 4s cut or two ~2s
-# fast-start cuts both clear it.
 MIN_INITIAL_PLAYLIST_SECONDS = 4.0
-# Accept a keyframe this far before the configured cut length. A GOP
-# aimed at 4s that lands a picture or two early (3.9s at 25 fps) then
-# closes cleanly instead of skipping that keyframe and force-cutting.
 _EARLY_KEYFRAME_SLACK = 0.1
-# RFC 8216 4.3.3.1: EXTINF rounded to the nearest integer must be
-# <= TARGETDURATION. The force-cut fires on the first picture at or
-# after this slack past the frozen tag. 0.45s leaves one 25 fps picture
-# (0.04s) under the 0.5s line: 6.45 + 0.04 = 6.49 still rounds to 6.
 _FORCE_CUT_SLACK = 0.45
 
-# Demand self-check. HLS clients are pull-based: there is no long-lived
-# response whose teardown reports the disconnect, so the manager itself
-# periodically verifies that at least one live client record still names
-# this output, and retires through the server's shared demand accounting
-# when none has for two consecutive checks.
 DEMAND_CHECK_INTERVAL = 10
 DEMAND_GRACE_CHECKS = 2
 
@@ -84,36 +56,17 @@ class HLSOutputManager:
         self.fmt = fmt
         self.running = False
         self._thread = None
-        # True only while this instance holds the output owner lock. Redis
-        # cleanup is gated on it: if ownership moved to another worker, its
-        # playlist and segments live under the same keys and must not be
-        # deleted on our way out.
         self._owns_output = False
         self._stopped = False
 
         self.segment_duration = ConfigHelper.get('HLS_SEGMENT_DURATION', DEFAULT_SEGMENT_DURATION)
         self.window_size = ConfigHelper.get('HLS_WINDOW_SIZE', DEFAULT_WINDOW_SIZE)
-        # Frozen EXT-X-TARGETDURATION for this playlist (RFC 8216 6.2.1: MUST
-        # NOT change across reloads). Cut target + ~one GOP (~2s) of headroom
-        # covers the normal keyframe overrun past the cut threshold. 2x target
-        # was also truthful but inflated live latency roughly in proportion.
         self.adv_target = int(self.segment_duration + 2 + 0.999)
-        # Preferred client join offset; same setting the segmenter uses when
-        # seeding from the input buffer. Frozen for the playlist lifetime so
-        # EXT-X-START does not change across reloads (RFC 8216 6.2.1).
         self.start_behind = float(ConfigHelper.new_client_behind_seconds() or 0)
 
-        # Same Redis-backed chunk store other output managers use; it is
-        # format-parameterized by design ("adding a new output format only
-        # requires a new manager" - redis_keys.py). One HLS segment per
-        # chunk; the chunk index doubles as the HLS media sequence number.
         self.segment_buffer = OutputStreamBuffer(
             channel_id, redis_client=RedisClient.get_buffer(), fmt=fmt
         )
-        # Size the chunk TTL for post-removal availability (RFC 8216 6.2.2):
-        # after a segment rolls off it must stay fetchable for roughly the
-        # segment duration plus the longest playlist that contained it. Floor
-        # from window_size so retention stays deep enough for stall recovery.
         try:
             self.segment_buffer.chunk_ttl = max(
                 self.segment_buffer.chunk_ttl,
@@ -123,20 +76,9 @@ class HLSOutputManager:
             pass
         self._redis = RedisClient.get_client()
         self._window = []
-        # EXT-X-DISCONTINUITY tags that have already slid out of the window.
         self._disc_sequence = 0
-        # Playlist "ts" is last segment production, not last Redis write, so
-        # prune-only republishes do not mask a stalled producer as live.
         self._last_segment_ts = None
-        # False until the first playlist publish clears the cold-start media
-        # gate (or a prior owner's descriptor is seeded). Prune/heartbeat
-        # must not create an empty or shallow first manifest.
         self._playlist_published = False
-        # Seed the rolling window + frozen target from an existing descriptor so
-        # a mid-session worker restart/takeover does not clobber the playlist to
-        # a fresh window (MEDIA-SEQUENCE must never regress; RFC 8216 6.2.2). The
-        # OutputStreamBuffer already restores its chunk index from Redis, so the
-        # seeded window's seqs line up with the segments still in the buffer.
         if self._redis:
             try:
                 existing = self._redis.get(RedisKeys.output_playlist(self.channel_id, self.fmt))
@@ -152,16 +94,11 @@ class HLSOutputManager:
                     if prior.get("ts") is not None:
                         self._last_segment_ts = float(prior["ts"])
                     self._prune_playlist_window()
-                    # A descriptor already in Redis was visible to clients;
-                    # keep updating it rather than re-applying the cold gate.
                     if self._window:
                         self._playlist_published = True
             except Exception:
                 pass
 
-    # ------------------------------------------------------------------
-    # Public API (same surface as FMP4RemuxManager)
-    # ------------------------------------------------------------------
 
     def start(self):
         """Acquire the output owner lock and spawn the segmenter thread."""
@@ -172,7 +109,6 @@ class HLSOutputManager:
         self.running = True
         self._set_state(HLS_STATE_INITIALIZING)
 
-        # __init__ pruned any seeded window in memory only; publish now that we own.
         if self._last_segment_ts is not None:
             self._write_playlist_state()
             self._playlist_published = True
@@ -218,9 +154,6 @@ class HLSOutputManager:
             )
         logger.info(f"[HLS:{self.channel_id}] Stopped")
 
-    # ------------------------------------------------------------------
-    # Segmenter loop
-    # ------------------------------------------------------------------
 
     def _segmenter_loop(self):
         """Read TS chunks from Redis and feed them through the segmenter."""
@@ -229,13 +162,8 @@ class HLSOutputManager:
             max_segment_duration=float(self.adv_target) + _FORCE_CUT_SLACK,
         )
         if self._window:
-            # Seeded from a previous owner's descriptor: our first segment
-            # continues its media sequence but not its byte stream or its PTS
-            # timeline, so it has to be tagged (RFC 8216 4.3.2.3).
             segmenter.flag_discontinuity()
 
-        # Start behind live so the first segments cover the same window a
-        # new TS client would receive.
         behind_seconds = self.start_behind
         start_index = self.ts_buffer.find_chunk_index_by_time(behind_seconds) if behind_seconds > 0 else None
         if start_index is None:
@@ -254,14 +182,9 @@ class HLSOutputManager:
                 now = time.time()
                 if now - last_demand_check >= DEMAND_CHECK_INTERVAL:
                     last_demand_check = now
-                    # On the timer rather than per segment so the lock is also
-                    # renewed while the input is stalled and no segments are
-                    # being produced.
                     self._heartbeat_ownership()
                     if not self.running:
                         break
-                    # Drop expired advertised URIs while the input is stalled.
-                    # Skip until the cold-start media gate has published once.
                     if (
                         self._playlist_published
                         and self._prune_playlist_window()
@@ -280,11 +203,6 @@ class HLSOutputManager:
                             self._retire()
                             if not self.running:
                                 break
-                            # A client tuned in while we were deciding: the
-                            # server's authoritative accounting saw it and
-                            # kept this manager alive, so keep segmenting
-                            # for the newcomer instead of exiting and
-                            # leaving a registered manager with a dead loop.
                             logger.info(
                                 f"[HLS:{self.channel_id}] New {self.fmt} client "
                                 f"arrived during retirement; resuming"
@@ -294,10 +212,6 @@ class HLSOutputManager:
                 chunks, new_index = self.ts_buffer.get_optimized_client_data(local_index)
 
                 if chunks:
-                    # Chunks are local_index+1 .. local_index+len(chunks) when
-                    # nothing has expired (same assumption as the buffer reader).
-                    # Advance by what we actually feed so a discontinuity cut
-                    # lands on the real boundary, not a padded new_index.
                     end_index = local_index + len(chunks)
                     disc_at = set(
                         self.ts_buffer.discontinuities_in_range(
@@ -326,10 +240,6 @@ class HLSOutputManager:
                     local_index = chunk_index
                 else:
                     if self.ts_buffer.index > local_index + 20:
-                        # Fell too far behind (slow consumer / provider burst):
-                        # skip forward and mark the gap for the playlist. The
-                        # open segment is hard-cut so pre-gap and post-gap
-                        # data never share a segment.
                         local_index = self.ts_buffer.index - 5
                         self._cut_for_discontinuity(segmenter, reason="buffer skip-ahead")
                         logger.debug(
@@ -365,8 +275,6 @@ class HLSOutputManager:
         except Exception:
             scores = {}
         if not scores:
-            # Lookup failed: cap growth so _window cannot run away while
-            # put_chunk() still succeeds. Normal path is the TTL prune below.
             max_entries = int(self.segment_buffer.chunk_ttl / max(self.segment_duration, 1)) + 5
             changed = False
             while len(self._window) > max_entries:
@@ -376,12 +284,10 @@ class HLSOutputManager:
             return changed
 
         live = set(scores)
-        # Prefix-only: mid-window holes would corrupt DISCONTINUITY-SEQUENCE.
         while self._window and self._window[0]["seq"] not in live:
             if self._window.pop(0).get("disc"):
                 self._disc_sequence += 1
 
-        # Omit leading chunks within one segment of TTL expiry; keep a sole entry.
         now = time.time()
         while len(self._window) > 1:
             written_at = scores[self._window[0]["seq"]]
@@ -407,8 +313,6 @@ class HLSOutputManager:
         """
         if not self._playlist_published:
             media = self._window_media_seconds()
-            # Same slack the segmenter allows for an early keyframe, so a
-            # ~3.96s GOP clears the gate instead of waiting for a second cut.
             if media + _EARLY_KEYFRAME_SLACK < MIN_INITIAL_PLAYLIST_SECONDS:
                 logger.debug(
                     f"[HLS:{self.channel_id}] Holding initial playlist "
@@ -493,9 +397,6 @@ class HLSOutputManager:
             f"{' [discontinuity]' if segment.discontinuity else ''}"
         )
 
-    # ------------------------------------------------------------------
-    # Demand accounting (pull-based clients)
-    # ------------------------------------------------------------------
 
     def _has_hls_demand(self):
         """True when at least one live client record consumes this manager's
@@ -503,7 +404,7 @@ class HLSOutputManager:
         set entries whose metadata hash has expired are ghosts and do not
         count as demand."""
         if not self._redis:
-            return True  # cannot verify; err on the side of running
+            return True
         try:
             client_ids = list(self._redis.smembers(RedisKeys.clients(self.channel_id)))
             if not client_ids:
@@ -516,7 +417,7 @@ class HLSOutputManager:
             for i in range(0, len(results), 2):
                 fmt = results[i]
                 if not fmt:
-                    continue  # expired hash: a ghost entry, not demand
+                    continue
                 fmt = fmt.decode() if isinstance(fmt, bytes) else fmt
                 pid = results[i + 1]
                 pid = (pid.decode() if isinstance(pid, bytes) else pid) if pid else ''
@@ -549,18 +450,11 @@ class HLSOutputManager:
         except Exception:
             pass
         try:
-            # Import locally: server imports this module at load time. This
-            # runs in the manager's own thread; stop() tolerates the resulting
-            # self-join (the RuntimeError is caught) and the loop exits right
-            # after this call returns.
             from ...server import ProxyServer
             ProxyServer.get_instance().handle_client_disconnect(self.channel_id)
         except Exception as e:
             logger.error(f"[HLS:{self.channel_id}] Error during retirement: {e}")
 
-    # ------------------------------------------------------------------
-    # Redis helpers (mirror FMP4RemuxManager)
-    # ------------------------------------------------------------------
 
     def _acquire_owner_lock(self) -> bool:
         if not self._redis:

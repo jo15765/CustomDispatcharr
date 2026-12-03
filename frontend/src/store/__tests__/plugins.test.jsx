@@ -114,15 +114,12 @@ describe('usePluginStore', () => {
 
     const { result } = renderHook(() => usePluginStore());
 
-    // Start the fetch without awaiting
     act(() => {
       result.current.fetchPlugins();
     });
 
-    // Check loading is true synchronously
     expect(result.current.loading).toBe(true);
 
-    // Resolve the promise and wait for state update
     await act(async () => {
       resolvePromise([]);
       await promise;
@@ -348,8 +345,6 @@ describe('usePluginStore', () => {
         ]);
       });
 
-      // task-1 was already tracked locally (e.g. a live websocket update) -
-      // the hydration fetch must not clobber it with a stale snapshot.
       expect(result.current.pluginTasks['task-1']).toMatchObject({ status: 'running' });
       expect(result.current.pluginTasks['task-2']).toMatchObject({
         pluginKey: 'my-plugin',

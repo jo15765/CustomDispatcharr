@@ -364,7 +364,6 @@ class ParseProgramsForSourceTests(TestCase):
 
         self.assertIn('Earlier Today', self._titles())
         self.assertIn('New Show', self._titles())
-        # Expired rows in the pull are not inserted either.
         self.assertNotIn('Bogus Early', self._titles())
 
     @patch('apps.epg.tasks._epg_program_staging_supported', return_value=False)

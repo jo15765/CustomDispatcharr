@@ -37,10 +37,6 @@ class DvrOutputProfileSettingTests(TestCase):
     """CoreSettings.get_dvr_output_profile_id coerces whatever is stored."""
 
     def setUp(self):
-        # Settings groups are cached in Redis, and that cache is NOT rolled back
-        # with the test transaction. A prior test may have written a value that
-        # Redis still holds after the DB row is gone, so deleting alone does not
-        # always fire post_delete. Invalidate explicitly, then drop any row.
         CoreSettings.invalidate_group_cache(DVR_SETTINGS_KEY)
         CoreSettings.objects.filter(key=DVR_SETTINGS_KEY).delete()
 

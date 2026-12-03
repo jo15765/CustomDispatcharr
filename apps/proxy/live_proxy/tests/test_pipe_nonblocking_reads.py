@@ -279,6 +279,4 @@ class StdoutNoDataIsNotEofTests(SimpleTestCase):
         with patch("select.select", return_value=([proc.stdout], [], [])):
             mgr._reader_loop(ProcessSlot(proc))
 
-        # None did not end the loop. The b"" that followed it did, after both
-        # reads were consumed.
         self.assertEqual(list(proc._reads), [b""])

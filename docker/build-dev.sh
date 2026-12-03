@@ -1,14 +1,13 @@
 #!/bin/bash
 set -e
 
-# Default values
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 VERSION=$(python3 -c "import sys; sys.path.append('${ROOT_DIR}'); import version; print(version.__version__)")
-REGISTRY="dispatcharr" # Registry or private repo to push to
-IMAGE="dispatcharr"    # Image that we're building
+REGISTRY="dispatcharr"
+IMAGE="dispatcharr"
 BRANCH="dev"
-ARCH="" # Architectures to build for, e.g. linux/amd64,linux/arm64
+ARCH=""
 PUSH=false
 
 usage() {
@@ -31,7 +30,6 @@ usage() {
 	exit 0
 }
 
-# Parse options
 while getopts "pr:a:b:i:h" opt; do
 	case $opt in
 	r) REGISTRY="$OPTARG" ;;

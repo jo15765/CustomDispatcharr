@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from dispatcharr.db.process_label import get_process_role
 
-# Process roles that own/serve live streams (see get_process_role()).
 _RUNTIME_ROLES = frozenset({"uwsgi", "gunicorn"})
 
 

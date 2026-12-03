@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../../api.js', () => ({
   default: {
     listBackups: vi.fn(),
@@ -28,8 +27,6 @@ import {
   restoreBackup,
   deleteBackup,
 } from '../BackupManagerUtils.js';
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('BackupManagerUtils', () => {
   describe('to12Hour', () => {
@@ -77,8 +74,6 @@ describe('BackupManagerUtils', () => {
       expect(to12Hour('14:05')).toEqual({ time: '2:05', period: 'PM' });
     });
   });
-
-  // ──────────────────────────────────────────────────────────────────────────────
 
   describe('to24Hour', () => {
     it('converts 12:00 AM to 00:00', () => {
@@ -130,8 +125,6 @@ describe('BackupManagerUtils', () => {
     });
   });
 
-  // ──────────────────────────────────────────────────────────────────────────────
-
   describe('to12Hour / to24Hour roundtrip', () => {
     const cases = [
       '00:00',
@@ -151,8 +144,6 @@ describe('BackupManagerUtils', () => {
       expect(to24Hour(time, period)).toBe(time24);
     });
   });
-
-  // ──────────────────────────────────────────────────────────────────────────────
 
   describe('DAYS_OF_WEEK', () => {
     it('has 7 entries', () => {
@@ -186,8 +177,6 @@ describe('BackupManagerUtils', () => {
       });
     });
   });
-
-  // ──────────────────────────────────────────────────────────────────────────────
 
   describe('API proxy functions', () => {
     beforeEach(() => {

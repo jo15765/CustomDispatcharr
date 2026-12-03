@@ -25,7 +25,6 @@ class AddIndexConcurrentlyIfPostgres(AddIndexConcurrently):
 
 
 class Migration(migrations.Migration):
-    # CREATE INDEX CONCURRENTLY cannot run inside a transaction.
     atomic = False
 
     dependencies = [

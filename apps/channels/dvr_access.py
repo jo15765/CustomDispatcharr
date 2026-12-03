@@ -14,8 +14,6 @@ _VALID_LEVELS = frozenset(
 
 
 def _is_standard_or_above(user):
-    # Streamers (user_level 0) have no DVR UI and no XC DVR surface, so
-    # DVR access does not apply to them even if set in custom_properties.
     return getattr(user, "user_level", 0) >= 1
 
 
@@ -38,7 +36,6 @@ def get_dvr_access(*, user=None):
     raw = props.get(_DVR_ACCESS)
     if raw in _VALID_LEVELS:
         return raw
-    # Absent or unrecognized: view (opt-out via explicit "none").
     return DVR_ACCESS_VIEW
 
 

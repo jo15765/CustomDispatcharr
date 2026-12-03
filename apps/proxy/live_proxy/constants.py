@@ -3,16 +3,13 @@ Constants used throughout the TS Proxy application.
 Centralizing constants makes it easier to maintain and modify them.
 """
 
-# Re-exported: live proxy modules import the packet size from here.
-from apps.proxy.ts_psi import TS_PACKET_SIZE  # noqa: F401
+from apps.proxy.ts_psi import TS_PACKET_SIZE
 
-# Redis related constants
 REDIS_KEY_PREFIX = "live"
-REDIS_TTL_DEFAULT = 3600  # 1 hour
-REDIS_TTL_SHORT = 60      # 1 minute
-REDIS_TTL_MEDIUM = 300    # 5 minutes
+REDIS_TTL_DEFAULT = 3600
+REDIS_TTL_SHORT = 60
+REDIS_TTL_MEDIUM = 300
 
-# Channel states
 class ChannelState:
     INITIALIZING = "initializing"
     CONNECTING = "connecting"
@@ -23,14 +20,10 @@ class ChannelState:
     STOPPED = "stopped"
     BUFFERING = "buffering"
 
-    # States before a channel is fully active. Used by the stream manager
-    # finally block to decide whether a failed stream can write ERROR.
     PRE_ACTIVE = frozenset([INITIALIZING, CONNECTING, BUFFERING, WAITING_FOR_CLIENTS])
 
-    # Startup / first-viewer wait. BUFFERING is mid-stream, so it is not here.
     STARTUP = frozenset([INITIALIZING, CONNECTING, WAITING_FOR_CLIENTS])
 
-# Event types
 class EventType:
     STREAM_SWITCH = "stream_switch"
     STREAM_SWITCHED = "stream_switched"
@@ -43,7 +36,6 @@ class EventType:
     ENSURE_OUTPUT_PROFILE = "ensure_output_profile"
     HLS_PLAYLIST_READY = "hls_playlist_ready"
 
-# Stream types
 class StreamType:
     HLS = "hls"
     RTSP = "rtsp"
@@ -51,9 +43,7 @@ class StreamType:
     TS = "ts"
     UNKNOWN = "unknown"
 
-# Channel metadata field names stored in Redis
 class ChannelMetadataField:
-    # Basic fields
     URL = "url"
     USER_AGENT = "user_agent"
     STATE = "state"
@@ -65,26 +55,21 @@ class ChannelMetadataField:
     CHANNEL_UUID = "channel_uuid"
     LOGO_ID = "logo_id"
 
-    # Profile fields
     STREAM_PROFILE = "stream_profile"
     M3U_PROFILE = "m3u_profile"
 
-    # Status and error fields
     ERROR_MESSAGE = "error_message"
     ERROR_TIME = "error_time"
     STATE_CHANGED_AT = "state_changed_at"
     INIT_TIME = "init_time"
     CONNECTION_READY_TIME = "connection_ready_time"
 
-    # Buffer and data tracking
     BUFFER_CHUNKS = "buffer_chunks"
     TOTAL_BYTES = "total_bytes"
 
-    # Stream switching
     STREAM_SWITCH_TIME = "stream_switch_time"
     STREAM_SWITCH_REASON = "stream_switch_reason"
 
-    # FFmpeg performance metrics
     FFMPEG_SPEED = "ffmpeg_speed"
     FFMPEG_FPS = "ffmpeg_fps"
     ACTUAL_FPS = "actual_fps"
@@ -92,7 +77,6 @@ class ChannelMetadataField:
     FFMPEG_BITRATE = "ffmpeg_bitrate"
     FFMPEG_STATS_UPDATED = "ffmpeg_stats_updated"
 
-    # Video stream info
     VIDEO_CODEC = "video_codec"
     RESOLUTION = "resolution"
     WIDTH = "width"
@@ -102,7 +86,6 @@ class ChannelMetadataField:
     VIDEO_BITRATE = "video_bitrate"
     SOURCE_BITRATE = "source_bitrate"
 
-    # Audio stream info
     AUDIO_CODEC = "audio_codec"
     SAMPLE_RATE = "sample_rate"
     AUDIO_CHANNELS = "audio_channels"
@@ -110,12 +93,9 @@ class ChannelMetadataField:
     AUDIO_LANGUAGE = "audio_language"
     AUDIO_STREAMS = "audio_streams"
 
-    # Stream format info
     STREAM_TYPE = "stream_type"
-    # Stream info timestamp
     STREAM_INFO_UPDATED = "stream_info_updated"
 
-    # Client metadata fields
     CONNECTED_AT = "connected_at"
     LAST_ACTIVE = "last_active"
     OUTPUT_FORMAT = "output_format"

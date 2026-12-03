@@ -46,7 +46,6 @@ class LocatePsiPacketsTests(unittest.TestCase):
         )
 
     def test_media_and_look_alikes_are_not_reported(self):
-        # PID 0 without PUSI is not a PAT start; other PIDs are media.
         data = (
             make_packet(0, b"\x01" * 20, pusi=False)
             + make_filler()
@@ -60,7 +59,7 @@ class LocatePsiPacketsTests(unittest.TestCase):
 
     def test_error_and_priority_bits_do_not_hide_a_packet(self):
         pat = bytearray(make_pat())
-        pat[1] |= 0x80 | 0x20  # transport_error_indicator, transport_priority
+        pat[1] |= 0x80 | 0x20
         self.assertEqual(locate_psi_packets(bytes(pat), PMT_PID), ((0, True),))
 
     def test_unaligned_data_is_left_to_the_resyncing_walk(self):
@@ -69,7 +68,7 @@ class LocatePsiPacketsTests(unittest.TestCase):
         self.assertIsNone(locate_psi_packets(data + b"\x47\x00", PMT_PID))
         self.assertIsNone(locate_psi_packets(b"", PMT_PID))
         broken = bytearray(data)
-        broken[TS_PACKET_SIZE] = 0x00  # second packet loses its sync byte
+        broken[TS_PACKET_SIZE] = 0x00
         self.assertIsNone(locate_psi_packets(bytes(broken), PMT_PID))
 
 
@@ -84,8 +83,6 @@ class PsiScanCacheTests(unittest.TestCase):
             second = PmtLayoutWatcher(scan_cache=cache)
             first.find_layout_change(data, chunk_index=7)
             second.find_layout_change(data, chunk_index=7)
-        # Each watcher learns the PMT PID from the PAT, so a chunk can be
-        # looked up under two keys. Two readers still share every lookup.
         self.assertEqual(scan.call_count, 2)
         self.assertEqual(first.fingerprint, second.fingerprint)
 
@@ -244,8 +241,6 @@ class LocatedPathMatchesPacketWalkTests(unittest.TestCase):
         fresh = PmtLayoutWatcher(scan_cache=cache)
         fresh.find_layout_change(make_pat(), chunk_index=1)
 
-        # The reader that knows the AAC layout sees a change; one that has not
-        # seen a PMT yet only seeds, though both used the same cached lookup.
         self.assertEqual(seeded.find_layout_change(chunk, chunk_index=2), TS_PACKET_SIZE)
         self.assertIsNone(fresh.find_layout_change(chunk, chunk_index=2))
 

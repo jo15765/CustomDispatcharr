@@ -82,7 +82,6 @@ export default function ProgramDetailModal({
       return;
     }
 
-    // Dummy programs may use UUID-style IDs that aren't real DB PKs
     const programId = program.id;
     if (!programId || typeof programId === 'string') {
       setDetailData(null);
@@ -118,7 +117,6 @@ export default function ProgramDetailModal({
 
   if (!program) return null;
 
-  // Merge detail data with grid data (detail enriches, grid is baseline)
   const d = detailData || {};
   const seasonEpisodeLabel = formatSeasonEpisode(
     d.season ?? program.season,

@@ -22,7 +22,6 @@ class ObtainStreamWithRetriesTimeoutTests(SimpleTestCase):
 
         mock_timeout.assert_called_once()
         self.assertIsNone(stream_url)
-        # In 0.2s with ~0.1s sleep, it should make 2 attempts before timing out
         self.assertGreaterEqual(attempts, 1)
 
     @patch("apps.proxy.live_proxy.views.ConfigHelper.stream_retry_timeout", return_value=0)

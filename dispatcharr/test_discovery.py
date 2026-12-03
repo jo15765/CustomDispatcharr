@@ -6,7 +6,6 @@ import ast
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
-# Changes here rerun every installed test package.
 _SHARED_PATH_PREFIXES: tuple[str, ...] = (
     "dispatcharr/",
     "pyproject.toml",
@@ -17,7 +16,6 @@ _SHARED_PATH_PREFIXES: tuple[str, ...] = (
     ".github/workflows/backend-tests.yml",
 )
 
-# No test package of its own; route to these installed app tests instead.
 _PATH_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("apps/api/", ("__all__",)),
     ("apps/vod/", ("apps.output",)),

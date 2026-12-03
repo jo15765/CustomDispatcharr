@@ -9,10 +9,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import FloatingVideo from '../FloatingVideo';
 import useVideoStore from '../../store/useVideoStore';
 
-// Mock the video store
 vi.mock('../../store/useVideoStore');
 
-// Mock mpegts.js
 vi.mock('mpegts.js', () => ({
   default: {
     createPlayer: vi.fn(),
@@ -66,16 +64,13 @@ vi.mock('../../store/auth', () => ({
   },
 }));
 
-// Import the mocked module after mocking
 const mpegts = (await import('mpegts.js')).default;
 const Hls = (await import('hls.js')).default;
 
-// Mock react-draggable
 vi.mock('react-draggable', () => ({
   default: ({ children, nodeRef }) => <div ref={nodeRef}>{children}</div>,
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     CloseButton: ({ onClick, onTouchEnd }) => (
@@ -103,7 +98,6 @@ describe('FloatingVideo', () => {
     capturedHlsConfig = null;
     forceHlsInitError = false;
 
-    // Mock HTMLVideoElement methods
     HTMLVideoElement.prototype.load = vi.fn();
     HTMLVideoElement.prototype.play = vi.fn(() => Promise.resolve());
     HTMLVideoElement.prototype.pause = vi.fn();
@@ -269,8 +263,6 @@ describe('FloatingVideo', () => {
       });
     });
 
-    // Shared mockPlayer accumulates .on registrations across recreate; use the
-    // latest ERROR handler (current player), not the first.
     const getErrorCallback = () =>
       mockPlayer.on.mock.calls
         .filter((call) => call[0] === mpegts.Events.ERROR)
@@ -319,14 +311,13 @@ describe('FloatingVideo', () => {
           errorCallback('NetworkError', 'connection lost');
         });
         expect(
-          screen.getByText(new RegExp(`attempt ${i + 1}/5`, 'i'))
+          screen.getByText(new RegExp(`attempt ${i + 1/5`, 'i'))
         ).toBeInTheDocument();
         await act(async () => {
           await vi.advanceTimersByTimeAsync(delays[i]);
         });
       }
 
-      // 6th NetworkError: no retry, surface the real error.
       const finalErrorCallback = getErrorCallback();
       act(() => {
         finalErrorCallback('NetworkError', 'connection lost');
@@ -469,7 +460,7 @@ describe('FloatingVideo', () => {
 
       fireEvent.click(screen.getByTestId('close-button'));
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(50); // handleClose's setTimeout(hideVideo, 50)
+        await vi.advanceTimersByTimeAsync(50);
       });
 
       const createPlayerCallsAfterClose = mpegts.createPlayer.mock.calls.length;
@@ -501,8 +492,6 @@ describe('FloatingVideo', () => {
       vi.useRealTimers();
     });
 
-    // Shared mockPlayer makes playerRef.current === player always true across
-    // recreate; these tests use a fresh instance per createPlayer() call.
     const mockDistinctPlayerInstances = () => {
       const instances = [];
       mpegts.createPlayer.mockImplementation(() => {
@@ -680,7 +669,6 @@ describe('FloatingVideo', () => {
       const { container } = render(<FloatingVideo />);
       const video = container.querySelector('video');
 
-      // Simulate video loaded and canplay events to clear loading state and show overlay
       fireEvent.loadedData(video);
       fireEvent.canPlay(video);
 
@@ -706,7 +694,7 @@ describe('FloatingVideo', () => {
       vi.advanceTimersByTime(4000);
 
       waitFor(() => {
-        // After overlay hides, only the header title remains
+
         expect(screen.getAllByText('Test Movie').length).toBe(1);
       });
 
@@ -746,7 +734,7 @@ describe('FloatingVideo', () => {
       vi.advanceTimersByTime(4000);
 
       waitFor(() => {
-        // After overlay hides, only the header title remains
+
         expect(screen.getAllByText('Test Movie').length).toBe(1);
       });
 
@@ -912,8 +900,8 @@ describe('FloatingVideo', () => {
         '[class*="floating-video-no-drag"]'
       );
 
-      // Should have 4 resize handles plus video element
       expect(handles.length).toBeGreaterThanOrEqual(4);
     });
   });
 });
+}

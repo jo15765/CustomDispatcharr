@@ -52,15 +52,12 @@ class RawImageContentNegotiationMixin:
         return super().get_content_negotiator()
 
 
-# Negative cache for remote image URLs that failed to fetch.
-# Shared across channel logos and VOD image/logo proxies.
 image_fetch_failures = {}
-IMAGE_FETCH_FAIL_TTL = 300  # seconds
-IMAGE_FETCH_TOTAL_TIMEOUT = 10  # seconds
-IMAGE_FETCH_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+IMAGE_FETCH_FAIL_TTL = 300
+IMAGE_FETCH_TOTAL_TIMEOUT = 10
+IMAGE_FETCH_MAX_BYTES = 5 * 1024 * 1024
 IMAGE_FETCH_MAX_REDIRECTS = 5
 
-# Active SVG opened as a document must not run script on this origin.
 _IMAGE_RESPONSE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 
@@ -90,8 +87,6 @@ def sniff_image_content_type(body: bytes) -> str | None:
     if body.startswith(b"BM") and len(body) >= 6:
         return "image/bmp"
 
-    # SVG: allow BOM/whitespace, XML decl, DOCTYPE svg, comments, then <svg>.
-    # Reject HTML documents even if they embed an <svg> tag.
     sample = body[:8192].lstrip()
     if sample.startswith(b"\xef\xbb\xbf"):
         sample = sample[3:].lstrip()
@@ -224,7 +219,6 @@ def serve_local_or_remote_image(
             if not content_type:
                 content_type = "image/jpeg"
 
-            # StreamingHttpResponse closes the file when the response finishes.
             response = StreamingHttpResponse(
                 open(safe_path, "rb"),
                 content_type=content_type,

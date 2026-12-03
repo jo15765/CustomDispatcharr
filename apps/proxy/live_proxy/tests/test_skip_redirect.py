@@ -25,7 +25,6 @@ class PreviewWorkerIdHelpersTests(SimpleTestCase):
             parse_preview_worker_id("not-a-composite.pxyz"),
             ("not-a-composite.pxyz", None),
         )
-        # Colon form must not parse: those ids break live:channel:{id}:… key parsers.
         self.assertEqual(
             parse_preview_worker_id(f"{stream_hash}:p12"),
             (f"{stream_hash}:p12", None),
@@ -437,7 +436,7 @@ class StreamTsSkipRedirectTests(SimpleTestCase):
             99,
         )
         self.assertEqual(mock_initialize.call_args.args[0], worker_id)
-        self.assertFalse(mock_initialize.call_args.args[3])  # transcode=False
+        self.assertFalse(mock_initialize.call_args.args[3])
 
     @patch("apps.proxy.live_proxy.views.close_old_connections")
     @patch("apps.proxy.live_proxy.views.create_stream_generator")

@@ -89,7 +89,6 @@ export default function VODLogosTable() {
     });
   }, [currentPage, pageSize, nameFilter, usageFilter, fetchVODLogos]);
 
-  // Fetch the total count of unused logos
   useEffect(() => {
     const fetchUnusedCount = async () => {
       try {
@@ -142,7 +141,7 @@ export default function VODLogosTable() {
 
   const clearSelections = useCallback(() => {
     setSelectedRows(new Set());
-    // Clear table's internal selection state if table is initialized
+
     if (tableRef.current?.setSelectedTableIds) {
       tableRef.current.setSelectedTableIds([]);
     }
@@ -174,7 +173,7 @@ export default function VODLogosTable() {
       });
     } finally {
       setDeleting(false);
-      // Always clear selections and close dialog, even on error
+
       clearSelections();
       setConfirmDeleteOpen(false);
       setDeleteTarget(null);
@@ -194,7 +193,7 @@ export default function VODLogosTable() {
         message: `Cleaned up ${result.deleted_count} unused VOD logos`,
         color: 'green',
       });
-      // Refresh the unused count after cleanup
+
       const newCount = await getUnusedLogosCount();
       setUnusedLogosCount(newCount);
     } catch (error) {
@@ -206,11 +205,10 @@ export default function VODLogosTable() {
     } finally {
       setIsCleaningUp(false);
       setConfirmCleanupOpen(false);
-      clearSelections(); // Clear selections after cleanup
+      clearSelections();
     }
   };
 
-  // Clear selections only when filters change (not on every data fetch)
   useEffect(() => {
     clearSelections();
   }, [nameFilter, usageFilter, clearSelections]);
@@ -307,7 +305,6 @@ export default function VODLogosTable() {
             );
           }
 
-          // Build usage description
           const usageParts = [];
           if (movie_count > 0) {
             usageParts.push(
@@ -422,12 +419,10 @@ export default function VODLogosTable() {
     },
   });
 
-  // Store table reference for clearing selections
   React.useEffect(() => {
     tableRef.current = table;
   }, [table]);
 
-  // Helper to get single logo when confirming single-delete
   const logoToDelete =
     deleteTarget && deleteTarget.length === 1
       ? logos.find((l) => l.id === deleteTarget[0])
@@ -450,7 +445,7 @@ export default function VODLogosTable() {
             borderRadius: 'var(--mantine-radius-md)',
           }}
         >
-          {/* Top toolbar */}
+          {}
           <Box
             style={{
               display: 'flex',
@@ -513,7 +508,7 @@ export default function VODLogosTable() {
             </Group>
           </Box>
 
-          {/* Table container */}
+          {}
           <Box
             style={{
               position: 'relative',
@@ -533,7 +528,7 @@ export default function VODLogosTable() {
               </div>
             </Box>
 
-            {/* Pagination Controls */}
+            {}
             <Box
               style={{
                 position: 'sticky',
@@ -583,7 +578,7 @@ export default function VODLogosTable() {
           setDeleteTarget(null);
         }}
         onConfirm={(deleteFiles) => {
-          // pass deleteFiles option through
+
           handleConfirmDelete(deleteFiles);
         }}
         loading={deleting}

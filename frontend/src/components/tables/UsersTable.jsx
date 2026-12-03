@@ -226,18 +226,12 @@ const UsersTable = () => {
   const theme = useMantineTheme();
   const { fullDateFormat, fullDateTimeFormat } = useDateTimeFormat();
 
-  /**
-   * STORES
-   */
   const users = useUsersStore((s) => s.users);
   const profiles = useChannelsStore((s) => s.profiles);
   const authUser = useAuthStore((s) => s.user);
   const isWarningSuppressed = useWarningsStore((s) => s.isWarningSuppressed);
   const suppressWarning = useWarningsStore((s) => s.suppressWarning);
 
-  /**
-   * useState
-   */
   const [selectedUser, setSelectedUser] = useState(null);
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -246,7 +240,7 @@ const UsersTable = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState('');
-  // Empty query uses delay 0 so the clear button restores the list immediately.
+
   const debouncedSearch = useDebounce(search, search.trim() === '' ? 0 : 300);
   const [sorting, setSorting] = useState([]);
 
@@ -282,10 +276,6 @@ const UsersTable = () => {
     [users, isWarningSuppressed, executeDeleteUser]
   );
 
-  /**
-   * useMemo
-   */
-  // Create a profile ID to name lookup map for efficient rendering
   const profileIdToName = useMemo(() => {
     const map = {};
     Object.values(profiles).forEach((profile) => {
@@ -407,7 +397,7 @@ const UsersTable = () => {
           const userProfiles = getValue() || [];
           const profileNames = userProfiles
             .map((id) => profileIdToName[id])
-            .filter(Boolean); // Filter out any undefined values
+            .filter(Boolean);
           return (
             <Group gap={4} wrap="wrap" py={4}>
               {profileNames.length > 0 ? (
@@ -530,7 +520,7 @@ const UsersTable = () => {
               borderRadius: 'var(--mantine-radius-md)',
             }}
           >
-            {/* Top toolbar */}
+            {}
             <Box
               style={{
                 display: 'flex',
@@ -581,7 +571,7 @@ const UsersTable = () => {
               </Button>
             </Box>
 
-            {/* Table container */}
+            {}
             <Box
               style={{
                 position: 'relative',

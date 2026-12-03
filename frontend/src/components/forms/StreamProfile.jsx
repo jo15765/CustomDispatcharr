@@ -1,4 +1,4 @@
-// StreamProfile form
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import useUserAgentsStore from '../../store/userAgents';
@@ -24,8 +24,6 @@ import {
 const StreamProfile = ({ profile = null, isOpen, onClose }) => {
   const userAgents = useUserAgentsStore((state) => state.userAgents);
 
-  // Separate state for the dropdown selection so 'Custom…' can be chosen
-  // independently of the actual command string stored in the form.
   const [commandSelection, setCommandSelection] = useState('ffmpeg');
 
   const defaultValues = useMemo(
@@ -51,7 +49,6 @@ const StreamProfile = ({ profile = null, isOpen, onClose }) => {
     resolver: getResolver(),
   });
 
-  // Sync form + dropdown selection whenever the target profile or modal state changes
   useEffect(() => {
     reset(defaultValues);
     setCommandSelection(toCommandSelection(profile?.command || ''));
@@ -79,11 +76,11 @@ const StreamProfile = ({ profile = null, isOpen, onClose }) => {
 
   const handleOnChangeCommand = (val) => {
     setCommandSelection(val);
-    // For built-in selections, write the real command value immediately
+
     if (val !== '__custom__') {
       setValue('command', val, { shouldValidate: true });
     } else {
-      // Clear so the user enters their own value
+
       setValue('command', '', { shouldValidate: false });
     }
   };

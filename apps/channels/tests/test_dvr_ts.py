@@ -62,7 +62,6 @@ def _mpeg_crc(data):
 
 def _elementary_stream(root, codec, channels, rate, fmt):
     path = Path(root) / f"{codec}_{channels}_{rate}.{fmt}"
-    # A PES payload starts at the first frame, so leave out the MP3 ID3 tag.
     tag = ["-id3v2_version", "0", "-write_xing", "0"] if fmt == "mp3" else []
     result = _ff([
         "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate={rate}",
@@ -127,7 +126,6 @@ class SniffAudioTests(SimpleTestCase):
                 self.assertEqual(sniff_audio(data[:64]), expected, (codec, channels, rate))
 
     def test_adts_channel_configurations_map_to_channel_counts(self):
-        # FFmpeg will not mux 7.1 into ADTS, but the header format carries it.
         for config, channels in ((1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6), (7, 8), (0, 0)):
             header = bytes([
                 0xFF, 0xF1,
@@ -141,9 +139,7 @@ class SniffAudioTests(SimpleTestCase):
         self.assertIsNone(sniff_audio(b""))
         self.assertIsNone(sniff_audio(b"\x00" * 64))
         self.assertIsNone(sniff_audio(b"\x47\x40\x00\x10" * 16))
-        # An ADTS sync word with a reserved sampling-frequency index.
         self.assertIsNone(sniff_audio(bytes([0xFF, 0xF1, 0x3C, 0x80]) + b"\x00" * 8))
-        # Layer I and reserved MPEG audio headers are not used by DVR sources.
         self.assertIsNone(sniff_audio(bytes([0xFF, 0xFE, 0x90, 0x00]) + b"\x00" * 8))
         self.assertIsNone(sniff_audio(bytes([0xFF, 0xE8, 0x90, 0x00]) + b"\x00" * 8))
 
@@ -152,7 +148,6 @@ class SplitProgramMapTests(SimpleTestCase):
     def test_a_program_map_split_across_packets_is_read_whole(self):
         packets = split_pmt(wide_streams(AAC))
         self.assertGreater(len(packets), 1)
-        # The first packet of the section is not a program on its own.
         self.assertIsNone(parse_pmt(make_pat() + packets[0]))
         pmt = parse_pmt(make_pat() + b"".join(packets))
         self.assertIsNotNone(pmt)
@@ -190,8 +185,6 @@ class RelabelPacketTests(SimpleTestCase):
         self.assertGreater(len(packets), 1)
         original = make_pat() + b"".join(packets)
         pmt = parse_pmt(original)
-        # One video stream: the rewritten map fits in a single packet. Two
-        # packets per chunk puts the continuation in the chunk after its start.
         payload = build_pmt_payload(pmt, list(video_entries(pmt)))
         relabeled = _relabel_bytes(original, pmt.pmt_pid, payload, chunk_packets=2)
 
@@ -206,14 +199,11 @@ class RelabelPacketTests(SimpleTestCase):
                 continue
             was = _pid_of(original[offset:offset + TS_PACKET_SIZE])
             now = _pid_of(relabeled[offset:offset + TS_PACKET_SIZE])
-            # A former PMT continuation is now null; every other packet is as it was.
             self.assertEqual(now, 0x1FFF if was == PMT_PID else was)
         self.assertEqual(parse_pmt(relabeled).entries, tuple(video_entries(pmt)))
 
     def test_a_program_map_packet_with_an_adaptation_field_becomes_payload_only(self):
         section = pmt_section([(H264, VIDEO_PID), (AAC, AUDIO_PID)])
-        # Header with adaptation field and payload (0x30), counter 5, then a
-        # one byte adaptation field, then pointer_field and the section.
         packet = bytes([0x47, 0x40 | (PMT_PID >> 8), PMT_PID & 0xFF, 0x35, 1, 0x00, 0x00])
         packet += section
         packet += b"\xff" * (TS_PACKET_SIZE - len(packet))
@@ -224,15 +214,13 @@ class RelabelPacketTests(SimpleTestCase):
         relabeled = _relabel_bytes(original, pmt.pmt_pid, payload, chunk_packets=7)
 
         rewritten = relabeled[TS_PACKET_SIZE:2 * TS_PACKET_SIZE]
-        self.assertEqual(rewritten[3] & 0x30, 0x10)  # payload only
-        self.assertEqual(rewritten[3] & 0x0F, 5)  # continuity counter kept
+        self.assertEqual(rewritten[3] & 0x30, 0x10)
+        self.assertEqual(rewritten[3] & 0x0F, 5)
         self.assertEqual(rewritten[4:], payload)
         self.assertEqual(parse_pmt(relabeled).entries, tuple(video_entries(pmt)))
 
     def test_media_and_a_partial_tail_pass_through_untouched(self):
         pmt_packet = make_pmt([(H264, VIDEO_PID), (AAC, AUDIO_PID)])
-        # A media payload that looks like a program map header must not be
-        # mistaken for one: only each packet's own header counts.
         lookalike = make_packet(VIDEO_PID, bytes([0x47, 0x50, 0x00, 0x10]) * 40)
         media = [make_filler(AUDIO_PID), lookalike, make_filler(VIDEO_PID)] * 3
         tail = b"\x47" + b"\x01" * 49
@@ -273,7 +261,6 @@ class ProgramMapTests(SimpleTestCase):
         self.assertIsNone(parse_pmt(b"\x00" * 188 * 10))
         with tempfile.TemporaryDirectory() as tmp:
             data = _mpegts(tmp, "aac", 2).read_bytes()
-        # Lose sync before any PAT can be found.
         self.assertIsNone(parse_pmt(b"\x00" + data))
 
     def test_labels_are_compared_with_what_the_frames_are(self):
@@ -287,7 +274,6 @@ class ProgramMapTests(SimpleTestCase):
         self.assertTrue(label_matches(mpeg, Shape("mp2", 2, 48000)))
         self.assertTrue(label_matches(mpeg, Shape("mp3", 2, 44100)))
         self.assertFalse(label_matches(mpeg, Shape("aac", 2, 48000)))
-        # Neither an unnamed codec nor an unrecognized payload can be wrong.
         self.assertTrue(label_matches(other, Shape("aac", 2, 48000)))
         self.assertTrue(label_matches(ac3, Shape(UNKNOWN_CODEC, 0, 0)))
         self.assertTrue(label_matches(ac3, None))
@@ -308,7 +294,6 @@ class ProgramMapTests(SimpleTestCase):
         self.assertEqual(fixed.stream_type, 0x0F)
         self.assertEqual(fixed.pid, 0x101)
         self.assertEqual(fixed.descriptors, b"\x0a\x04eng\x00")
-        # An honest label, and a payload it cannot judge, pass through.
         self.assertIs(relabeled_entry(lying, Shape("ac3", 6, 48000)), lying)
         self.assertIs(relabeled_entry(lying, Shape(UNKNOWN_CODEC, 0, 0)), lying)
         self.assertIs(relabeled_entry(lying, None), lying)
@@ -326,9 +311,7 @@ class ProgramMapTests(SimpleTestCase):
         payload = build_pmt_payload(pmt, entries)
         self.assertEqual(len(payload), 184)
         section = payload[1:1 + 3 + (((payload[2] & 0x0F) << 8) | payload[3])]
-        # A section followed by its CRC always checks to zero.
         self.assertEqual(_mpeg_crc(section), 0)
-        # And it reads back as what was asked for.
         buf = bytearray(data)
         for i in range(0, len(buf) - 187, 188):
             pid = ((buf[i + 1] & 0x1F) << 8) | buf[i + 2]
@@ -372,7 +355,6 @@ class RelabelTests(SimpleTestCase):
         self.assertTrue(changed)
         for i in changed:
             self.assertEqual(((original[i + 1] & 0x1F) << 8) | original[i + 2], pmt.pmt_pid)
-            # Headers, including the continuity counter, are untouched.
             self.assertEqual(relabeled[i:i + 4], original[i:i + 4])
 
     def test_frames_under_a_wrong_label_decode_once_relabeled(self):
@@ -410,7 +392,6 @@ class ScanSegmentTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = _mpegts(tmp, "ac3", 6)
             size = path.stat().st_size
-            # A window well under half the file forces the two-window path.
             scan = scan_segment(str(path), window=188 * 40)
             self.assertGreater(size, 2 * 188 * 40)
         pid = audio_entries(scan.pmt)[0].pid
@@ -428,7 +409,6 @@ class ScanSegmentTests(SimpleTestCase):
         pid = next(iter(mixed[0].head))
         self.assertEqual(mixed[0].head[pid].codec, "ac3")
         self.assertEqual(mixed[0].tail[pid].codec, "aac")
-        # Every segment carries the first clip's label.
         self.assertEqual(len({s.pmt.entries for s in scans}), 1)
 
     def test_a_track_with_no_frames_reads_as_missing(self):
@@ -467,7 +447,6 @@ class ScanSegmentTests(SimpleTestCase):
         self.assertEqual(other.skewed, frozenset())
 
     def test_audio_that_jumps_in_steps_is_skewed_even_when_a_window_straddles_a_jump(self):
-        # A crawling clock that jumps now and then still has most steps at 1 tick.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             entries = _make_tracks_part(root, 0, 4, [("ac3", 2)])
@@ -491,9 +470,6 @@ class ScanSegmentTests(SimpleTestCase):
         self.assertEqual(scan.skewed, frozenset({0x101}))
 
     def test_one_repeated_timestamp_marks_a_track_as_skewed(self):
-        # A healthy track advances by a frame or more at every PES. A single PES
-        # that stamps the same moment as the one before it is the capture's
-        # clock misbehaving, and copying it would keep the repeat.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             entries = _make_tracks_part(root, 0, 4, [("ac3", 2)])
@@ -505,7 +481,6 @@ class ScanSegmentTests(SimpleTestCase):
                 if (((data[i + 1] & 0x1F) << 8) | data[i + 2]) == 0x101 and data[i + 1] & 0x40:
                     off = i + 4 + (1 + data[i + 4] if (data[i + 3] >> 4) & 3 == 3 else 0)
                     stamps.append(off + 9)
-            # Give the fifth PES the fourth's timestamp.
             data[stamps[4]:stamps[4] + 5] = data[stamps[3]:stamps[3] + 5]
             segment.write_bytes(data)
             scan = scan_segment(str(segment))
@@ -517,12 +492,9 @@ class ScanSegmentTests(SimpleTestCase):
             entries = _make_tracks_part(root, 0, 8, [("ac3", 2), ("aac", 2)])
             segments = [root / uri for _extinf, uri in entries]
             self.assertEqual(scan_segment(str(segments[0])).skewed, frozenset())
-            # The video and one track move to the live clock; the other track
-            # keeps a clock 40 s behind, with perfectly regular steps.
             _shift_pes_clock(segments[0], (0x100, 0x101), 40.0)
             near = scan_segment(str(segments[1]))
             far = scan_segment(str(segments[0]))
-            # A second off is ordinary muxing delay, not another clock.
             _shift_pes_clock(segments[1], (0x102,), 1.0)
             close = scan_segment(str(segments[1]))
         self.assertEqual(far.skewed, frozenset({0x102}))
@@ -541,7 +513,6 @@ class ScanSegmentTests(SimpleTestCase):
             self.assertIsNone(scan_segment(str(empty)))
             video_only = _make_tracks_part(root, 0, 4, [("aac", 2)])
             good = root / video_only[0][1]
-            # A segment cut off before its program map has nothing to read.
             cut = root / "cut.ts"
             cut.write_bytes(good.read_bytes()[:188 * 2])
             self.assertIsNone(scan_segment(str(cut)))

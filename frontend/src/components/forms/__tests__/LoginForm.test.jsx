@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import LoginForm from '../LoginForm';
 
-// ── Router mock ────────────────────────────────────────────────────────────────
 const mockNavigate = vi.fn();
 let mockSearchParams = new URLSearchParams();
 vi.mock('react-router-dom', () => ({
@@ -10,7 +9,6 @@ vi.mock('react-router-dom', () => ({
   useSearchParams: () => [mockSearchParams],
 }));
 
-// Mock localStorage
 const localStorageMock = (() => {
   let store = {};
 
@@ -30,19 +28,15 @@ const localStorageMock = (() => {
 
 global.localStorage = localStorageMock;
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/auth', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Asset mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../assets/logo.png', () => ({ default: 'logo.png' }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   Paper: ({ children }) => <div data-testid="paper">{children}</div>,
   Title: ({ children }) => <h1>{children}</h1>,
@@ -116,11 +110,9 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useAuthStore from '../../../store/auth';
 import useSettingsStore from '../../../store/settings';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const setupMocks = ({
   isAuthenticated = false,
   loginResult = Promise.resolve(true),
@@ -156,16 +148,12 @@ const getUsername = () => screen.getByTestId('input-Username');
 const getPassword = () => screen.getByTestId('input-Password');
 const getLoginButton = () => screen.getByRole('button', { type: 'submit' });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('LoginForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
     mockSearchParams = new URLSearchParams();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the login form', () => {
@@ -221,8 +209,6 @@ describe('LoginForm', () => {
     });
   });
 
-  // ── fetchVersion on mount ──────────────────────────────────────────────────
-
   describe('on mount', () => {
     it('calls fetchVersion on mount', () => {
       const { mockFetchVersion } = setupMocks();
@@ -230,8 +216,6 @@ describe('LoginForm', () => {
       expect(mockFetchVersion).toHaveBeenCalled();
     });
   });
-
-  // ── Form input ─────────────────────────────────────────────────────────────
 
   describe('form input', () => {
     it('updates username field on change', () => {
@@ -254,8 +238,6 @@ describe('LoginForm', () => {
       expect(getPassword()).toHaveAttribute('type', 'password');
     });
   });
-
-  // ── Successful login ───────────────────────────────────────────────────────
 
   describe('successful login', () => {
     it('calls login with username and password', async () => {
@@ -337,8 +319,6 @@ describe('LoginForm', () => {
     });
   });
 
-  // ── Failed login ───────────────────────────────────────────────────────────
-
   describe('failed login', () => {
     it('does not navigate when login fails', async () => {
       setupMocks({ loginResult: Promise.resolve(false) });
@@ -364,8 +344,6 @@ describe('LoginForm', () => {
       });
     });
   });
-
-  // ── Loading state ──────────────────────────────────────────────────────────
 
   describe('loading state', () => {
     it('disables the login button while loading', async () => {
@@ -396,8 +374,6 @@ describe('LoginForm', () => {
       });
     });
   });
-
-  // ── Remember Me ───────────────────────────────────────────────────────────
 
   describe('remember me', () => {
     it('saves username to localStorage when Remember Me is checked', async () => {
@@ -438,8 +414,6 @@ describe('LoginForm', () => {
     });
   });
 
-  // ── Save Password ─────────────────────────────────────────────────────────
-
   describe('save password', () => {
     it('saves encoded password to localStorage when Save Password is checked', async () => {
       setupMocks({ loginResult: Promise.resolve(true) });
@@ -479,8 +453,6 @@ describe('LoginForm', () => {
       expect(getPassword()).toHaveValue('storedPass');
     });
   });
-
-  // ── Forgot Password modal ──────────────────────────────────────────────────
 
   describe('forgot password modal', () => {
     it('opens the forgot password modal when the anchor is clicked', () => {

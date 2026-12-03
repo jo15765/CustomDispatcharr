@@ -1,4 +1,3 @@
-# Generated migration to change CoreSettings value field to JSONField and consolidate settings
 
 import json
 import zoneinfo
@@ -14,30 +13,24 @@ def convert_string_to_json(apps, schema_editor):
         value = setting.value
 
         if not value:
-            # Empty strings become empty string in JSON
             setting.value = json.dumps("")
             setting.save(update_fields=['value'])
             continue
 
-        # Try to parse as JSON if it looks like JSON (objects/arrays)
         if value.startswith('{') or value.startswith('['):
             try:
                 parsed = json.loads(value)
-                # Store as JSON string temporarily (column is still CharField)
                 setting.value = json.dumps(parsed)
                 setting.save(update_fields=['value'])
                 continue
             except (json.JSONDecodeError, ValueError):
                 pass
 
-        # Try to parse as number
         try:
-            # Check if it's an integer
             if '.' not in value and value.lstrip('-').isdigit():
                 setting.value = json.dumps(int(value))
                 setting.save(update_fields=['value'])
                 continue
-            # Check if it's a float
             float_val = float(value)
             setting.value = json.dumps(float_val)
             setting.save(update_fields=['value'])
@@ -45,14 +38,12 @@ def convert_string_to_json(apps, schema_editor):
         except (ValueError, AttributeError):
             pass
 
-        # Check for booleans
         if value.lower() in ('true', 'false', '1', '0', 'yes', 'no', 'on', 'off'):
             bool_val = value.lower() in ('true', '1', 'yes', 'on')
             setting.value = json.dumps(bool_val)
             setting.save(update_fields=['value'])
             continue
 
-        # Default: store as JSON string
         setting.value = json.dumps(value)
         setting.save(update_fields=['value'])
 
@@ -61,7 +52,6 @@ def consolidate_settings(apps, schema_editor):
     """Consolidate individual setting rows into grouped JSON objects."""
     CoreSettings = apps.get_model("core", "CoreSettings")
 
-    # Helper to get setting value
     def get_value(key, default=None):
         try:
             obj = CoreSettings.objects.get(key=key)
@@ -69,7 +59,6 @@ def consolidate_settings(apps, schema_editor):
         except CoreSettings.DoesNotExist:
             return default
 
-    # STREAM SETTINGS
     stream_settings = {
         "default_user_agent": get_value("default-user-agent"),
         "default_stream_profile": get_value("default-stream-profile"),
@@ -82,7 +71,6 @@ def consolidate_settings(apps, schema_editor):
         defaults={"name": "Stream Settings", "value": stream_settings}
     )
 
-    # DVR SETTINGS
     dvr_settings = {
         "tv_template": get_value("dvr-tv-template", "TV_Shows/{show}/S{season:02d}E{episode:02d}.mkv"),
         "movie_template": get_value("dvr-movie-template", "Movies/{title} ({year}).mkv"),
@@ -100,7 +88,6 @@ def consolidate_settings(apps, schema_editor):
         defaults={"name": "DVR Settings", "value": dvr_settings}
     )
 
-    # BACKUP SETTINGS - using underscore keys (not dashes)
     backup_settings = {
         "schedule_enabled": get_value("backup_schedule_enabled") if get_value("backup_schedule_enabled") is not None else True,
         "schedule_frequency": get_value("backup_schedule_frequency") or "daily",
@@ -114,7 +101,6 @@ def consolidate_settings(apps, schema_editor):
         defaults={"name": "Backup Settings", "value": backup_settings}
     )
 
-    # SYSTEM SETTINGS
     default_time_zone = (
         getattr(django_settings, "DISPATCHARR_DISPLAY_TZ", None) or "UTC"
     )
@@ -131,7 +117,6 @@ def consolidate_settings(apps, schema_editor):
         defaults={"name": "System Settings", "value": system_settings}
     )
 
-    # Rename proxy-settings to proxy_settings (if it exists with old name)
     try:
         old_proxy = CoreSettings.objects.get(key="proxy-settings")
         old_proxy.key = "proxy_settings"
@@ -139,7 +124,6 @@ def consolidate_settings(apps, schema_editor):
     except CoreSettings.DoesNotExist:
         pass
 
-    # Ensure proxy_settings exists with defaults if not present
     proxy_obj, proxy_created = CoreSettings.objects.get_or_create(
         key="proxy_settings",
         defaults={
@@ -154,7 +138,6 @@ def consolidate_settings(apps, schema_editor):
         }
     )
 
-    # Rename network-access to network_access (if it exists with old name)
     try:
         old_network = CoreSettings.objects.get(key="network-access")
         old_network.key = "network_access"
@@ -162,7 +145,6 @@ def consolidate_settings(apps, schema_editor):
     except CoreSettings.DoesNotExist:
         pass
 
-    # Ensure network_access exists with defaults if not present
     network_obj, network_created = CoreSettings.objects.get_or_create(
         key="network_access",
         defaults={
@@ -170,7 +152,6 @@ def consolidate_settings(apps, schema_editor):
             "value": {}
         }
     )
-    # Delete old individual setting rows (keep only the new grouped settings)
     grouped_keys = ["stream_settings", "dvr_settings", "backup_settings", "system_settings", "proxy_settings", "network_access"]
     CoreSettings.objects.exclude(key__in=grouped_keys).delete()
 
@@ -179,9 +160,7 @@ def reverse_migration(apps, schema_editor):
     """Reverse migration: split grouped settings and convert JSON back to strings"""
     CoreSettings = apps.get_model("core", "CoreSettings")
 
-    # Helper to create individual setting
     def create_setting(key, name, value):
-        # Convert value back to string representation for CharField
         if isinstance(value, str):
             str_value = value
         elif isinstance(value, bool):
@@ -200,7 +179,6 @@ def reverse_migration(apps, schema_editor):
             defaults={"name": name, "value": str_value}
         )
 
-    # Split stream_settings
     try:
         stream = CoreSettings.objects.get(key="stream_settings")
         if isinstance(stream.value, dict):
@@ -213,7 +191,6 @@ def reverse_migration(apps, schema_editor):
     except CoreSettings.DoesNotExist:
         pass
 
-    # Split dvr_settings
     try:
         dvr = CoreSettings.objects.get(key="dvr_settings")
         if isinstance(dvr.value, dict):
@@ -231,7 +208,6 @@ def reverse_migration(apps, schema_editor):
     except CoreSettings.DoesNotExist:
         pass
 
-    # Split backup_settings
     try:
         backup = CoreSettings.objects.get(key="backup_settings")
         if isinstance(backup.value, dict):
@@ -245,7 +221,6 @@ def reverse_migration(apps, schema_editor):
     except CoreSettings.DoesNotExist:
         pass
 
-    # Split system_settings
     try:
         system = CoreSettings.objects.get(key="system_settings")
         if isinstance(system.value, dict):
@@ -263,14 +238,11 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # First, convert all data to valid JSON strings while column is still CharField
         migrations.RunPython(convert_string_to_json, migrations.RunPython.noop),
-        # Then change the field type to JSONField
         migrations.AlterField(
             model_name='coresettings',
             name='value',
             field=models.JSONField(blank=True, default=dict),
         ),
-        # Finally, consolidate individual settings into grouped JSON objects
         migrations.RunPython(consolidate_settings, reverse_migration),
     ]

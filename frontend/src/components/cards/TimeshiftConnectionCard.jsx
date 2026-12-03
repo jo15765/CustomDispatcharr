@@ -158,7 +158,6 @@ const TimeshiftConnectionCard = ({
     connection?.m3u_profile?.account_name ||
     null;
 
-  // Play position from URL timestamp + EPG window + stream-open anchor.
   const playbackBaseRef = useRef({ base: null, receivedAtMs: 0, paused: false });
   useEffect(() => {
     const computed = computeCatchupPlaybackSeconds({
@@ -350,7 +349,7 @@ const TimeshiftConnectionCard = ({
               onClick={() => setIsClientExpanded(!isClientExpanded)}
             >
               <Group gap={8}>
-                <Text size="sm" fw={500} color="dimmed">
+                <Text size="sm" fw={500} c="dimmed">
                   Client IP:
                 </Text>
                 <Text size="sm" ff={'monospace'}>
@@ -369,7 +368,7 @@ const TimeshiftConnectionCard = ({
               </Group>
 
               <Group gap={8}>
-                <Text size="xs" color="dimmed">
+                <Text size="xs" c="dimmed">
                   {isClientExpanded ? 'Hide Details' : 'Show Details'}
                 </Text>
                 <ChevronDown

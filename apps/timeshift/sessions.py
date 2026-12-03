@@ -38,7 +38,6 @@ from core.utils import RedisClient
 logger = logging.getLogger(__name__)
 
 HANDSHAKE_TTL_SECONDS = 60
-# Max idle pause between range/seek requests (refreshed on each playback GET).
 SESSION_IDLE_TTL_SECONDS = 10 * 60
 
 
@@ -195,7 +194,6 @@ def resolve_catchup_playback(session_id, channel_uuid):
     if str(record.get("channel_uuid") or "") != str(channel_uuid):
         return None
 
-    # Validate the whole record before any database work.
     start = record.get("start")
     try:
         owner_id = int(record.get("user_id") or "")
@@ -213,18 +211,13 @@ def resolve_catchup_playback(session_id, channel_uuid):
     if user is None:
         return None
 
-    # Plain PK + uuid fetch: no visibility subquery (authorized at mint).
     channel = Channel.objects.filter(pk=channel_pk, uuid=channel_uuid).first()
     if channel is None:
         return None
 
     if user.id != owner_id and not user_can_access_channel(user, channel):
-        # The live pool entry names someone other than the minting user, so the
-        # mint-time authorization does not cover them.
         return None
 
-    # Refresh idle TTL only after the request is authorized to play. Touching
-    # earlier would let a deactivated user keep a session alive by probing.
     touch_catchup_session(session_id)
 
     return user, str(start), record.get("duration"), channel

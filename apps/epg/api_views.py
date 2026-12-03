@@ -47,9 +47,6 @@ from core.utils import safe_upload_path
 logger = logging.getLogger(__name__)
 
 
-# ─────────────────────────────
-# 1) EPG Source API (CRUD)
-# ─────────────────────────────
 class EPGSourceViewSet(SchedulesDirectSourceMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows EPG sources to be viewed or edited.
@@ -115,18 +112,15 @@ class EPGSourceViewSet(SchedulesDirectSourceMixin, viewsets.ModelViewSet):
         """Handle partial updates with special logic for is_active field"""
         instance = self.get_object()
 
-        # Check if we're toggling is_active
         if (
             "is_active" in request.data
             and instance.is_active != request.data["is_active"]
         ):
-            # Set appropriate status based on new is_active value
             if request.data["is_active"]:
                 request.data["status"] = "idle"
             else:
                 request.data["status"] = "disabled"
 
-        # Continue with regular partial update
         return super().partial_update(request, *args, **kwargs)
 
 
@@ -144,8 +138,6 @@ class ProgramViewSet(
     queryset = ProgramData.objects.select_related("epg").all()
     serializer_class = ProgramDataSerializer
 
-    # Short process-local cooldown for transient poster errors (auth/network).
-    # Image download limits are persisted on the EPG source (shared across workers).
 
     def get_permissions(self):
         return permissions_for_action(self)
@@ -242,15 +234,12 @@ class ProgramViewSet(
     def search(self, request):
         params = request.query_params
 
-        # Channel rows are loaded once for the page below. Prefetching
-        # epg.channels here would miss override-only links and duplicate that work.
         queryset = ProgramData.objects.select_related(
             'epg', 'epg__epg_source'
         )
 
         filters = Q()
 
-        # Text filters
         title = params.get('title')
         if title:
             title_regex = params.get('title_regex', '').lower() in ('true', '1', 'yes')
@@ -263,7 +252,6 @@ class ProgramViewSet(
             desc_whole_words = params.get('description_whole_words', '').lower() in ('true', '1', 'yes')
             filters &= parse_text_query('description', description, use_regex=desc_regex, whole_words=desc_whole_words)
 
-        # Time filters with validation
         start_after = params.get('start_after')
         if start_after:
             dt = parse_datetime(start_after)
@@ -315,8 +303,6 @@ class ProgramViewSet(
             filters &= Q(start_time__lte=dt, end_time__gt=dt)
 
         def effective_epg_ids(qs):
-            # One Coalesce for the filter. with_effective_values() annotates
-            # every overridable column and is only worth it when serializing.
             return (
                 qs.annotate(
                     _eff_epg_id=Coalesce("override__epg_data_id", "epg_data_id")
@@ -326,9 +312,6 @@ class ProgramViewSet(
                 .distinct()
             )
 
-        # Channel/stream filters resolve against effective channel mappings
-        # (Channel.epg_data or ChannelOverride.epg_data) so override-only
-        # links still match.
         channel = params.get('channel')
         if channel:
             filters &= Q(epg_id__in=effective_epg_ids(
@@ -372,22 +355,17 @@ class ProgramViewSet(
             except (ValueError, TypeError):
                 pass
 
-        # Channel filters are epg_id subqueries, so each program row stays unique.
         queryset = queryset.filter(filters).order_by('start_time')
 
-        # Restrict results to programs on channels the user can access,
-        # including override-only EPG mappings.
         user = request.user
         if user.user_level < 10:
             access_qs = channels_queryset_for_user(Channel.objects.all(), user)
             accessible_epg_ids = effective_epg_ids(access_qs)
             queryset = queryset.filter(epg_id__in=accessible_epg_ids)
 
-        # Resolve field selection before serialization so expensive methods can short-circuit
         requested_fields = params.get('fields')
         allowed = set(f.strip() for f in requested_fields.split(',')) if requested_fields else None
 
-        # Paginate
         paginator = ProgramSearchPagination()
         try:
             with transaction.atomic():
@@ -398,16 +376,12 @@ class ProgramViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Bulk-load effective channel mappings for the page (one query,
-        # covers override-only links, avoids N+1 in the serializer).
         channels_by_epg_id = {}
         needs_channels = allowed is None or "channels" in allowed or "streams" in allowed
         if needs_channels and page:
             epg_ids = {prog.epg_id for prog in page if prog.epg_id}
             channels_by_epg_id = defaultdict(list)
             if epg_ids:
-                # Indexable FK predicates for the effective EPG id: an
-                # override pin, or the channel FK when no pin is set.
                 mapped = with_effective_values(
                     Channel.objects.filter(
                         Q(override__epg_data_id__in=epg_ids)
@@ -445,9 +419,6 @@ class ProgramViewSet(
         return paginator.get_paginated_response(data)
 
 
-# ─────────────────────────────
-# 3) EPG Import View
-# ─────────────────────────────
 class EPGImportAPIView(APIView):
     """Triggers an EPG data refresh"""
 
@@ -468,7 +439,6 @@ class EPGImportAPIView(APIView):
         epg_id = request.data.get("id", None)
         force = bool(request.data.get("force", False))
 
-        # Reject dummy sources with a narrow existence query, no full row load.
         if epg_id is not None:
             from .models import EPGSource
 
@@ -487,7 +457,7 @@ class EPGImportAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        refresh_epg_data.delay(epg_id, force=force)  # Trigger Celery task
+        refresh_epg_data.delay(epg_id, force=force)
         logger.info("EPGImportAPIView: Task dispatched to refresh EPG data.")
         return Response(
             {"success": True, "message": "EPG data refresh initiated."},
@@ -495,9 +465,6 @@ class EPGImportAPIView(APIView):
         )
 
 
-# ─────────────────────────────
-# 4) EPG Data View
-# ─────────────────────────────
 class EPGDataViewSet(viewsets.ReadOnlyModelViewSet):
     """
     API endpoint that allows EPGData objects to be viewed.
@@ -505,14 +472,30 @@ class EPGDataViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = EPGData.objects.all()
     serializer_class = EPGDataSerializer
+    pagination_class = None
 
     def get_permissions(self):
         return permissions_for_action(self)
 
+    def list(self, request, *args, **kwargs):
+        rows = (
+            EPGData.objects.order_by()
+            .values_list("id", "tvg_id", "name", "icon_url", "epg_source_id")
+            .iterator(chunk_size=5000)
+        )
+        payload = [
+            {
+                "id": row_id,
+                "tvg_id": tvg_id,
+                "name": name,
+                "icon_url": icon_url,
+                "epg_source": epg_source_id,
+            }
+            for row_id, tvg_id, name, icon_url, epg_source_id in rows
+        ]
+        return Response(payload)
 
-# ─────────────────────────────
-# 5) Current Programs API
-# ─────────────────────────────
+
 class CurrentProgramsAPIView(APIView):
     """
     Lightweight endpoint that returns currently playing programs for specified channel IDs.
@@ -544,21 +527,17 @@ class CurrentProgramsAPIView(APIView):
         responses={200: ProgramDataSerializer(many=True)},
     )
     def post(self, request, format=None):
-        # Get IDs from request body
         channel_uuids = request.data.get('channel_uuids', None)
         epg_data_ids = request.data.get('epg_data_ids', None)
 
-        # Validate that at most one type of ID is provided
         if channel_uuids is not None and epg_data_ids is not None:
             return Response(
                 {"error": "Provide either channel_uuids or epg_data_ids, not both"},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Get current time
         now = timezone.now()
 
-        # If epg_data_ids are provided, query directly by EPG data
         if epg_data_ids is not None:
             if not isinstance(epg_data_ids, list):
                 return Response(
@@ -574,18 +553,15 @@ class CurrentProgramsAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Limit to 50 IDs per request
             epg_data_ids = epg_data_ids[:50]
 
             epg_data_entries = EPGData.objects.select_related('epg_source').filter(
                 id__in=epg_data_ids
             )
 
-            # Batch-fetch current programs for all requested EPG entries in one query
             db_programs = ProgramData.objects.filter(
                 epg__in=epg_data_entries, start_time__lte=now, end_time__gt=now
             ).select_related('epg')
-            # Map epg_data id -> first matching program
             programs_by_epg = {}
             for prog in db_programs:
                 if prog.epg_id not in programs_by_epg:
@@ -593,7 +569,6 @@ class CurrentProgramsAPIView(APIView):
 
             current_programs = []
             for epg_data in epg_data_entries:
-                # Check batch-fetched DB results first
                 program = programs_by_epg.get(epg_data.id)
 
                 if program:
@@ -602,11 +577,9 @@ class CurrentProgramsAPIView(APIView):
                     current_programs.append(program_data)
                     continue
 
-                # Skip dummy sources
                 if epg_data.epg_source and epg_data.epg_source.source_type == 'dummy':
                     continue
 
-                # Fall back to byte-offset index lookup, pass the object to avoid re-fetch
                 result = find_current_program_for_tvg_id(epg_data)
 
                 if result == "timeout":
@@ -620,9 +593,6 @@ class CurrentProgramsAPIView(APIView):
 
             return Response(current_programs, status=status.HTTP_200_OK)
 
-        # Otherwise, use channel-based query. Honour ChannelOverride.epg_data
-        # via Coalesce; filtering on Channel.epg_data alone skips override-only
-        # assignments (editor Current Program uses epg_data_ids and is fine).
         from django.db.models.functions import Coalesce
         from apps.channels.models import Channel
 

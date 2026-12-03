@@ -3,12 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import M3UProfile from '../M3UProfile';
 import { useDateTimeFormat } from '../../../utils/dateTimeUtils.js';
 
-// ── WebSocket mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../WebSocketContext', () => ({
   useWebSocket: vi.fn(),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/M3uProfileUtils.js', () => ({
   addM3UProfile: vi.fn(),
   applyRegex: vi.fn(),
@@ -35,18 +33,15 @@ vi.mock('../../../utils/dateTimeUtils.js', () => ({
   useDateTimeFormat: vi.fn(),
 }));
 
-// ── react-hook-form mock ───────────────────────────────────────────────────────
 vi.mock('react-hook-form', async () => {
   const actual = await vi.importActual('react-hook-form');
   return { ...actual, useForm: vi.fn() };
 });
 
-// ── @hookform/resolvers/yup mock ───────────────────────────────────────────────
 vi.mock('@hookform/resolvers/yup', () => ({
   yupResolver: vi.fn(() => vi.fn()),
 }));
 
-// ── @mantine/dates mock ────────────────────────────────────────────────────────
 vi.mock('@mantine/dates', () => ({
   DateTimePicker: ({
     label,
@@ -70,7 +65,6 @@ vi.mock('@mantine/dates', () => ({
   ),
 }));
 
-// ── @mantine/core mock ─────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ children, title }) => (
     <div data-testid="alert">
@@ -185,14 +179,10 @@ vi.mock('@mantine/core', () => ({
   Title: ({ children, order }) => <h2 data-order={order}>{children}</h2>,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import { useWebSocket } from '../../../WebSocketContext';
 import { useForm } from 'react-hook-form';
 import * as M3uProfileUtils from '../../../utils/forms/M3uProfileUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeM3U = (overrides = {}) => ({
   id: 1,
   name: 'Test M3U',
@@ -270,8 +260,6 @@ const setupForm = (overrides = {}) => {
   return formMethods;
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('M3UProfile', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -296,16 +284,12 @@ describe('M3UProfile', () => {
     setupForm();
   });
 
-  // ── Guard conditions ───────────────────────────────────────────────────────
-
   describe('guard conditions', () => {
     it('does not render modal when isOpen is false', () => {
       render(<M3UProfile {...defaultProps({ isOpen: false })} />);
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true with a valid m3u', () => {
@@ -416,8 +400,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── Live regex demonstration ───────────────────────────────────────────────
-
   describe('live regex demonstration', () => {
     it('renders the demo section for default profiles', () => {
       const profile = makeProfile({ is_default: true });
@@ -435,7 +417,7 @@ describe('M3UProfile', () => {
     });
 
     it('does not render the demo section for XC m3u in simple mode', () => {
-      // getDetectedMode returns 'simple' by default in beforeEach
+
       render(
         <M3UProfile
           {...defaultProps({ m3u: makeM3U({ account_type: 'XC' }) })}
@@ -479,8 +461,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── Pre-filling existing profile ───────────────────────────────────────────
-
   describe('pre-filling from profile prop', () => {
     it('calls reset with profile values when a profile is provided', () => {
       const formMethods = setupForm();
@@ -505,8 +485,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── Form reset for new profile ─────────────────────────────────────────────
-
   describe('form reset for new profile', () => {
     it('calls reset when modal opens with no profile', () => {
       const formMethods = setupForm();
@@ -525,8 +503,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── Cancel / close behaviour ───────────────────────────────────────────────
-
   describe('cancel / close behaviour', () => {
     it('calls onClose when modal X is clicked', () => {
       const onClose = vi.fn();
@@ -535,8 +511,6 @@ describe('M3UProfile', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Adding a new profile ───────────────────────────────────────────────────
 
   describe('adding a new profile', () => {
     it('calls addM3UProfile when saving a new profile', async () => {
@@ -582,8 +556,6 @@ describe('M3UProfile', () => {
       });
     });
   });
-
-  // ── Updating an existing profile ───────────────────────────────────────────
 
   describe('updating an existing profile', () => {
     it('calls updateM3UProfile when saving an existing profile', async () => {
@@ -650,8 +622,6 @@ describe('M3UProfile', () => {
       });
     });
   });
-
-  // ── Profile type switching (XC mode) ──────────────────────────────────────
 
   describe('profile type switching (XC mode)', () => {
     const xcProps = () =>
@@ -727,8 +697,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── Default profile — Reset to Defaults button ─────────────────────────────
-
   describe('default profile — Reset to Defaults', () => {
     it('renders the Reset to Defaults button for default profiles', () => {
       const profile = makeProfile({ is_default: true });
@@ -762,8 +730,6 @@ describe('M3UProfile', () => {
       );
     });
   });
-
-  // ── Regex apply ────────────────────────────────────────────────────────────
 
   describe('regex apply', () => {
     it('calls fetchFirstStreamUrl and applyRegex when Apply is clicked', async () => {
@@ -804,8 +770,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── WebSocket integration ──────────────────────────────────────────────────
-
   describe('WebSocket integration', () => {
     it('initializes useWebSocket hook', () => {
       render(<M3UProfile {...defaultProps()} />);
@@ -823,8 +787,6 @@ describe('M3UProfile', () => {
     });
   });
 
-  // ── Loading state ──────────────────────────────────────────────────────────
-
   describe('loading state', () => {
     it('disables Save button while submitting', () => {
       setupForm({ formState: { errors: {}, isSubmitting: true } });
@@ -840,8 +802,6 @@ describe('M3UProfile', () => {
       ).not.toBeDisabled();
     });
   });
-
-  // ── buildSubmitValues integration ──────────────────────────────────────────
 
   describe('buildSubmitValues', () => {
     it('calls buildSubmitValues before saving', async () => {

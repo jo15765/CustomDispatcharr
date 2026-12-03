@@ -4,14 +4,12 @@ import SystemEvents from '../SystemEvents';
 import API from '../../api';
 import useBrowserStorage from '../../hooks/useBrowserStorage';
 
-// Mock the API module
 vi.mock('../../api', () => ({
   default: {
     getSystemEvents: vi.fn(),
   },
 }));
 
-// Mock the useBrowserStorage hook
 vi.mock('../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
@@ -25,7 +23,6 @@ vi.mock('../../hooks/useBrowserStorage', () => ({
   }),
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     ActionIcon: ({ children, onClick }) => (
@@ -69,7 +66,6 @@ vi.mock('@mantine/core', async () => {
   };
 });
 
-// Mock the dateTimeUtils
 vi.mock('../../utils/dateTimeUtils.js', () => ({
   format: vi.fn((timestamp, format) => '01/15 10:30:45'),
   useDateTimeFormat: vi.fn(() => ({ shortDateFormat: 'MM/DD' })),
@@ -168,7 +164,6 @@ describe('SystemEvents', () => {
   it('should update events limit when changed', async () => {
     const mockSetEventsLimit = vi.fn();
 
-    // Update the mock to return the setter for this test
     useBrowserStorage.mockImplementation((key, defaultValue) => {
       if (key === 'events-limit') {
         return [100, mockSetEventsLimit];
@@ -250,7 +245,5 @@ describe('SystemEvents', () => {
       expect(screen.getByText(/Showing 1-100 of 250/)).toBeInTheDocument();
     });
 
-    // Note: Pagination interaction would require more specific selectors
-    // based on Mantine's Pagination component implementation
   });
 });

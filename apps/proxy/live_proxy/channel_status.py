@@ -19,21 +19,17 @@ class ChannelStatus:
         if duration <= 0:
             return 0
 
-        # Convert bytes to bits (x8) and divide by duration to get bits per second
-        # Then divide by 1000 to get Kbps
         return (total_bytes * 8) / duration / 1000
 
     def get_detailed_channel_info(channel_id):
         proxy_server = ProxyServer.get_instance()
 
-        # Get channel metadata
         metadata_key = RedisKeys.channel_metadata(channel_id)
         metadata = proxy_server.redis_client.hgetall(metadata_key)
 
         if not metadata:
             return None
 
-        # Basic channel info
         buffer_index_key = RedisKeys.buffer_index(channel_id)
         buffer_index_value = proxy_server.redis_client.get(buffer_index_key)
 
@@ -53,8 +49,6 @@ class ChannelStatus:
                 channel_name.decode() if isinstance(channel_name, bytes) else channel_name
             )
 
-        # Prefer Redis names (written at channel init). ORM is a fallback only and
-        # always released in finally so admin status cannot leak pool slots.
         try:
             stream_id_bytes = metadata.get(ChannelMetadataField.STREAM_ID)
             if stream_id_bytes:
@@ -106,7 +100,6 @@ class ChannelStatus:
         finally:
             close_old_connections()
 
-        # Add timing information
         state_changed_field = ChannelMetadataField.STATE_CHANGED_AT
         if state_changed_field in metadata:
             state_changed_at = float(metadata[state_changed_field])
@@ -119,13 +112,11 @@ class ChannelStatus:
             info['started_at'] = created_at
             info['uptime'] = time.time() - created_at
 
-        # Add data throughput information
         total_bytes_field = ChannelMetadataField.TOTAL_BYTES
         if total_bytes_field in metadata:
             total_bytes = int(metadata[total_bytes_field])
             info['total_bytes'] = total_bytes
 
-            # Format total bytes in human-readable form
             if total_bytes < 1024:
                 info['total_data'] = f"{total_bytes} B"
             elif total_bytes < 1024 * 1024:
@@ -135,18 +126,15 @@ class ChannelStatus:
             else:
                 info['total_data'] = f"{total_bytes / (1024 * 1024 * 1024):.2f} GB"
 
-            # Calculate average bitrate if we have uptime
             if 'uptime' in info and info['uptime'] > 0:
                 avg_bitrate = ChannelStatus._calculate_bitrate(total_bytes, info['uptime'])
                 info['avg_bitrate_kbps'] = avg_bitrate
 
-                # Format in Mbps if over 1000 Kbps
                 if avg_bitrate > 1000:
                     info['avg_bitrate'] = f"{avg_bitrate / 1000:.2f} Mbps"
                 else:
                     info['avg_bitrate'] = f"{avg_bitrate:.2f} Kbps"
 
-        # Get client information
         client_set_key = RedisKeys.clients(channel_id)
         client_ids = proxy_server.redis_client.smembers(client_set_key)
         clients = []
@@ -158,7 +146,6 @@ class ChannelStatus:
             client_data = proxy_server.redis_client.hgetall(client_key)
 
             if not client_data:
-                # Metadata hash expired but SET entry persists (ghost client).
                 stale_client_ids.append(client_id)
                 continue
 
@@ -185,23 +172,19 @@ class ChannelStatus:
                 client_info['last_active'] = last_active
                 client_info['last_active_ago'] = time.time() - last_active
 
-            # Add transfer rate statistics
             if 'bytes_sent' in client_data:
                 client_info['bytes_sent'] = int(client_data['bytes_sent'])
 
-            # Add average transfer rate
             if 'avg_rate_KBps' in client_data:
                 client_info['avg_rate_KBps'] = float(client_data['avg_rate_KBps'])
-            elif 'transfer_rate_KBps' in client_data:  # For backward compatibility
+            elif 'transfer_rate_KBps' in client_data:
                 client_info['avg_rate_KBps'] = float(client_data['transfer_rate_KBps'])
 
-            # Add current transfer rate
             if 'current_rate_KBps' in client_data:
                 client_info['current_rate_KBps'] = float(client_data['current_rate_KBps'])
 
             clients.append(client_info)
 
-        # Clean up stale SET entries so SCARD stays accurate.
         if stale_client_ids:
             proxy_server.redis_client.srem(client_set_key, *stale_client_ids)
             logger.info(
@@ -212,13 +195,11 @@ class ChannelStatus:
         info['clients'] = clients
         info['client_count'] = len(clients)
 
-        # Get buffer health with improved diagnostics
         buffer_stats = {
             'chunks': info['buffer_index'],
             'diagnostics': {}
         }
 
-        # Sample a few recent chunks to check sizes with better error handling
         if info['buffer_index'] > 0:
             try:
                 sample_chunks = min(5, info['buffer_index'])
@@ -226,11 +207,9 @@ class ChannelStatus:
                 chunk_keys_found = []
                 chunk_keys_missing = []
 
-                # Check if the keys exist before getting
                 for i in range(info['buffer_index']-sample_chunks+1, info['buffer_index']+1):
                     chunk_key = RedisKeys.buffer_chunk(channel_id, i)
 
-                    # Check if key exists first
                     if proxy_server.redis_client.exists(chunk_key):
                         chunk_data = proxy_server.redis_client.get(chunk_key)
                         if chunk_data:
@@ -238,11 +217,9 @@ class ChannelStatus:
                             chunk_sizes.append(chunk_size)
                             chunk_keys_found.append(i)
 
-                            # Check for TS alignment (packets are 188 bytes)
                             ts_packets = chunk_size // 188
                             ts_aligned = chunk_size % 188 == 0
 
-                            # Add for first chunk only to avoid too much data
                             if len(chunk_keys_found) == 1:
                                 buffer_stats['diagnostics']['first_chunk'] = {
                                     'index': i,
@@ -254,23 +231,19 @@ class ChannelStatus:
                     else:
                         chunk_keys_missing.append(i)
 
-                # Add detailed diagnostics
                 if chunk_sizes:
                     buffer_stats['avg_chunk_size'] = sum(chunk_sizes) / len(chunk_sizes)
                     buffer_stats['recent_chunk_sizes'] = chunk_sizes
                     buffer_stats['keys_found'] = chunk_keys_found
                     buffer_stats['keys_missing'] = chunk_keys_missing
 
-                    # Calculate data rate
                     total_data = sum(chunk_sizes)
                     buffer_stats['total_sample_bytes'] = total_data
 
-                    # Add TS packet analysis
                     total_ts_packets = total_data // TS_PACKET_SIZE
                     buffer_stats['estimated_ts_packets'] = total_ts_packets
                     buffer_stats['is_ts_aligned'] = all(size % TS_PACKET_SIZE == 0 for size in chunk_sizes)
                 else:
-                    # If no chunks found, scan for keys to help debug
                     all_buffer_keys = []
                     cursor = 0
 
@@ -280,25 +253,22 @@ class ChannelStatus:
                         cursor, keys = proxy_server.redis_client.scan(cursor, match=buffer_key_pattern, count=100)
                         if keys:
                             all_buffer_keys.extend([k for k in keys])
-                        if cursor == 0 or len(all_buffer_keys) >= 20:  # Limit to 20 keys
+                        if cursor == 0 or len(all_buffer_keys) >= 20:
                             break
 
-                    buffer_stats['diagnostics']['all_buffer_keys'] = all_buffer_keys[:20]  # First 20 keys
+                    buffer_stats['diagnostics']['all_buffer_keys'] = all_buffer_keys[:20]
                     buffer_stats['diagnostics']['total_buffer_keys'] = len(all_buffer_keys)
 
             except Exception as e:
-                # Capture any errors for diagnostics
                 buffer_stats['error'] = str(e)
                 buffer_stats['diagnostics']['exception'] = str(e)
 
-        # Add TTL information to see if chunks are expiring
         chunk_ttl_key = RedisKeys.buffer_chunk(channel_id, info['buffer_index'])
         chunk_ttl = proxy_server.redis_client.ttl(chunk_ttl_key)
         buffer_stats['latest_chunk_ttl'] = chunk_ttl
 
         info['buffer_stats'] = buffer_stats
 
-        # Get local worker info if available
         if channel_id in proxy_server.stream_managers:
             manager = proxy_server.stream_managers[channel_id]
             info['local_manager'] = {
@@ -308,7 +278,6 @@ class ChannelStatus:
                 'last_data_age': time.time() - manager.last_data_time
             }
 
-        # Add FFmpeg stream information
         video_codec = metadata.get(ChannelMetadataField.VIDEO_CODEC)
         if video_codec:
             info['video_codec'] = video_codec
@@ -355,7 +324,6 @@ class ChannelStatus:
         if audio_streams:
             info['audio_streams'] = audio_streams
 
-        # Add FFmpeg performance stats
         ffmpeg_speed = metadata.get(ChannelMetadataField.FFMPEG_SPEED)
         if ffmpeg_speed:
             info['ffmpeg_speed'] = ffmpeg_speed
@@ -402,7 +370,6 @@ class ChannelStatus:
         proxy_server = ProxyServer.get_instance()
 
         try:
-            # Use _execute_redis_command for Redis operations
             metadata_key = RedisKeys.channel_metadata(channel_id)
             metadata = ChannelStatus._execute_redis_command(
                 lambda: proxy_server.redis_client.hgetall(metadata_key)
@@ -411,20 +378,16 @@ class ChannelStatus:
             if not metadata:
                 return None
 
-            # Basic channel info only - omit diagnostics and details
             buffer_index_key = RedisKeys.buffer_index(channel_id)
             buffer_index_value = proxy_server.redis_client.get(buffer_index_key)
 
-            # Count clients (using efficient count method)
             client_set_key = RedisKeys.clients(channel_id)
             client_count = proxy_server.redis_client.scard(client_set_key) or 0
 
-            # Calculate uptime
             init_time_bytes = metadata.get(ChannelMetadataField.INIT_TIME, '0')
             created_at = float(init_time_bytes)
             uptime = time.time() - created_at if created_at > 0 else 0
 
-            # Simplified info
             info = {
                 'channel_id': channel_id,
                 'state': metadata.get(ChannelMetadataField.STATE),
@@ -464,42 +427,33 @@ class ChannelStatus:
             if stream_name:
                 info['stream_name'] = stream_name
 
-            # Add data throughput information to basic info
-            # TOTAL_BYTES is already in the hgetall result; skip a redundant round-trip.
             total_bytes_bytes = metadata.get(ChannelMetadataField.TOTAL_BYTES)
             if total_bytes_bytes:
                 total_bytes = int(total_bytes_bytes)
                 info['total_bytes'] = total_bytes
 
-                # Calculate and add bitrate
                 if uptime > 0:
                     avg_bitrate = ChannelStatus._calculate_bitrate(total_bytes, uptime)
                     info['avg_bitrate_kbps'] = avg_bitrate
 
-                    # Format for display
                     if avg_bitrate > 1000:
                         info['avg_bitrate'] = f"{avg_bitrate / 1000:.2f} Mbps"
                     else:
                         info['avg_bitrate'] = f"{avg_bitrate:.2f} Kbps"
 
-            # Quick health check if available locally
             if channel_id in proxy_server.stream_managers:
                 manager = proxy_server.stream_managers[channel_id]
                 info['healthy'] = manager.healthy
 
-            # Get concise client information
             clients = []
             client_ids = proxy_server.redis_client.smembers(client_set_key)
 
-            # Remove ghost SET entries before building the client list.
-            # Pass the already-fetched client_ids to avoid a redundant SMEMBERS.
             stale_client_ids = ClientManager.remove_ghost_clients(
                 proxy_server.redis_client, channel_id, client_ids=client_ids
             )
             if stale_client_ids:
                 client_count = max(0, client_count - len(stale_client_ids))
 
-            # Build concise client list (up to 10) from remaining live clients.
             if client_ids:
                 for client_id in list(client_ids)[:10]:
                     if client_id in stale_client_ids:
@@ -507,8 +461,6 @@ class ChannelStatus:
 
                     client_key = RedisKeys.client_metadata(channel_id, client_id)
 
-                    # Fetch only the fields we need in one round-trip (hmget returns a list
-                    # in the same order as the requested keys; values are None if absent)
                     ua, ip, connected_at, user_id, output_format, raw_profile_id = (
                         proxy_server.redis_client.hmget(
                             client_key,
@@ -539,11 +491,9 @@ class ChannelStatus:
 
                     clients.append(client_info)
 
-            # Add clients to info
             info['clients'] = clients
             info['client_count'] = client_count
 
-            # Add M3U profile ID from Redis metadata (name resolved on frontend from playlists store)
             m3u_profile_id = metadata.get(ChannelMetadataField.M3U_PROFILE)
             if m3u_profile_id:
                 try:
@@ -551,7 +501,6 @@ class ChannelStatus:
                 except ValueError:
                     logger.warning(f"Invalid m3u_profile_id format in Redis: {m3u_profile_id}")
 
-            # Add stream info to basic info as well
             video_codec = metadata.get(ChannelMetadataField.VIDEO_CODEC)
             if video_codec:
                 info['video_codec'] = video_codec

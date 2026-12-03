@@ -1,4 +1,4 @@
-// Convert 24h time string to 12h format with period
+
 import API from '../../../api.js';
 
 export function to12Hour(time24) {
@@ -12,7 +12,6 @@ export function to12Hour(time24) {
   };
 }
 
-// Convert 12h time + period to 24h format
 export function to24Hour(time12, period) {
   if (!time12) return '00:00';
   const [hours, minutes] = time12.split(':').map(Number);

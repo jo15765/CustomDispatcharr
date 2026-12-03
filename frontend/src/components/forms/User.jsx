@@ -66,7 +66,7 @@ const User = ({ user = null, isOpen, onClose }) => {
   const [selectedAllowedM3uProfiles, setSelectedAllowedM3uProfiles] = useState(
     []
   );
-  // true when allowed_m3u_profile_ids is null (key absent / ALL).
+
   const [allowedM3uProfilesUnrestricted, setAllowedM3uProfilesUnrestricted] =
     useState(true);
   const [generating, setGenerating] = useState(false);
@@ -116,9 +116,6 @@ const User = ({ user = null, isOpen, onClose }) => {
     onClose();
   };
 
-  // Start on the Account tab each time the modal opens or switches users. Keyed
-  // on the id, not the user object, so a refreshed copy of the same user (for
-  // example after revoking an API key) does not yank the current tab away.
   useEffect(() => {
     if (isOpen) {
       setActiveTab('account');
@@ -145,13 +142,11 @@ const User = ({ user = null, isOpen, onClose }) => {
       setSelectedAllowedM3uProfiles([]);
       setAllowedM3uProfilesUnrestricted(true);
     }
-    // form is from useForm; only re-sync when the edited user changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [user]);
 
   const onAllowedM3uProfilesChange = (values) => {
-    // Any MultiSelect change (including clear to []) is an explicit allowlist.
-    // Never escalate to ALL from an empty chip list.
+
     setAllowedM3uProfilesUnrestricted(false);
     setSelectedAllowedM3uProfiles(values);
     form.setFieldValue('allowed_m3u_profile_ids', values);
@@ -192,7 +187,7 @@ const User = ({ user = null, isOpen, onClose }) => {
 
       return {
         value: `${profile.id}`,
-        // Full label for pills and search; dropdown uses renderOption.
+
         label: `${providerName}: ${resolvedProfileName}`,
         providerName,
         profileName: resolvedProfileName,
@@ -213,8 +208,7 @@ const User = ({ user = null, isOpen, onClose }) => {
         sensitivity: 'base',
       });
     });
-  // Keep orphaned allowlist IDs visible as chips until an admin clears them
-  // or the scrub-on-delete signal has removed them from the user.
+
   const orphanAllowedM3uOptions = selectedAllowedM3uProfiles
     .filter(
       (id) => !allowedM3uProfileOptions.some((option) => option.value === id)
@@ -266,7 +260,7 @@ const User = ({ user = null, isOpen, onClose }) => {
         setUserAPIKey(newKey);
       }
     } catch {
-      // API shows notifications
+
     } finally {
       setGenerating(false);
     }
@@ -283,7 +277,7 @@ const User = ({ user = null, isOpen, onClose }) => {
       }
 
       const resp = await revokeApiKey(payload);
-      // backend returns { success: true } - clear local state
+
       if (resp && resp.success) {
         setGeneratedKey(null);
         setUserAPIKey(null);
@@ -293,7 +287,7 @@ const User = ({ user = null, isOpen, onClose }) => {
         }
       }
     } catch {
-      // API shows notifications
+
     } finally {
       setGenerating(false);
     }
@@ -618,8 +612,7 @@ const User = ({ user = null, isOpen, onClose }) => {
             <TabsPanel value="app-data">
               {activeTab === 'app-data' && (
                 <UserAppData
-                  // Non-admins may only call /me/app-data/; numeric ids are
-                  // for admins managing another user (own id also works).
+
                   userId={authUser?.id === user.id ? 'me' : user.id}
                   username={user.username}
                   onClearAllChange={setClearAllAppData}

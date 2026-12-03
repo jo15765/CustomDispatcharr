@@ -20,9 +20,6 @@ export default function ProgramRecordingModal({
 }) {
   const [editorOpen, setEditorOpen] = useState(false);
 
-  // Delete has to key off the source stored on the rule, not the source of the
-  // channel that was clicked: sending a source for an unsourced rule would
-  // match nothing and delete it.
   const ruleSourceId = existingRule?.epg_source_id || undefined;
 
   const handleRemoveRecording = async () => {
@@ -31,7 +28,7 @@ export default function ProgramRecordingModal({
     } catch (error) {
       console.warn('Failed to delete recording', error);
     }
-    // recording_cancelled WS event triggers the debounced fetchRecordings()
+
     onClose();
   };
 
@@ -41,7 +38,7 @@ export default function ProgramRecordingModal({
       title: program.title,
       epg_source_id: ruleSourceId,
     });
-    // recordings_refreshed WS event triggers the debounced fetchRecordings()
+
     onClose();
   };
 

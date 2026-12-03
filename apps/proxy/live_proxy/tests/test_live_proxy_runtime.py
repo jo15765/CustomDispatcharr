@@ -101,7 +101,6 @@ class ProxyServerClientOnlyModeTests(SimpleTestCase):
         ) as cleanup, patch.object(
             ProxyServer, "_start_event_listener"
         ) as listener:
-            # Bypass get_instance sentinel path; construct directly.
             server = ProxyServer.__new__(ProxyServer)
             ProxyServer.__init__(server)
             cleanup.assert_not_called()

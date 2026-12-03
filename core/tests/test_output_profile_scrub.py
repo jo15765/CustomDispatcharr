@@ -173,7 +173,6 @@ class OutputProfileScrubTests(TestCase):
             locked=True,
         )
 
-        # Nested atomic so the failed delete does not poison the test transaction.
         with self.assertRaises(ValidationError):
             with transaction.atomic():
                 locked.delete()

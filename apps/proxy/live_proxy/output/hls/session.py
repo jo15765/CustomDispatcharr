@@ -11,23 +11,16 @@ import time
 from ...config_helper import ConfigHelper
 from ...redis_keys import RedisKeys
 
-# 24 bytes -> 32 url-safe chars; enough to be unguessable as a capability URL.
 _HLS_SESSION_TOKEN_BYTES = 24
 
-# Response header on the HLS mint redirect. Intentionally not HLS-prefixed so
-# a later non-HLS mint can reuse the same header name.
 SESSION_TOKEN_HEADER = "X-Dispatcharr-Session-Token"
 
-# Key shapes inlined into Lua below. Keep in sync with RedisKeys.
 assert RedisKeys.client_metadata("C", "X") == "live:channel:C:clients:X"
 assert RedisKeys.clients("C") == "live:channel:C:clients"
 assert RedisKeys.channel_stopping("C") == "live:channel:C:stopping"
 assert RedisKeys.client_stop("C", "X") == "live:channel:C:client:X:stop"
 assert RedisKeys.hls_session("T") == "live:hls:session:T"
 
-# Only write the session and client hls_token when the client hash still
-# exists. Also drop any previous capability URL for this client so a remint
-# cannot leave an orphan token alive until TTL.
 _LUA_MINT_IF_CLIENT_EXISTS = """
 local client_key = KEYS[1]
 local session_key = KEYS[2]
@@ -50,12 +43,6 @@ redis.call('EXPIRE', client_key, tonumber(ARGV[4]))
 return 1
 """
 
-# Resolve the capability URL and refresh the live client in one eval so every
-# playlist/segment poll is a single Redis round trip. Stop/liveness checks run
-# before any HSET/SADD so a concurrent remove_client cannot be interleaved into
-# a phantom consumer. The token must still be the one stored on the client hash
-# so a replaced capability URL cannot keep refreshing after remint. Return codes:
-# 0 expired, 1 stopped, 2 lapsed, 3 + channel_id + client_id + HGETALL fields.
 _LUA_TOUCH_SESSION = """
 local session_key = KEYS[1]
 local channel_id = redis.call('HGET', session_key, 'channel_id')
@@ -96,12 +83,6 @@ end
 return reply
 """
 
-# Cold-start playlist requests are the only long-lived HLS requests, so they
-# are the only place a player leaving can be seen. Each one is counted on the
-# session hash while it is held. The count lives and dies with the session key
-# (and shares its TTL, refreshed by every touch), and neither script creates
-# the key, so a count can never outlive its session. A lost decrement (worker
-# killed) only leaves the count high, which defers cleanup to the ghost reaper.
 _LUA_COLD_START_ENTER = """
 local session_key = KEYS[1]
 if redis.call('EXISTS', session_key) == 0 then
@@ -123,12 +104,6 @@ end
 return held
 """
 
-# Claim a session whose player has gone, atomically with the checks that say
-# so, and forget the capability URL in the same step so a request racing the
-# claim either wins (and is seen here) or gets a 410. Nothing is claimed while
-# any cold-start request is still held, once the playlist is published, or if
-# the client was touched after ``since`` (the player came back). Return codes:
-# 0 nothing to do, 1 + channel_id + client_id claimed.
 _LUA_CLAIM_ABANDONED = """
 local session_key = KEYS[1]
 local playlist_key = KEYS[2]
@@ -153,7 +128,6 @@ redis.call('DEL', session_key)
 return {1, channel_id, client_id}
 """
 
-# EVALSHA handles keyed by (redis client id, script name).
 _script_cache = {}
 
 

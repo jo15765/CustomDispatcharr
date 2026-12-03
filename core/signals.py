@@ -57,7 +57,6 @@ def refresh_log_display_zone_on_settings_change(sender, instance, **kwargs):
 @receiver(post_save, sender=CoreSettings)
 def apply_log_collector_settings(sender, instance, **kwargs):
     if instance.key == SYSTEM_SETTINGS_KEY:
-        # A user save that goes unapplied is worth a warning; boot is not, the collector may still be starting.
         apply_settings(
             getattr(settings, "LOG_FILE_DIR", None),
             instance.value,
@@ -88,20 +87,16 @@ def handle_network_access_update(sender, instance, **kwargs):
 
     logger = logging.getLogger(__name__)
 
-    # Invalidate all notification condition caches
     try:
         cache.delete_pattern('dev_notif_condition_*')
         logger.info("Invalidated notification condition cache due to network access settings update")
     except Exception as e:
         logger.warning(f"Failed to delete cache pattern: {e}")
-        # Fallback: try to clear entire cache (if delete_pattern not supported)
         try:
             cache.clear()
         except Exception:
             pass
 
-    # Re-sync developer notifications to re-evaluate conditions
-    # (websocket notification is sent by sync_developer_notifications)
     try:
         sync_developer_notifications()
         logger.info("Re-synced developer notifications after network access settings update")

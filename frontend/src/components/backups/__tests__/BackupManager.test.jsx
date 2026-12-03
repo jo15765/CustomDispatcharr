@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import BackupManager from '../BackupManager';
 
-// ── BackupManagerUtils ─────────────────────────────────────────────────────────
 vi.mock('../../../utils/components/backups/BackupManagerUtils.js', () => ({
   listBackups: vi.fn(),
   getBackupSchedule: vi.fn(),
@@ -25,19 +24,16 @@ vi.mock('../../../utils/components/backups/BackupManagerUtils.js', () => ({
   ],
 }));
 
-// ── hooks ──────────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['UTC', vi.fn()]),
 }));
 
-// ── store ──────────────────────────────────────────────────────────────────────
 vi.mock('../../../store/warnings', () => ({
   default: vi.fn((sel) => sel({ suppressWarning: vi.fn() })),
 }));
 
-// ── dateTimeUtils ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   format: vi.fn(() => '01/01/2024, 10:00:00 AM'),
   getDefaultTimeZone: vi.fn(() => 'UTC'),
@@ -47,7 +43,6 @@ vi.mock('../../../utils/dateTimeUtils.js', () => ({
   })),
 }));
 
-// ── utility functions ──────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -58,7 +53,6 @@ vi.mock('../../../utils/cronUtils', () => ({
   validateCronExpression: vi.fn(() => ({ valid: true })),
 }));
 
-// ── CustomTable ────────────────────────────────────────────────────────────────
 vi.mock('../../tables/CustomTable', () => ({
   CustomTable: ({ table }) => (
     <div data-testid="custom-table">
@@ -78,7 +72,6 @@ vi.mock('../../tables/CustomTable', () => ({
   })),
 }));
 
-// ── ScheduleInput ──────────────────────────────────────────────────────────────
 vi.mock('../../forms/ScheduleInput', () => ({
   default: ({
     children,
@@ -123,7 +116,6 @@ vi.mock('../../forms/ScheduleInput', () => ({
   ),
 }));
 
-// ── ConfirmationDialog ─────────────────────────────────────────────────────────
 vi.mock('../../ConfirmationDialog', () => ({
   default: ({
     opened,
@@ -157,7 +149,6 @@ vi.mock('../../ConfirmationDialog', () => ({
     ) : null,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Download: () => <svg data-testid="icon-download" />,
   RefreshCcw: () => <svg data-testid="icon-refresh" />,
@@ -167,7 +158,6 @@ vi.mock('lucide-react', () => ({
   UploadCloud: () => <svg data-testid="icon-upload" />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, color, loading, disabled }) => (
     <button
@@ -278,7 +268,6 @@ vi.mock('@mantine/core', () => ({
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
 }));
 
-// ── imports after mocks ────────────────────────────────────────────────────────
 import {
   listBackups,
   getBackupSchedule,
@@ -294,7 +283,6 @@ import {
 import { showNotification } from '../../../utils/notificationUtils.js';
 import { useDateTimeFormat } from '../../../utils/dateTimeUtils.js';
 
-// ── fixtures ───────────────────────────────────────────────────────────────────
 const defaultSchedule = {
   enabled: true,
   frequency: 'daily',
@@ -330,18 +318,11 @@ const setupMocks = ({ schedule = defaultSchedule, backups = [] } = {}) => {
   vi.mocked(to24Hour).mockReturnValue('03:00');
 };
 
-/**
- * Render BackupManager and wait for both initial API calls to settle.
- * `to12Hour` is called inside `loadSchedule` after `getBackupSchedule` resolves,
- * so its first invocation is a reliable "initial load complete" indicator.
- */
 const renderAndLoad = async (opts = {}) => {
   setupMocks(opts);
   render(<BackupManager />);
   await waitFor(() => expect(vi.mocked(to12Hour)).toHaveBeenCalled());
 };
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('BackupManager', () => {
   beforeEach(() => {
@@ -352,8 +333,6 @@ describe('BackupManager', () => {
       value: { reload: vi.fn() },
     });
   });
-
-  // ── Initial render and data loading ────────────────────────────────────────
 
   describe('initial data loading', () => {
     it('renders "Scheduled Backups" heading', async () => {
@@ -412,8 +391,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Backup list display ─────────────────────────────────────────────────────
-
   describe('backup list display', () => {
     it('shows "No backups found" when list is empty', async () => {
       await renderAndLoad({ backups: [] });
@@ -437,8 +414,6 @@ describe('BackupManager', () => {
       expect(screen.queryByTestId('custom-table')).not.toBeInTheDocument();
     });
   });
-
-  // ── Create backup ───────────────────────────────────────────────────────────
 
   describe('create backup', () => {
     it('calls createBackup when "Create Backup" button is clicked', async () => {
@@ -480,8 +455,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Refresh ─────────────────────────────────────────────────────────────────
-
   describe('refresh', () => {
     it('calls listBackups again when Refresh is clicked', async () => {
       await renderAndLoad();
@@ -492,8 +465,6 @@ describe('BackupManager', () => {
       );
     });
   });
-
-  // ── Download backup ─────────────────────────────────────────────────────────
 
   describe('download backup', () => {
     it('calls downloadBackup with the correct filename', async () => {
@@ -536,8 +507,6 @@ describe('BackupManager', () => {
       );
     });
   });
-
-  // ── Delete backup ───────────────────────────────────────────────────────────
 
   describe('delete backup', () => {
     const openDeleteDialog = async () => {
@@ -611,8 +580,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Restore backup ──────────────────────────────────────────────────────────
-
   describe('restore backup', () => {
     const openRestoreDialog = async () => {
       await renderAndLoad({ backups: defaultBackups });
@@ -685,8 +652,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Upload backup ───────────────────────────────────────────────────────────
-
   describe('upload backup', () => {
     it('opens upload modal when Upload button is clicked', async () => {
       await renderAndLoad();
@@ -713,7 +678,7 @@ describe('BackupManager', () => {
     it('submit Upload button is disabled when no file is selected', async () => {
       await renderAndLoad();
       fireEvent.click(screen.getByText('Upload'));
-      // First "Upload" opens the modal; second is the submit button inside the modal
+
       const submitBtn = screen.getAllByText('Upload')[1];
       expect(submitBtn).toBeDisabled();
     });
@@ -806,8 +771,6 @@ describe('BackupManager', () => {
       );
     });
   });
-
-  // ── Schedule saving ─────────────────────────────────────────────────────────
 
   describe('schedule saving', () => {
     it('Save button is disabled before any schedule field changes', async () => {
@@ -907,8 +870,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Schedule enabled switch ─────────────────────────────────────────────────
-
   describe('schedule enabled switch', () => {
     it('shows "Enabled" label when schedule.enabled is true', async () => {
       await renderAndLoad({
@@ -944,8 +905,6 @@ describe('BackupManager', () => {
       );
     });
   });
-
-  // ── 12-hour vs 24-hour time display ─────────────────────────────────────────
 
   describe('time format display', () => {
     it('shows Hour, Minute, and Period selects in 12h mode', async () => {
@@ -1001,8 +960,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Weekly frequency / Day selector ─────────────────────────────────────────
-
   describe('weekly frequency', () => {
     it('shows Day select when frequency is "weekly"', async () => {
       await renderAndLoad({
@@ -1048,8 +1005,6 @@ describe('BackupManager', () => {
     });
   });
 
-  // ── Timezone info text ───────────────────────────────────────────────────────
-
   describe('timezone info text', () => {
     it('shows timezone info when schedule is enabled and in interval mode', async () => {
       await renderAndLoad({
@@ -1080,12 +1035,10 @@ describe('BackupManager', () => {
       await renderAndLoad({
         schedule: { ...defaultSchedule, enabled: true, cron_expression: '' },
       });
-      // useBrowserStorage mock returns 'UTC'
+
       expect(screen.getByText(/UTC/)).toBeInTheDocument();
     });
   });
-
-  // ── Schedule type switching ──────────────────────────────────────────────────
 
   describe('schedule type switching', () => {
     it('switches to cron mode when "Use custom cron schedule" is clicked', async () => {

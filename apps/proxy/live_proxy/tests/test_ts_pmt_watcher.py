@@ -16,7 +16,6 @@ AAC = 0x0F
 AC3 = 0x81
 PRIVATE_PES = 0x06
 
-# DVB-style private-PES audio is told apart only by its descriptors.
 AC3_DESCRIPTOR = bytes([0x6A, 0x01, 0x00])
 EAC3_DESCRIPTOR = bytes([0x7A, 0x01, 0x00])
 LANG_ENG = bytes([0x0A, 0x04]) + b"eng\x00"
@@ -85,7 +84,6 @@ class PmtLayoutWatcherTests(unittest.TestCase):
         self.assertIsNone(watcher.fingerprint)
         self.assertIsNone(watcher.find_layout_change(chunk))
         self.assertIsNotNone(watcher.fingerprint)
-        # Same layout again is not a change.
         self.assertIsNone(watcher.find_layout_change(chunk))
 
     def test_detects_audio_codec_change_mid_chunk(self):
@@ -96,10 +94,9 @@ class PmtLayoutWatcherTests(unittest.TestCase):
         chunk = make_filler() + new_pmt + make_filler()
 
         change_at = watcher.find_layout_change(chunk)
-        self.assertEqual(change_at, TS_PACKET_SIZE)  # after one filler packet
+        self.assertEqual(change_at, TS_PACKET_SIZE)
         self.assertEqual(chunk[change_at:change_at + TS_PACKET_SIZE], new_pmt)
         self.assertNotEqual(watcher.fingerprint, before)
-        # Feeding the remainder again does not re-trigger.
         self.assertIsNone(watcher.find_layout_change(chunk[change_at:]))
 
     def test_change_at_offset_zero(self):
@@ -129,7 +126,6 @@ class PmtLayoutWatcherTests(unittest.TestCase):
 
         watcher.reset()
         self.assertIsNone(watcher.fingerprint)
-        # After reset, AC3 seeds silently (e.g. post-discontinuity restart).
         self.assertIsNone(watcher.find_layout_change(ac3))
         self.assertIsNotNone(watcher.fingerprint)
 
@@ -203,7 +199,6 @@ class PmtLayoutWatcherTests(unittest.TestCase):
 
     def test_continuation_packets_on_the_pmt_pid_are_ignored(self):
         watcher = seeded([(H264, VIDEO_PID), (AAC, AUDIO_PID)])
-        # Looks like a different PMT but does not start a section.
         continuation = make_pmt([(H264, VIDEO_PID), (AC3, AUDIO_PID)], pusi=False)
         self.assertIsNone(watcher.find_layout_change(continuation))
 
@@ -211,7 +206,7 @@ class PmtLayoutWatcherTests(unittest.TestCase):
         watcher = seeded([(H264, VIDEO_PID), (AAC, AUDIO_PID)])
         packet = bytearray(make_pmt([(H264, VIDEO_PID), (AC3, AUDIO_PID)]))
         section = 4 + 1 + packet[4]
-        claimed = TS_PACKET_SIZE  # section_length that spills past this packet
+        claimed = TS_PACKET_SIZE
         packet[section + 1] = 0xB0 | ((claimed >> 8) & 0x0F)
         packet[section + 2] = claimed & 0xFF
         self.assertIsNone(watcher.find_layout_change(bytes(packet)))
@@ -246,7 +241,7 @@ def pmt_section(streams):
     section_length = 9 + len(es_loop) + 4
     section = bytearray([0x02, 0xB0 | (section_length >> 8), section_length & 0xFF])
     section += bytes([0x00, 0x01, 0xC1, 0x00, 0x00])
-    section += bytes([0xE1, 0x00, 0xF0, 0x00])  # PCR pid 0x100, no program info
+    section += bytes([0xE1, 0x00, 0xF0, 0x00])
     section += es_loop
     section += bytes(4)
     return bytes(section)
@@ -276,7 +271,6 @@ class MultiPacketPmtTests(unittest.TestCase):
         watcher = PmtLayoutWatcher()
         packets = split_pmt(wide_streams(AAC))
         self.assertGreater(len(packets), 1)
-        # The first packet alone is not a program.
         self.assertIsNone(watcher.find_layout_change(make_pat() + packets[0]))
         self.assertIsNone(watcher.fingerprint)
         self.assertIsNone(watcher.find_layout_change(b"".join(packets[1:])))

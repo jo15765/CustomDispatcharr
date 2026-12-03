@@ -8,7 +8,6 @@ import {
 } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── DnD Kit ────────────────────────────────────────────────────────────────────
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children }) => <div>{children}</div>,
   PointerSensor: class PointerSensor {},
@@ -22,7 +21,6 @@ vi.mock('@dnd-kit/sortable', () => ({
   verticalListSortingStrategy: vi.fn(),
 }));
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/channelsTable', () => {
   const mock = vi.fn();
@@ -37,7 +35,6 @@ vi.mock('../../../store/useVideoStore', () => ({ default: vi.fn() }));
 vi.mock('../../../store/outputProfiles', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
@@ -47,7 +44,6 @@ vi.mock('../../../hooks/useSmartLogos', () => ({
   useChannelLogoSelection: vi.fn(() => ({ ensureLogosLoaded: vi.fn() })),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils', () => ({
   copyToClipboard: vi.fn().mockResolvedValue(undefined),
   useDebounce: vi.fn((val) => val),
@@ -76,7 +72,6 @@ vi.mock('../../../utils/tables/ChannelsTableUtils.js', () => ({
   updateProfileChannels: vi.fn().mockResolvedValue(undefined),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../CustomTable', () => ({
   CustomTable: () => <div data-testid="custom-table" />,
   useTable: vi.fn(),
@@ -219,7 +214,6 @@ vi.mock('../../LazyLogo', () => ({
   default: ({ alt }) => <img data-testid="lazy-logo" alt={alt} />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled }) => (
     <button data-testid="action-icon" onClick={onClick} disabled={disabled}>
@@ -401,7 +395,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ArrowDownWideNarrow: () => <svg data-testid="icon-arrow-down" />,
   ArrowUpDown: () => <svg data-testid="icon-arrow-up-down" />,
@@ -420,10 +413,8 @@ vi.mock('lucide-react', () => ({
   Tv2: () => <svg data-testid="icon-tv2" />,
 }));
 
-// ── CSS import ─────────────────────────────────────────────────────────────────
 vi.mock('../table.css', () => ({}));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels';
 import useChannelsTableStore from '../../../store/channelsTable';
 import useAuthStore from '../../../store/auth';
@@ -446,7 +437,6 @@ import { buildLiveStreamUrl } from '../../../utils/components/FloatingVideoUtils
 import { USER_LEVELS } from '../../../constants';
 import ChannelsTable from '../ChannelsTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeChannel = (overrides = {}) => ({
   id: 1,
   uuid: 'uuid-1',
@@ -562,10 +552,6 @@ const getActionsCol = () =>
 
 const getCol = (id) => capturedTableOptions.columns.find((c) => c.id === id);
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('ChannelsTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -576,8 +562,6 @@ describe('ChannelsTable', () => {
     vi.mocked(getAllChannelIds).mockResolvedValue([1]);
     vi.mocked(requeryChannels).mockResolvedValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders "Channels" heading', () => {
@@ -645,8 +629,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── Initial data fetch ─────────────────────────────────────────────────────
-
   describe('initial data fetch', () => {
     it('calls queryChannels on mount', async () => {
       setupMocks();
@@ -667,8 +649,6 @@ describe('ChannelsTable', () => {
       await waitFor(() => expect(onReady).toHaveBeenCalled());
     });
   });
-
-  // ── useTable options ───────────────────────────────────────────────────────
 
   describe('useTable options', () => {
     it('passes manualPagination: true', () => {
@@ -702,8 +682,6 @@ describe('ChannelsTable', () => {
       expect(capturedTableOptions.data).toBe(channels);
     });
   });
-
-  // ── Add Channel form ───────────────────────────────────────────────────────
 
   describe('Add Channel form', () => {
     it('opens channel form with no channel when "Add Channel" is clicked in header', () => {
@@ -742,8 +720,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── ChannelRowActions: edit ────────────────────────────────────────────────
-
   describe('ChannelRowActions — edit button', () => {
     const renderActionCell = (channel, tableInstance) => {
       const col = getActionsCol();
@@ -780,8 +756,6 @@ describe('ChannelsTable', () => {
       expect(screen.getByTestId('channel-form-name')).toHaveTextContent('HBO');
     });
   });
-
-  // ── ChannelRowActions: delete ──────────────────────────────────────────────
 
   describe('ChannelRowActions — delete button', () => {
     const renderActionCell = (channel, tableInstance) => {
@@ -904,8 +878,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── Bulk delete ────────────────────────────────────────────────────────────
-
   describe('Bulk delete via ChannelTableHeader', () => {
     it('opens confirmation dialog with "Bulk" in title', () => {
       const channels = [makeChannel({ id: 1 }), makeChannel({ id: 2 })];
@@ -1007,8 +979,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── ChannelRowActions: preview ─────────────────────────────────────────────
-
   describe('ChannelRowActions — preview button', () => {
     it('calls showVideo when preview button is clicked', () => {
       const channel = makeChannel({ uuid: 'uuid-abc', name: 'ESPN' });
@@ -1034,8 +1004,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── Recording form ─────────────────────────────────────────────────────────
-
   describe('Recording form', () => {
     it('opens recording form when Record menu item is clicked', () => {
       const channel = makeChannel({ name: 'CNN', id: 3 });
@@ -1046,7 +1014,7 @@ describe('ChannelsTable', () => {
         col.cell({ row: { original: channel }, table: tableInstance })
       );
       fireEvent.click(getByTestId('icon-ellipsis').closest('button'));
-      // Record menu item is the second menu-item (after Copy URL)
+
       const menuItems = getAllByTestId('menu-item');
       const recordItem = menuItems.find((el) =>
         el.textContent.includes('Record')
@@ -1077,8 +1045,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── Copy URL ───────────────────────────────────────────────────────────────
-
   describe('"Copy URL" menu item', () => {
     it('copies a plain channel proxy URL without web player params', () => {
       const channel = makeChannel({ uuid: 'uuid-1' });
@@ -1103,8 +1069,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── Pagination ─────────────────────────────────────────────────────────────
-
   describe('pagination', () => {
     it('renders pagination string', () => {
       setupMocks({ totalCount: 50 });
@@ -1127,8 +1091,6 @@ describe('ChannelsTable', () => {
       await waitFor(() => expect(queryChannels).toHaveBeenCalledTimes(2));
     });
   });
-
-  // ── enabled column ─────────────────────────────────────────────────────────
 
   describe('ChannelEnabledSwitch (enabled column)', () => {
     const renderEnabledCell = (channel) => {
@@ -1158,8 +1120,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── channel_number column ──────────────────────────────────────────────────
-
   describe('channel_number column', () => {
     it('accessorFn returns effective_channel_number when present', () => {
       setupMocks();
@@ -1183,8 +1143,6 @@ describe('ChannelsTable', () => {
       expect(result).toBe(42);
     });
   });
-
-  // ── name column ────────────────────────────────────────────────────────────
 
   describe('name column', () => {
     it('uses a ratio to share the responsive data-column width', () => {
@@ -1275,8 +1233,6 @@ describe('ChannelsTable', () => {
     });
   });
 
-  // ── rowClassMap ────────────────────────────────────────────────────────────
-
   describe('rowClassMap / getRowStyles', () => {
     it('returns no-streams-row class for channels without streams', () => {
       const channel = makeChannel({ id: 10, streams: [] });
@@ -1323,7 +1279,7 @@ describe('ChannelsTable', () => {
       const channels = [channel, null];
       setupMocks({ channels });
       const view = render(<ChannelsTable />);
-      // Once from the normal mount fetch, once from the self-heal effect.
+
       await waitFor(() =>
         expect(queryChannels).toHaveBeenCalledTimes(2)
       );
@@ -1331,15 +1287,11 @@ describe('ChannelsTable', () => {
       setupMocks({ channels });
       view.rerender(<ChannelsTable />);
 
-      // The regular fetch effect runs again because the test store creates a
-      // new pagination object, but the repair effect does not issue another fetch.
       await waitFor(() =>
         expect(queryChannels).toHaveBeenCalledTimes(3)
       );
     });
   });
-
-  // ── expandedRowRenderer ────────────────────────────────────────────────────
 
   describe('expandedRowRenderer', () => {
     it('renders ChannelTableStreams for the expanded row', () => {

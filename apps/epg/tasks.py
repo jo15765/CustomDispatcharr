@@ -1,4 +1,3 @@
-# apps/epg/tasks.py
 
 import logging
 import gzip
@@ -8,13 +7,13 @@ import lzma
 import os
 import uuid
 import requests
-import time  # Add import for tracking download progress
+import time
 from datetime import datetime, timedelta, timezone as dt_timezone
-import gc  # Add garbage collection module
+import gc
 import json
 import re
-from lxml import etree  # Using lxml exclusively
-import psutil  # Add import for memory tracking
+from lxml import etree
+import psutil
 import zipfile
 
 from celery import shared_task
@@ -73,7 +72,7 @@ logger = logging.getLogger(__name__)
 _EPG_SOURCE_FILE_LOCK = 'epg_source_file'
 _EPG_REFRESH_DEFER_SECONDS = 15
 _EPG_TVG_PARSE_DEFER_SECONDS = 5
-_EPG_PARSE_DEFER_MAX = 480  # 15s x 480 = 2h for refresh; 5s x 480 = 40m for index build
+_EPG_PARSE_DEFER_MAX = 480
 
 
 def _source_tvg_parse_count_key(source_id):
@@ -238,11 +237,6 @@ def _ensure_epg_refresh_terminal_status(source_id):
         )
 
 
-# DOCTYPE internal subset for XMLTV files.  Declares all 252 HTML 4 named
-# entities so lxml/libxml2 can resolve references like &eacute; correctly
-# instead of silently dropping them in recovery mode.
-# The 5 XML-predefined entities (amp, lt, gt, quot, apos) are always
-# recognised by the XML spec and must not be redeclared.
 _XML_ENTITIES = frozenset({'amp', 'lt', 'gt', 'quot', 'apos'})
 
 
@@ -251,7 +245,6 @@ def _build_html_entity_doctype() -> bytes:
     lines = [b'<!DOCTYPE tv [\n']
     for name, codepoint in sorted(html.entities.name2codepoint.items()):
         if name not in _XML_ENTITIES:
-            # Numeric character references are always valid XML regardless of codepoint.
             lines.append(f'<!ENTITY {name} "&#x{codepoint:X};">\n'.encode('ascii'))
     lines.append(b']>\n')
     return b''.join(lines)
@@ -308,8 +301,6 @@ class _PrependStream:
         self.close()
 
 
-# Only the last few KB are needed to confirm the root </tv> closed. Keeps
-# multi-hundred-MB guide checks constant-memory and cheap on I/O.
 _XMLTV_COMPLETENESS_TAIL_BYTES = 8192
 _XMLTV_SCRIPT_OPEN = re.compile(rb'<script\b[^>]*>', re.IGNORECASE)
 _XMLTV_SCRIPT_CLOSE = re.compile(rb'</script\s*>', re.IGNORECASE)
@@ -363,7 +354,6 @@ def _xmltv_file_is_complete(file_path: str) -> bool:
         return False
     pos = tail.find(b'</tv>')
     while pos >= 0:
-        # Avoid mistaking an obvious unfinished comment or CDATA for the root.
         prefix = tail[:pos]
         in_comment = prefix.rfind(b'<!--') > prefix.rfind(b'-->')
         in_cdata = prefix.rfind(b'<![CDATA[') > prefix.rfind(b']]>')
@@ -425,12 +415,10 @@ def _open_xmltv_file(file_path: str):
     f = open(file_path, 'rb')
     start = f.read(512)
 
-    # Do not inject if the file already declares a DOCTYPE.
     if b'<!DOCTYPE' in start or b'<!doctype' in start.lower():
         f.seek(0)
         return f
 
-    # Insert the DOCTYPE after the XML declaration if one is present.
     xml_pos = start.find(b'<?xml')
     if xml_pos >= 0:
         decl_end = start.find(b'?>', xml_pos)
@@ -439,7 +427,6 @@ def _open_xmltv_file(file_path: str):
             f.seek(decl_end + 2)
             return _PrependStream(xml_decl + b'\n' + _HTML_ENTITY_DOCTYPE, f)
 
-    # No XML declaration found; insert DOCTYPE at the very start of the file.
     f.seek(0)
     return _PrependStream(_HTML_ENTITY_DOCTYPE, f)
 
@@ -451,7 +438,6 @@ def validate_icon_url_fast(icon_url, max_length=None):
     If max_length is None, gets it dynamically from the EPGData model field.
     """
     if max_length is None:
-        # Get max_length dynamically from the model field
         max_length = EPGData._meta.get_field('icon_url').max_length
 
     if icon_url and len(icon_url) > max_length:
@@ -460,7 +446,7 @@ def validate_icon_url_fast(icon_url, max_length=None):
     return icon_url
 
 
-MAX_EXTRACT_CHUNK_SIZE = 65536 # 64kb (base2)
+MAX_EXTRACT_CHUNK_SIZE = 65536
 
 
 def delete_epg_refresh_task_by_id(epg_id):
@@ -473,7 +459,6 @@ def delete_epg_refresh_task_by_id(epg_id):
         task = None
         task_name = f"epg_source-refresh-{epg_id}"
 
-        # Look for task by name
         try:
             from django_celery_beat.models import PeriodicTask, IntervalSchedule
             task = PeriodicTask.objects.get(name=task_name)
@@ -482,24 +467,18 @@ def delete_epg_refresh_task_by_id(epg_id):
             logger.warning(f"No PeriodicTask found with name {task_name}")
             return False
 
-        # Now delete the task and its interval
         if task:
-            # Store interval info before deleting the task
             interval_id = None
             if hasattr(task, 'interval') and task.interval:
                 interval_id = task.interval.id
 
-                # Count how many TOTAL tasks use this interval (including this one)
                 tasks_with_same_interval = PeriodicTask.objects.filter(interval_id=interval_id).count()
                 logger.info(f"Interval {interval_id} is used by {tasks_with_same_interval} tasks total")
 
-            # Delete the task first
             task_id = task.id
             task.delete()
             logger.info(f"Successfully deleted periodic task {task_id}")
 
-            # Now check if we should delete the interval
-            # We only delete if it was the ONLY task using this interval
             if interval_id and tasks_with_same_interval == 1:
                 try:
                     interval = IntervalSchedule.objects.get(id=interval_id)
@@ -521,13 +500,11 @@ def delete_epg_refresh_task_by_id(epg_id):
 @shared_task
 def refresh_all_epg_data():
     logger.info("Starting refresh_epg_data task.")
-    # Exclude dummy EPG sources from refresh - they don't need refreshing
     active_sources = EPGSource.objects.filter(is_active=True).exclude(source_type='dummy')
     logger.debug(f"Found {active_sources.count()} active EPGSource(s) (excluding dummy EPGs).")
 
     for source in active_sources:
         refresh_epg_data(source.id)
-        # Force garbage collection between sources
         gc.collect()
 
     logger.info("Finished refresh_epg_data task.")
@@ -610,8 +587,6 @@ def _refresh_epg_data_impl(source_id, force=False, _file_defer_retry=0):
 
     logger.info(f"Processing EPGSource: {source.name} (type: {source.source_type})")
     if source.source_type == 'xmltv':
-        # Invalidate the byte-offset index before downloading the new file
-        # so stale offsets are never used during the refresh window.
         EPGSourceIndex.objects.update_or_create(
             source_id=source.id, defaults={'data': None}
         )
@@ -646,8 +621,6 @@ def _refresh_epg_data_impl(source_id, force=False, _file_defer_retry=0):
             file_lock_renewer.stop()
             release_task_lock(_EPG_SOURCE_FILE_LOCK, source.id)
 
-        # Index build runs after the file lock is released so it does not
-        # compete with download/parse for the same XML on disk.
         build_programme_index_task.delay(source.id)
 
     elif source.source_type == 'schedules_direct':
@@ -662,31 +635,25 @@ def _refresh_epg_data_impl(source_id, force=False, _file_defer_retry=0):
 
 
 def fetch_xmltv(source):
-    # Handle cases with local file but no URL
     if not source.url and source.file_path and os.path.exists(source.file_path):
         logger.info(f"Using existing local file for EPG source: {source.name} at {source.file_path}")
 
-        # Check if the existing file is compressed and we need to extract it
         if source.file_path.endswith(('.gz', '.zip', '.xz')) and not source.file_path.endswith('.xml'):
             try:
-                # Define the path for the extracted file in the cache directory
                 cache_dir = os.path.join(settings.MEDIA_ROOT, "cached_epg")
                 os.makedirs(cache_dir, exist_ok=True)
                 xml_path = os.path.join(cache_dir, f"{source.id}.xml")
 
-                # Extract to the cache location keeping the original
                 extracted_path = extract_compressed_file(source.file_path, xml_path, delete_original=False)
 
                 if extracted_path:
                     logger.info(f"Extracted mapped compressed file to: {extracted_path}")
-                    # Update to use extracted_file_path instead of changing file_path
                     source.extracted_file_path = extracted_path
                     source.save(update_fields=['extracted_file_path'])
                 else:
                     logger.error(f"Failed to extract mapped compressed file. Using original file: {source.file_path}")
             except Exception as e:
                 logger.error(f"Failed to extract existing compressed file: {e}")
-                # Continue with the original file if extraction fails
 
         check_path = source.extracted_file_path or source.file_path
         if (
@@ -697,19 +664,14 @@ def fetch_xmltv(source):
         ):
             return _reject_incomplete_xmltv(source, check_path, ws_action="downloading")
 
-        # Set the status to success in the database
         source.status = 'success'
         source.save(update_fields=['status'])
 
-        # Send a download complete notification
         send_epg_update(source.id, "downloading", 100, status="success")
 
-        # Return True to indicate successful fetch, processing will continue with parse_channels_only
         return True
 
-    # Handle cases where no URL is provided and no valid file path exists
     if not source.url:
-        # Update source status for missing URL
         msg = "No URL provided and no valid local file exists"
         _set_epg_source_status(
             source.id,
@@ -727,9 +689,8 @@ def fetch_xmltv(source):
     incoming_xml_path = None
     incoming_compressed_path = None
     try:
-        # Get default user agent from settings
         stream_settings = CoreSettings.get_stream_settings()
-        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:138.0) Gecko/20100101 Firefox/138.0"  # Fallback default
+        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:138.0) Gecko/20100101 Firefox/138.0"
         default_user_agent_id = stream_settings.get('default_user_agent')
         if default_user_agent_id:
             try:
@@ -744,23 +705,18 @@ def fetch_xmltv(source):
             'User-Agent': user_agent
         }
 
-        # Update status to fetching before starting download
         source.status = 'fetching'
         source.save(update_fields=['status'])
 
-        # Send initial download notification
         send_epg_update(source.id, "downloading", 0)
 
-        # Use streaming response to track download progress
         with requests.get(source.url, headers=headers, stream=True, timeout=60) as response:
-            # Handle 404 specifically
             if response.status_code == 404:
                 logger.error(f"EPG URL not found (404): {source.url}")
                 msg = f"EPG source '{source.name}' returned 404 error - will retry on next scheduled run"
                 source.status = 'error'
                 source.last_message = msg
 
-                # Notify users through the WebSocket about the EPG fetch failure
                 channel_layer = get_channel_layer()
                 async_to_sync(channel_layer.group_send)(
                     'updates',
@@ -787,14 +743,12 @@ def fetch_xmltv(source):
                 )
                 return False
 
-            # For all other error status codes
             if response.status_code >= 400:
                 error_message = f"HTTP error {response.status_code}"
                 user_message = f"EPG source '{source.name}' encountered HTTP error {response.status_code}"
                 source.status = 'error'
                 source.last_message = user_message
 
-                # Notify users through the WebSocket
                 channel_layer = get_channel_layer()
                 async_to_sync(channel_layer.group_send)(
                     'updates',
@@ -824,24 +778,18 @@ def fetch_xmltv(source):
             response.raise_for_status()
             logger.debug("XMLTV data fetched successfully.")
 
-            # Define base paths for consistent file naming
             cache_dir = os.path.join(settings.MEDIA_ROOT, "cached_epg")
             os.makedirs(cache_dir, exist_ok=True)
 
-            # Create temporary download file with .tmp extension
             temp_download_path = os.path.join(cache_dir, f"{source.id}.tmp")
 
-            # Content-Length is the on-the-wire body size. iter_content yields
-            # decoded bytes when Content-Encoding is present, so progress and the
-            # completeness check use response.raw.tell() (wire bytes) against it.
             total_size = int(response.headers.get('content-length', 0))
             downloaded = 0
             wire_bytes = 0
             start_time = time.time()
             last_update_time = start_time
-            update_interval = 0.5  # Only update every 0.5 seconds
+            update_interval = 0.5
 
-            # Download to temporary file
             with open(temp_download_path, 'wb') as f:
                 for chunk in response.iter_content(chunk_size=16384):
                     f.write(chunk)
@@ -850,8 +798,6 @@ def fetch_xmltv(source):
                     wire_bytes = response.raw.tell()
                     elapsed_time = time.time() - start_time
 
-                    # Speed display uses decoded bytes written. ETA uses wire
-                    # bytes when Content-Length is present so units match.
                     speed = downloaded / elapsed_time / 1024 if elapsed_time > 0 else 0
 
                     if total_size and total_size > 0:
@@ -862,11 +808,9 @@ def fetch_xmltv(source):
                             if wire_speed > 0 else 0
                         )
                     else:
-                        # No Content-Length: estimate progress from decoded size.
-                        progress = min(95, int((downloaded / (10 * 1024 * 1024)) * 100))  # Assume 10MB if unknown
+                        progress = min(95, int((downloaded / (10 * 1024 * 1024)) * 100))
                         time_remaining = 0
 
-                    # Only send updates at specified intervals to avoid flooding
                     current_time = time.time()
                     if current_time - last_update_time >= update_interval and progress > 0:
                         last_update_time = current_time
@@ -880,11 +824,9 @@ def fetch_xmltv(source):
                             downloaded=f"{downloaded / (1024 * 1024):.2f} MB"
                         )
 
-                    # Explicitly delete the chunk to free memory immediately
                     del chunk
 
             wire_bytes = response.raw.tell()
-            # Chunked responses omit Content-Length; those rely on the </tv> check.
             if total_size > 0 and wire_bytes != total_size:
                 logger.error(
                     f"Incomplete download for {source.name}: got {wire_bytes} wire bytes, "
@@ -904,23 +846,18 @@ def fetch_xmltv(source):
                 )
                 return False
 
-            # Determine the appropriate file extension based on content detection
             with open(temp_download_path, 'rb') as f:
-                content_sample = f.read(1024)  # Just need the first 1KB to detect format
+                content_sample = f.read(1024)
 
-            # Use our helper function to detect the format
             format_type, is_compressed, file_extension = detect_file_format(
-                file_path=source.url,  # Original URL as a hint
-                content=content_sample  # Actual file content for detection
+                file_path=source.url,
+                content=content_sample
             )
 
             logger.debug(f"File format detection results: type={format_type}, compressed={is_compressed}, extension={file_extension}")
 
-            # Ensure consistent final paths
             compressed_path = os.path.join(cache_dir, f"{source.id}{file_extension}" if is_compressed else f"{source.id}.compressed")
             xml_path = os.path.join(cache_dir, f"{source.id}.xml")
-            # Stage into *.incoming* first so a bad pull never deletes a good cache.
-            # The finally below removes these if they are still on disk.
             incoming_xml_path = os.path.join(cache_dir, f"{source.id}.incoming.xml")
 
             if is_compressed:
@@ -1008,7 +945,6 @@ def fetch_xmltv(source):
                 )
                 return False
 
-            # Leftover compressed cache from older builds; XML is the source of truth.
             _unlink_quiet(compressed_path)
 
             source.file_path = xml_path
@@ -1016,9 +952,6 @@ def fetch_xmltv(source):
             source.status = 'parsing'
             source.save(update_fields=['file_path', 'status', 'extracted_file_path'])
 
-            # Progress 100 with no error status is treated as success by the UI,
-            # so only fire it after the new file has passed validation and replaced
-            # the cache.
             if is_compressed:
                 send_epg_update(
                     source.id, "extracting", 100, message="File extracted successfully"
@@ -1032,14 +965,11 @@ def fetch_xmltv(source):
     except requests.exceptions.HTTPError as e:
         logger.error(f"HTTP Error fetching XMLTV from {source.name}: {e}", exc_info=True)
 
-        # Get error details
         status_code = e.response.status_code if hasattr(e, 'response') and e.response else 'unknown'
         error_message = str(e)
 
-        # Create a user-friendly message
         user_message = f"EPG source '{source.name}' encountered HTTP error {status_code}"
 
-        # Add specific handling for common HTTP errors
         if status_code == 404:
             user_message = f"EPG source '{source.name}' URL not found (404) - will retry on next scheduled run"
         elif status_code == 401 or status_code == 403:
@@ -1052,7 +982,6 @@ def fetch_xmltv(source):
         source.status = 'error'
         source.last_message = user_message
 
-        # Notify users through the WebSocket about the EPG fetch failure
         channel_layer = get_channel_layer()
         async_to_sync(channel_layer.group_send)(
             'updates',
@@ -1081,7 +1010,6 @@ def fetch_xmltv(source):
         )
         return False
     except requests.exceptions.ConnectionError as e:
-        # Handle connection errors separately
         error_message = str(e)
         user_message = f"Connection error: Unable to connect to EPG source '{source.name}'"
         logger.error(f"Connection error fetching XMLTV from {source.name}: {e}", exc_info=True)
@@ -1089,7 +1017,6 @@ def fetch_xmltv(source):
         source.status = 'error'
         source.last_message = user_message
 
-        # Send notifications
         channel_layer = get_channel_layer()
         async_to_sync(channel_layer.group_send)(
             'updates',
@@ -1116,7 +1043,6 @@ def fetch_xmltv(source):
         )
         return False
     except requests.exceptions.Timeout as e:
-        # Handle timeout errors specifically
         error_message = str(e)
         user_message = f"Timeout error: EPG source '{source.name}' took too long to respond"
         logger.error(f"Timeout error fetching XMLTV from {source.name}: {e}", exc_info=True)
@@ -1153,8 +1079,6 @@ def fetch_xmltv(source):
         )
         return False
     finally:
-        # Success has already renamed these onto the cache path, so this only
-        # removes a partial download or a rejected staged file.
         _unlink_quiet(temp_download_path)
         _unlink_quiet(incoming_xml_path)
         _unlink_quiet(incoming_compressed_path)
@@ -1179,38 +1103,31 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
         else:
             extracted_path = output_path
 
-        # Make sure the output path doesn't already exist
         if os.path.exists(extracted_path):
             try:
                 os.remove(extracted_path)
                 logger.info(f"Removed existing extracted file: {extracted_path}")
             except Exception as e:
                 logger.warning(f"Failed to remove existing extracted file: {e}")
-                # If we can't delete the existing file and no specific output was requested,
-                # create a unique filename instead
                 if output_path is None:
                     base_path = os.path.splitext(file_path)[0]
                     extracted_path = f"{base_path}_{uuid.uuid4().hex[:8]}.xml"
 
-        # Use our detection helper to determine the file format instead of relying on extension
         with open(file_path, 'rb') as f:
-            content_sample = f.read(4096)  # Read a larger sample to ensure accurate detection
+            content_sample = f.read(4096)
 
         format_type, is_compressed, _ = detect_file_format(file_path=file_path, content=content_sample)
 
         if format_type == 'gzip':
             logger.debug(f"Extracting gzip file: {file_path}")
             try:
-                # First check if the content is XML by reading a sample
                 with gzip.open(file_path, 'rb') as gz_file:
-                    content_sample = gz_file.read(4096)  # Read first 4KB for detection
+                    content_sample = gz_file.read(4096)
                     detected_format, _, _ = detect_file_format(content=content_sample)
 
                     if detected_format != 'xml':
                         logger.warning(f"GZIP file does not appear to contain XML content: {file_path} (detected as: {detected_format})")
-                        # Continue anyway since GZIP only contains one file
 
-                    # Reset file pointer and extract the content
                     gz_file.seek(0)
                     with open(extracted_path, 'wb') as out_file:
                         while True:
@@ -1224,7 +1141,6 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
 
             logger.info(f"Successfully extracted gzip file to: {extracted_path}")
 
-            # Delete original compressed file if requested
             if delete_original:
                 try:
                     os.remove(file_path)
@@ -1237,16 +1153,13 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
         elif format_type == 'xz':
             logger.debug(f"Extracting xz file: {file_path}")
             try:
-                # First check if the content is XML by reading a sample
                 with lzma.open(file_path, 'rb') as xz_file:
-                    content_sample = xz_file.read(4096)  # Read first 4KB for detection
+                    content_sample = xz_file.read(4096)
                     detected_format, _, _ = detect_file_format(content=content_sample)
 
                     if detected_format != 'xml':
                         logger.warning(f"XZ file does not appear to contain XML content: {file_path} (detected as: {detected_format})")
-                        # Continue anyway since XZ only contains one file
 
-                    # Reset file pointer and extract the content
                     xz_file.seek(0)
                     with open(extracted_path, 'wb') as out_file:
                         while True:
@@ -1260,7 +1173,6 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
 
             logger.info(f"Successfully extracted xz file to: {extracted_path}")
 
-            # Delete original compressed file if requested
             if delete_original:
                 try:
                     os.remove(file_path)
@@ -1273,17 +1185,14 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
         elif format_type == 'zip':
             logger.debug(f"Extracting zip file: {file_path}")
             with zipfile.ZipFile(file_path, 'r') as zip_file:
-                # Find the first XML file in the ZIP archive
                 xml_files = [f for f in zip_file.namelist() if f.lower().endswith('.xml')]
 
                 if not xml_files:
                     logger.info("No files with .xml extension found in ZIP archive, checking content of all files")
-                    # Check content of each file to see if any are XML without proper extension
                     for filename in zip_file.namelist():
-                        if not filename.endswith('/'):  # Skip directories
+                        if not filename.endswith('/'):
                             try:
-                                # Read a sample of the file content
-                                content_sample = zip_file.read(filename, 4096)  # Read up to 4KB for detection
+                                content_sample = zip_file.read(filename, 4096)
                                 format_type, _, _ = detect_file_format(content=content_sample)
                                 if format_type == 'xml':
                                     logger.info(f"Found XML content in file without .xml extension: {filename}")
@@ -1296,7 +1205,6 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
                     logger.error("No XML file found in ZIP archive")
                     return None
 
-                # Extract the first XML file
                 with open(extracted_path, 'wb') as out_file:
                     with zip_file.open(xml_files[0], "r") as xml_file:
                         while True:
@@ -1307,7 +1215,6 @@ def extract_compressed_file(file_path, output_path=None, delete_original=False):
 
             logger.info(f"Successfully extracted zip file to: {extracted_path}")
 
-            # Delete original compressed file if requested
             if delete_original:
                 try:
                     os.remove(file_path)
@@ -1356,39 +1263,32 @@ def _channel_parse_progress(processed_channels, channel_estimate, had_db_baselin
 
 
 def parse_channels_only(source):
-    # Use extracted file if available, otherwise use the original file path
     file_path = source.extracted_file_path if source.extracted_file_path else source.file_path
     if not file_path:
         file_path = source.get_cache_file()
 
-    # Send initial parsing notification
     send_epg_update(source.id, "parsing_channels", 0)
 
     process = None
     should_log_memory = False
 
     try:
-        # Check if the file exists
         if not os.path.exists(file_path):
             logger.error(f"EPG file does not exist at path: {file_path}")
 
-            # Update the source's file_path to the default cache location
             new_path = source.get_cache_file()
             logger.info(f"Updating file_path from '{file_path}' to '{new_path}'")
             source.file_path = new_path
             source.save(update_fields=['file_path'])
 
-            # If the source has a URL, fetch the data before continuing
             if source.url:
                 logger.info(f"Fetching new EPG data from URL: {source.url}")
-                fetch_success = fetch_xmltv(source)  # Store the result
+                fetch_success = fetch_xmltv(source)
 
-                # Only proceed if fetch was successful AND file exists
                 if not fetch_success:
                     logger.error(f"Failed to fetch EPG data from URL: {source.url}")
                     return False
 
-                # Verify the file was downloaded successfully
                 if not os.path.exists(source.file_path):
                     logger.error(f"Failed to fetch EPG data, file still missing at: {source.file_path}")
                     msg = "Failed to fetch EPG data, file missing after download"
@@ -1403,7 +1303,6 @@ def parse_channels_only(source):
                     )
                     return False
 
-                # Update file_path with the new location
                 file_path = source.file_path
             else:
                 logger.error(f"No URL provided for EPG source {source.name}, cannot fetch new data")
@@ -1419,14 +1318,10 @@ def parse_channels_only(source):
                 )
                 return False
 
-        # Initialize process variable for memory tracking only in debug mode
         try:
             process = None
-            # Get current log level as a number
             current_log_level = logger.getEffectiveLevel()
 
-            # Only track memory usage when log level is DEBUG (10) or more verbose
-            # This is more future-proof than string comparisons
             should_log_memory = current_log_level <= logging.DEBUG or settings.DEBUG
 
             if should_log_memory:
@@ -1442,29 +1337,24 @@ def parse_channels_only(source):
             EPGData.objects.filter(epg_source=source).values_list('tvg_id', flat=True)
         )
         existing_epgs = {}
-        scanned_tvg_ids = set()  # Track tvg_ids seen in the current scan for stale cleanup
-        # Update progress to show file read starting
+        scanned_tvg_ids = set()
         send_epg_update(source.id, "parsing_channels", 10)
 
-        # Stream parsing instead of loading entire file at once
-        # This can be simplified since we now always have XML files
         epgs_to_create = []
         epgs_to_update = []
         total_channels = 0
         channel_estimate = 0
         had_db_baseline = False
         processed_channels = 0
-        batch_size = 500  # Process in batches to limit memory usage
-        progress = 0  # Initialize progress variable here
-        icon_url_max_length = EPGData._meta.get_field('icon_url').max_length  # Get max length for icon_url field
-        name_max_length = EPGData._meta.get_field('name').max_length  # Get max length for name field
+        batch_size = 500
+        progress = 0
+        icon_url_max_length = EPGData._meta.get_field('icon_url').max_length
+        name_max_length = EPGData._meta.get_field('name').max_length
 
-        # Track memory at key points
         if process:
             logger.debug(f"[parse_channels_only] Memory before opening file: {process.memory_info().rss / 1024 / 1024:.2f} MB")
 
         try:
-            # Attempt to count existing channels in the database
             try:
                 total_channels = EPGData.objects.filter(epg_source=source).count()
                 channel_estimate = total_channels
@@ -1472,33 +1362,29 @@ def parse_channels_only(source):
                 logger.info(f"Found {total_channels} existing channels for this source")
             except Exception as e:
                 logger.error(f"Error counting channels: {e}")
-                total_channels = 500  # Default estimate
+                total_channels = 500
                 channel_estimate = total_channels
                 had_db_baseline = True
             if process:
                 logger.debug(f"[parse_channels_only] Memory after closing initial file: {process.memory_info().rss / 1024 / 1024:.2f} MB")
 
-            # Update progress after counting
             send_epg_update(source.id, "parsing_channels", 25, total_channels=total_channels)
 
-            # Open the file - no need to check file type since it's always XML now
             logger.debug(f"Opening file for channel parsing: {file_path}")
             source_file = _open_xmltv_file(file_path)
 
             if process:
                 logger.debug(f"[parse_channels_only] Memory after opening file: {process.memory_info().rss / 1024 / 1024:.2f} MB")
 
-            # Change iterparse to look for both channel and programme elements
             logger.debug(f"Creating iterparse context for channels and programmes")
             channel_parser = etree.iterparse(source_file, events=('end',), tag=('channel', 'programme'), remove_blank_text=True, recover=True)
             if process:
                 logger.debug(f"[parse_channels_only] Memory after creating iterparse: {process.memory_info().rss / 1024 / 1024:.2f} MB")
 
             channel_count = 0
-            total_elements_processed = 0  # Track total elements processed, not just channels
+            total_elements_processed = 0
             for _, elem in channel_parser:
                 total_elements_processed += 1
-                # Only process channel elements
                 if elem.tag == 'channel':
                     channel_count += 1
                     tvg_id = elem.get('id', '').strip()
@@ -1513,7 +1399,7 @@ def parse_channels_only(source):
                                 raw_icon_url = child.get('src', '').strip()
                                 icon_url = validate_icon_url_fast(raw_icon_url, icon_url_max_length)
                             if display_name and icon_url:
-                                break  # No need to continue if we have both
+                                break
 
                         if not display_name:
                             display_name = tvg_id
@@ -1524,15 +1410,11 @@ def parse_channels_only(source):
                             label="EPG display name",
                         )
 
-                        # Use lazy loading approach to reduce memory usage
                         if tvg_id in existing_tvg_ids:
-                            # Only fetch the object if we need to update it and it hasn't been loaded yet
                             if tvg_id not in existing_epgs:
                                 try:
-                                    # This loads the full EPG object from the database and caches it
                                     existing_epgs[tvg_id] = EPGData.objects.get(tvg_id=tvg_id, epg_source=source)
                                 except EPGData.DoesNotExist:
-                                    # Handle race condition where record was deleted
                                     existing_tvg_ids.remove(tvg_id)
                                     epgs_to_create.append(EPGData(
                                         tvg_id=tvg_id,
@@ -1544,7 +1426,6 @@ def parse_channels_only(source):
                                     processed_channels += 1
                                     continue
 
-                            # We use the cached object to check if the name or icon_url has changed
                             epg_obj = existing_epgs[tvg_id]
                             needs_update = False
                             if epg_obj.name != display_name:
@@ -1558,10 +1439,8 @@ def parse_channels_only(source):
                                 epgs_to_update.append(epg_obj)
                                 logger.debug(f"[parse_channels_only] Added channel to update to epgs_to_update: {tvg_id} - {display_name}")
                             else:
-                                # No changes needed, just clear the element
                                 logger.debug(f"[parse_channels_only] No changes needed for channel {tvg_id} - {display_name}")
                         else:
-                            # This is a new channel that doesn't exist in our database
                             epgs_to_create.append(EPGData(
                                 tvg_id=tvg_id,
                                 name=display_name,
@@ -1572,13 +1451,12 @@ def parse_channels_only(source):
 
                     processed_channels += 1
 
-                    # Batch processing
                     if len(epgs_to_create) >= batch_size:
                         logger.info(f"[parse_channels_only] Bulk creating {len(epgs_to_create)} EPG entries")
                         EPGData.objects.bulk_create(epgs_to_create, ignore_conflicts=True)
                         if process:
                             logger.info(f"[parse_channels_only] Memory after bulk_create: {process.memory_info().rss / 1024 / 1024:.2f} MB")
-                        del epgs_to_create  # Explicit deletion
+                        del epgs_to_create
                         epgs_to_create = []
                         cleanup_memory(log_usage=should_log_memory, force_collection=True)
                         if process:
@@ -1592,10 +1470,8 @@ def parse_channels_only(source):
                         if process:
                             logger.info(f"[parse_channels_only] Memory after bulk_update: {process.memory_info().rss / 1024 / 1024:.2f} MB")
                         epgs_to_update = []
-                        # Force garbage collection
                         cleanup_memory(log_usage=should_log_memory, force_collection=True)
 
-                    # Periodically clear the existing_epgs cache to prevent memory buildup
                     if processed_channels % 1000 == 0:
                         logger.info(f"[parse_channels_only] Clearing existing_epgs cache at {processed_channels} channels")
                         existing_epgs.clear()
@@ -1603,7 +1479,6 @@ def parse_channels_only(source):
                         if process:
                             logger.info(f"[parse_channels_only] Memory after clearing cache: {process.memory_info().rss / 1024 / 1024:.2f} MB")
 
-                    # Send progress updates (~20 ticks when the DB count still holds; else every 100)
                     estimate_exceeded = had_db_baseline and processed_channels > total_channels
                     interval = (
                         max(1, total_channels // 20)
@@ -1635,13 +1510,10 @@ def parse_channels_only(source):
                         )
                     if process:
                         logger.debug(f"[parse_channels_only] Memory before elem cleanup: {process.memory_info().rss / 1024 / 1024:.2f} MB")
-                    # Clear memory
                     try:
-                        # First clear the element's content
                         clear_element(elem)
 
                     except Exception as e:
-                        # Just log the error and continue - don't let cleanup errors stop processing
                         logger.debug(f"[parse_channels_only] Non-critical error during XML element cleanup: {e}")
                     if process:
                         logger.debug(f"[parse_channels_only] Memory after elem cleanup: {process.memory_info().rss / 1024 / 1024:.2f} MB")
@@ -1685,7 +1557,6 @@ def parse_channels_only(source):
                 total=channel_estimate,
             )
 
-        # Process any remaining items
         if epgs_to_create:
             EPGData.objects.bulk_create(epgs_to_create, ignore_conflicts=True)
             logger.debug(f"[parse_channels_only] Created final batch of {len(epgs_to_create)} EPG entries")
@@ -1694,8 +1565,6 @@ def parse_channels_only(source):
             EPGData.objects.bulk_update(epgs_to_update, ["name", "icon_url"])
             logger.debug(f"[parse_channels_only] Updated final batch of {len(epgs_to_update)} EPG entries")
 
-        # Clean up stale EPGData: entries that existed before the scan but weren't seen, and aren't mapped to any channel.
-        # Use existing_tvg_ids - scanned_tvg_ids to avoid a full-table scan with a large EXCLUDE list.
         potentially_stale = existing_tvg_ids - scanned_tvg_ids
         if potentially_stale:
             stale_qs = EPGData.objects.filter(epg_source=source, tvg_id__in=potentially_stale, channels__isnull=True)
@@ -1706,12 +1575,10 @@ def parse_channels_only(source):
         if process:
             logger.debug(f"[parse_channels_only] Memory after final batch creation: {process.memory_info().rss / 1024 / 1024:.2f} MB")
 
-        # Update source status with channel count
         source.status = 'success'
         source.last_message = f"Successfully parsed {processed_channels} channels"
         source.save(update_fields=['status', 'last_message'])
 
-        # Send completion notification
         send_epg_update(
             source.id,
             "parsing_channels",
@@ -1754,11 +1621,9 @@ def parse_channels_only(source):
         )
         return False
     finally:
-        # Cleanup memory and close file
         if process:
             logger.debug(f"[parse_channels_only] Memory before cleanup: {process.memory_info().rss / 1024 / 1024:.2f} MB")
         try:
-            # Output any errors in the channel_parser error log
             if 'channel_parser' in locals() and hasattr(channel_parser, 'error_log') and len(channel_parser.error_log) > 0:
                 logger.debug(f"XML parser errors found ({len(channel_parser.error_log)} total):")
                 for i, error in enumerate(channel_parser.error_log):
@@ -1773,7 +1638,6 @@ def parse_channels_only(source):
             if 'source_file' in locals():
                 source_file.close()
                 del source_file
-            # Clear remaining large data structures
             existing_epgs.clear()
             epgs_to_create.clear()
             epgs_to_update.clear()
@@ -1857,13 +1721,10 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
         programs_to_create = []
         programs_processed = 0
         try:
-            # Add memory tracking only in trace mode or higher
             try:
                 process = None
-                # Get current log level as a number
                 current_log_level = logger.getEffectiveLevel()
     
-                # Only track memory usage when log level is TRACE or more verbose or if running in DEBUG mode
                 should_log_memory = current_log_level <= 5 or settings.DEBUG
     
                 if should_log_memory:
@@ -1875,8 +1736,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                 process = None
                 should_log_memory = False
     
-            # Reuse the EPGData fetched at the top of the task (epg_source is already
-            # cached via select_related) instead of issuing a second query mid-task.
             epg = epg_obj
 
             from apps.channels.managers import is_epg_mapped_to_channel
@@ -1891,12 +1750,10 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
             if not file_path:
                 file_path = epg_source.get_cache_file()
     
-            # Check if the file exists
             if not os.path.exists(file_path):
                 logger.error(f"EPG file not found at: {file_path}")
     
                 if epg_source.url:
-                    # Update the file path in the database
                     new_path = epg_source.get_cache_file()
                     logger.info(f"Updating file_path from '{file_path}' to '{new_path}'")
                     epg_source.file_path = new_path
@@ -1905,18 +1762,14 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                 else:
                     logger.info(f"EPG source does not have a URL, using existing file path: {file_path} to rebuild cache")
     
-                # Fetch new data before continuing
                 if epg_source:
     
-                    # Properly check the return value from fetch_xmltv
                     fetch_success = fetch_xmltv(epg_source)
     
-                    # If fetch was not successful or the file still doesn't exist, abort
                     if not fetch_success:
                         logger.error(f"Failed to fetch EPG data, cannot parse programs for tvg_id: {epg.tvg_id}")
                         return
 
-                    # Also check if the file exists after download
                     if not os.path.exists(epg_source.file_path):
                         logger.error(f"Failed to fetch EPG data, file still missing at: {epg_source.file_path}")
                         msg = "Failed to download EPG data, file missing after download"
@@ -1931,7 +1784,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                         )
                         return
 
-                    # Update file_path with the new location
                     if epg_source.extracted_file_path:
                         file_path = epg_source.extracted_file_path
                     else:
@@ -1950,15 +1802,12 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                     )
                     return
     
-            # Use streaming parsing to reduce memory usage
-            # No need to check file type anymore since it's always XML
             logger.debug(f"Parsing programs for tvg_id={epg.tvg_id} from {file_path}")
 
             if not _xmltv_file_is_complete(file_path):
                 _reject_incomplete_xmltv(epg_source, file_path, ws_action="parsing_programs")
                 return
     
-            # Memory usage tracking
             if process:
                 try:
                     mem_before = process.memory_info().rss / 1024 / 1024
@@ -1967,21 +1816,13 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                     logger.warning(f"Error tracking memory: {e}")
                     mem_before = 0
     
-            # Accumulate all of this channel's programmes in memory and swap them in
-            # atomically at the end (delete-old + insert-new in one transaction), so a
-            # mid-parse failure leaves the previous guide data intact instead of the
-            # channel ending up with nothing. Per-channel volume is small enough
-            # (weeks of one channel's schedule) that this doesn't need batched flushing
-            # to the DB the way the whole-source bulk parse does.
             programs_to_create = []
             title_max_length = ProgramData._meta.get_field('title').max_length
     
             try:
-                # Open the file directly - no need to check compression
                 logger.debug(f"Opening file for parsing: {file_path}")
                 source_file = _open_xmltv_file(file_path)
     
-                # Stream parse the file using lxml's iterparse
                 program_parser = etree.iterparse(source_file, events=('end',), tag='programme',  remove_blank_text=True, recover=True)
     
                 for _, elem in program_parser:
@@ -1993,7 +1834,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                             desc = None
                             sub_title = None
     
-                            # Efficiently process child elements
                             for child in elem:
                                 if child.tag == 'title':
                                     title = child.text or 'No Title'
@@ -2005,7 +1845,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                             if not title:
                                 title = 'No Title'
     
-                            # Extract custom properties
                             custom_props = extract_custom_properties(elem)
                             custom_properties_json = None
     
@@ -2013,8 +1852,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                                 logger.trace(f"Number of custom properties: {len(custom_props)}")
                                 custom_properties_json = custom_props
     
-                            # Fallback: extract S/E from description when episode-num
-                            # elements didn't provide them
                             if desc:
                                 has_season = (custom_properties_json or {}).get('season') is not None
                                 has_episode = (custom_properties_json or {}).get('episode') is not None
@@ -2041,7 +1878,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                                 custom_properties=custom_properties_json
                             ))
                             programs_processed += 1
-                            # Clear the element to free memory
                             clear_element(elem)
                             if programs_processed % 5000 == 0:
                                 gc.collect()
@@ -2049,12 +1885,10 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                         except Exception as e:
                             logger.error(f"Error processing program for {epg.tvg_id}: {e}", exc_info=True)
                     else:
-                        # Immediately clean up non-matching elements to reduce memory pressure
                         if elem is not None:
                             clear_element(elem)
                         continue
     
-                # Make sure to close the file and release parser resources
                 if source_file:
                     source_file.close()
                     source_file = None
@@ -2074,11 +1908,9 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                 logger.error(f"Error parsing XML for programs: {e}", exc_info=True)
                 raise
             finally:
-                # Ensure file is closed even if an exception occurs
                 if source_file:
                     source_file.close()
                     source_file = None
-                 # Memory tracking after processing
                 if process:
                     try:
                         mem_after = process.memory_info().rss / 1024 / 1024
@@ -2086,19 +1918,9 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                     except Exception as e:
                         logger.warning(f"Error tracking memory: {e}")
     
-            # Swap old programmes for the newly parsed ones atomically. If the insert
-            # fails (including a poisoned-connection blip), the transaction rolls back
-            # and the previous guide data for this channel is left untouched.
-            #
-            # Stored programmes that ended at or before the new pull's first start
-            # are history the pull doesn't cover, so they stay until the retention
-            # cutoff. Anything ending after first_start runs into the new data and
-            # is replaced by it.
             with transaction.atomic():
                 if programs_to_create:
                     cutoff = epg_retention_cutoffs([epg.id])[epg.id]
-                    # Programmes in the pull that already ended before the cutoff
-                    # would only be pruned again on the next refresh.
                     programs_to_create = [
                         p for p in programs_to_create if p.end_time >= cutoff
                     ]
@@ -2111,11 +1933,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                     deleted_count = ProgramData.objects.filter(epg=epg).filter(
                         delete_q
                     ).delete()[0]
-                    # A stored row that starts before the cutoff and ends at or
-                    # before first_start is still here. Skip the pull's copy of
-                    # that same start so it is not inserted again. A spanning
-                    # row that ends after first_start was deleted above, and
-                    # the pull's copy of it is inserted.
                     kept_starts = set(
                         ProgramData.objects.filter(
                             epg=epg, start_time__lt=cutoff, end_time__gte=cutoff
@@ -2130,18 +1947,11 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
                             programs_to_create[i:i + _EPG_SWAP_BATCH_SIZE]
                         )
                 else:
-                    # An empty parse is far more likely a transient upstream/parse
-                    # failure than a channel that genuinely has zero programmes.
-                    # Do nothing rather than wipe a working guide on a hiccup.
-                    # That includes the cutoff prune: rows past catchup_days stay
-                    # until this channel shows up in a later pull.
                     deleted_count = 0
             logger.debug(
                 f"Replaced {deleted_count} program(s) with {len(programs_to_create)} "
                 f"for {epg.tvg_id}"
             )
-            # Programme rows changed; drop XMLTV chunk cache so /output/epg
-            # does not keep serving the pre-import guide for this station.
             from apps.output.streaming_chunk_cache import invalidate_epg_chunk_cache
             invalidate_epg_chunk_cache()
             programs_to_create = None
@@ -2150,12 +1960,10 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
 
             logger.info(f"Completed program parsing for tvg_id={epg.tvg_id}.")
         finally:
-            # Reset internal caches and pools that lxml might be keeping
             try:
                 etree.clear_error_log()
             except:
                 pass
-            # Explicit cleanup of all potentially large objects
             if source_file:
                 try:
                     source_file.close()
@@ -2166,9 +1974,7 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
             programs_to_create = None
     
             epg_source = None
-            # Add comprehensive cleanup before releasing lock
             cleanup_memory(log_usage=should_log_memory, force_collection=True)
-            # Memory tracking after processing
             if process:
                 try:
                     mem_after = process.memory_info().rss / 1024 / 1024
@@ -2185,8 +1991,6 @@ def parse_programs_for_tvg_id(epg_id, force=False, _defer_retry=0):
 
 
 _EPG_PROGRAM_STAGING_TABLE = 'epg_program_staging'
-# Parse batches bound Python memory during XML iterparse; swap batches bound each
-# DELETE/INSERT statement inside the single atomic swap transaction.
 _EPG_PARSE_BATCH_SIZE = 2500
 _EPG_SWAP_BATCH_SIZE = 5000
 
@@ -2341,9 +2145,6 @@ def _swap_staged_epg_programs(mapped_epg_ids, epg_source, batch_size=_EPG_SWAP_B
 
     cutoffs = epg_retention_cutoffs(staged_epg_ids)
 
-    # Same rule as epg_first_start, in SQL: first_start is the earliest staged
-    # start at or after the cutoff (among rows ending at or after it), and
-    # NULL when there is none.
     program_table = ProgramData._meta.db_table
     deleted_count = 0
     range_batch_size = 1000
@@ -2376,11 +2177,6 @@ def _swap_staged_epg_programs(mapped_epg_ids, epg_source, batch_size=_EPG_SWAP_B
                 params,
             )
             deleted_count += cursor.rowcount
-            # Do not insert a staged row that already ended before the cutoff.
-            # Also drop a staged row that starts before the cutoff when a stored
-            # row with that start is still present: that stored row ended at or
-            # before first_start and was kept. A spanning row that ended after
-            # first_start was deleted above, so the staged copy is inserted.
             cursor.execute(
                 f"""
                 WITH cutoffs (epg_id, cutoff) AS (
@@ -2471,15 +2267,12 @@ def _swap_parsed_epg_programs(mapped_epg_ids, epg_source, programs_to_create, ba
             clause = Q(epg_id=epg_id) & rows_q
             delete_q = clause if delete_q is None else delete_q | clause
 
-        # Same filters as the single-channel path.
         programs_to_create = [
             p for p in programs_to_create if p.end_time >= cutoffs[p.epg_id]
         ]
 
         deleted_count = ProgramData.objects.filter(delete_q).delete()[0] if delete_q else 0
         if cutoffs:
-            # Same kept-row test as the single-channel path: start before this
-            # epg's cutoff and end at or after it.
             earliest_cutoff = min(cutoffs.values())
             latest_cutoff = max(cutoffs.values())
             kept_starts = set()
@@ -2514,20 +2307,16 @@ def parse_programs_for_source(epg_source, tvg_id=None):
     This dramatically improves performance when an EPG source has many channels
     but only a fraction are mapped.
     """
-    # Send initial programs parsing notification
     send_epg_update(epg_source.id, "parsing_programs", 0)
     should_log_memory = False
     process = None
     initial_memory = 0
     source_file = None
 
-    # Add memory tracking only in trace mode or higher
     try:
-        # Get current log level as a number
         current_log_level = logger.getEffectiveLevel()
 
-        # Only track memory usage when log level is TRACE or more verbose
-        should_log_memory = current_log_level <= 5 or settings.DEBUG  # Assuming TRACE is level 5 or lower
+        should_log_memory = current_log_level <= 5 or settings.DEBUG
 
         if should_log_memory:
             process = psutil.Process()
@@ -2539,22 +2328,18 @@ def parse_programs_for_source(epg_source, tvg_id=None):
         should_log_memory = False
 
     try:
-        # Only get EPG entries that are actually mapped to channels
-        # (Channel.epg_data or ChannelOverride.epg_data).
         mapped_epg_ids = _epg_ids_mapped_to_channels(epg_source)
 
         if not mapped_epg_ids:
             total_epg_count = EPGData.objects.filter(epg_source=epg_source).count()
             logger.info(f"No channels mapped to any EPG entries from source: {epg_source.name} "
                        f"(source has {total_epg_count} EPG entries, 0 mapped)")
-            # Update status - this is not an error, just no mapped entries
             epg_source.status = 'success'
             epg_source.last_message = f"No channels mapped to this EPG source ({total_epg_count} entries available)"
             epg_source.save(update_fields=['status', 'last_message'])
             send_epg_update(epg_source.id, "parsing_programs", 100, status="success")
             return True
 
-        # Get the mapped EPG entries with their tvg_ids
         mapped_epgs = EPGData.objects.filter(id__in=mapped_epg_ids).values('id', 'tvg_id')
         tvg_id_to_epg_id = {epg['tvg_id']: epg['id'] for epg in mapped_epgs if epg['tvg_id']}
         mapped_tvg_ids = set(tvg_id_to_epg_id.keys())
@@ -2567,31 +2352,26 @@ def parse_programs_for_source(epg_source, tvg_id=None):
 
         title_max_length = ProgramData._meta.get_field('title').max_length
 
-        # Get the file path
         file_path = epg_source.extracted_file_path if epg_source.extracted_file_path else epg_source.file_path
         if not file_path:
             file_path = epg_source.get_cache_file()
 
-        # Check if the file exists
         if not os.path.exists(file_path):
             logger.error(f"EPG file not found at: {file_path}")
 
             if epg_source.url:
-                # Update the file path in the database
                 new_path = epg_source.get_cache_file()
                 logger.info(f"Updating file_path from '{file_path}' to '{new_path}'")
                 epg_source.file_path = new_path
                 epg_source.save(update_fields=['file_path'])
                 logger.info(f"Fetching new EPG data from URL: {epg_source.url}")
 
-                # Fetch new data before continuing
                 fetch_success = fetch_xmltv(epg_source)
 
                 if not fetch_success:
                     logger.error(f"Failed to fetch EPG data for source: {epg_source.name}")
                     return False
 
-                # Update file_path with the new location
                 file_path = epg_source.extracted_file_path if epg_source.extracted_file_path else epg_source.file_path
             else:
                 logger.error(f"No URL provided for EPG source {epg_source.name}, cannot fetch new data")
@@ -2607,16 +2387,11 @@ def parse_programs_for_source(epg_source, tvg_id=None):
                 )
                 return False
 
-        # Cheap tail check before any staging/swap. Truncated files with
-        # recover=True otherwise look like a successful short catalogue.
         if not _xmltv_file_is_complete(file_path):
             return _reject_incomplete_xmltv(
                 epg_source, file_path, ws_action="parsing_programs"
             )
 
-        # Stream parsed rows into a session temp table, then swap in a short transaction.
-        # This bounds Python memory (batched staging inserts) and Postgres memory (no
-        # long-lived transaction spanning the entire XML parse).
         programs_by_channel = {tvg_id: 0 for tvg_id in mapped_tvg_ids}
         total_programs = 0
         skipped_programs = 0
@@ -2815,10 +2590,8 @@ def parse_programs_for_source(epg_source, tvg_id=None):
                     pass
             gc.collect()
 
-        # Count channels that actually got programs
         channels_with_programs = sum(1 for count in programs_by_channel.values() if count > 0)
 
-        # Success message
         epg_source.status = EPGSource.STATUS_SUCCESS
         epg_source.last_message = (
             f"Parsed {total_programs:,} programs for {channels_with_programs} channels "
@@ -2827,7 +2600,6 @@ def parse_programs_for_source(epg_source, tvg_id=None):
         epg_source.updated_at = timezone.now()
         epg_source.save(update_fields=['status', 'last_message', 'updated_at'])
 
-        # Log system event for EPG refresh
         log_system_event(
             event_type='epg_refresh',
             source_name=epg_source.name,
@@ -2837,7 +2609,6 @@ def parse_programs_for_source(epg_source, tvg_id=None):
             unmapped_channels=total_epg_count - mapped_count,
         )
 
-        # Send completion notification with status
         send_epg_update(epg_source.id, "parsing_programs", 100,
                       status="success",
                       message=epg_source.last_message,
@@ -2863,7 +2634,6 @@ def parse_programs_for_source(epg_source, tvg_id=None):
         )
         return False
     finally:
-        # Final memory cleanup and tracking
         if source_file:
             try:
                 source_file.close()
@@ -2871,7 +2641,6 @@ def parse_programs_for_source(epg_source, tvg_id=None):
                 pass
             source_file = None
 
-        # Explicitly release any remaining large data structures
         programs_batch = None
         programs_by_channel = None
         mapped_epg_ids = None
@@ -2879,12 +2648,10 @@ def parse_programs_for_source(epg_source, tvg_id=None):
         tvg_id_to_epg_id = None
         gc.collect()
 
-        # Add comprehensive memory cleanup at the end
         cleanup_memory(log_usage=should_log_memory, force_collection=True)
         if process:
             final_memory = process.memory_info().rss / 1024 / 1024
             logger.info(f"[parse_programs_for_source] Final memory usage: {final_memory:.2f} MB difference: {final_memory - initial_memory:.2f} MB")
-            # Explicitly clear the process object to prevent potential memory leaks
             process = None
 
 
@@ -2956,22 +2723,18 @@ def dispatch_program_refresh_for_epg_ids(epg_ids):
 
 def parse_xmltv_time(time_str):
     try:
-        # Basic format validation
         if len(time_str) < 14:
             logger.warning(f"XMLTV timestamp too short: '{time_str}', using as-is")
             dt_obj = datetime.strptime(time_str, '%Y%m%d%H%M%S')
             return timezone.make_aware(dt_obj, timezone=dt_timezone.utc)
 
-        # Parse base datetime
         dt_obj = datetime.strptime(time_str[:14], '%Y%m%d%H%M%S')
 
-        # Handle timezone if present
-        if len(time_str) >= 20:  # Has timezone info
+        if len(time_str) >= 20:
             tz_sign = time_str[15]
             tz_hours = int(time_str[16:18])
             tz_minutes = int(time_str[18:20])
 
-            # Create a timezone object
             if tz_sign == '+':
                 tz_offset = dt_timezone(timedelta(hours=tz_hours, minutes=tz_minutes))
             elif tz_sign == '-':
@@ -2979,15 +2742,12 @@ def parse_xmltv_time(time_str):
             else:
                 tz_offset = dt_timezone.utc
 
-            # Make datetime aware with correct timezone
             aware_dt = datetime.replace(dt_obj, tzinfo=tz_offset)
-            # Convert to UTC
             aware_dt = aware_dt.astimezone(dt_timezone.utc)
 
             logger.trace(f"Parsed XMLTV time '{time_str}' to {aware_dt}")
             return aware_dt
         else:
-            # No timezone info, assume UTC
             aware_dt = timezone.make_aware(dt_obj, timezone=dt_timezone.utc)
             logger.trace(f"Parsed XMLTV time without timezone '{time_str}' as UTC: {aware_dt}")
             return aware_dt
@@ -2998,45 +2758,37 @@ def parse_xmltv_time(time_str):
 
 
 def extract_custom_properties(prog):
-    # Create a new dictionary for each call
     custom_props = {}
 
-    # Extract categories with a single comprehension to reduce intermediate objects
     categories = [cat.text.strip() for cat in prog.findall('category') if cat.text and cat.text.strip()]
     if categories:
         custom_props['categories'] = categories
 
-    # Extract keywords (new)
     keywords = [kw.text.strip() for kw in prog.findall('keyword') if kw.text and kw.text.strip()]
     if keywords:
         custom_props['keywords'] = keywords
 
-    # Extract episode numbers. original-air-date is applied after previously-shown
-    # so previously-shown@start remains the preferred source when both exist.
     original_air_from_episode_num = None
     for ep_num in prog.findall('episode-num'):
-        # XMLTV DTD defaults missing system to onscreen
         system = ep_num.get('system') or 'onscreen'
         if system == 'xmltv_ns' and ep_num.text:
-            # Parse XMLTV episode-num format (season.episode.part)
             parts = ep_num.text.split('.')
             if len(parts) >= 2:
                 if parts[0].strip() != '':
                     try:
-                        season = int(parts[0]) + 1  # XMLTV format is zero-based
+                        season = int(parts[0]) + 1
                         custom_props['season'] = season
                     except ValueError:
                         pass
                 if parts[1].strip() != '':
                     try:
-                        episode = int(parts[1]) + 1  # XMLTV format is zero-based
+                        episode = int(parts[1]) + 1
                         custom_props['episode'] = episode
                     except ValueError:
                         pass
         elif system == 'onscreen' and ep_num.text:
             onscreen_text = ep_num.text.strip()
             custom_props['onscreen_episode'] = onscreen_text
-            # Extract season/episode from onscreen format if not already set by xmltv_ns
             if 'season' not in custom_props or 'episode' not in custom_props:
                 match = _ONSCREEN_RE.search(onscreen_text)
                 if match:
@@ -3045,15 +2797,12 @@ def extract_custom_properties(prog):
                     if 'episode' not in custom_props:
                         custom_props['episode'] = int(match.group(2))
         elif system == 'dd_progid' and ep_num.text:
-            # Store the dd_progid format
             custom_props['dd_progid'] = ep_num.text.strip()
         elif system == 'original-air-date' and ep_num.text:
             original_air_from_episode_num = ep_num.text.strip()
-        # Add support for other systems like thetvdb.com, themoviedb.org, imdb.com
         elif system in ['thetvdb.com', 'themoviedb.org', 'imdb.com'] and ep_num.text:
             custom_props[f'{system}_id'] = ep_num.text.strip()
 
-    # Extract ratings more efficiently
     rating_elem = prog.find('rating')
     if rating_elem is not None:
         value_elem = rating_elem.find('value')
@@ -3062,7 +2811,6 @@ def extract_custom_properties(prog):
             if rating_elem.get('system'):
                 custom_props['rating_system'] = rating_elem.get('system')
 
-    # Extract star ratings (new)
     star_ratings = []
     for star_rating in prog.findall('star-rating'):
         value_elem = star_rating.find('value')
@@ -3074,13 +2822,11 @@ def extract_custom_properties(prog):
     if star_ratings:
         custom_props['star_ratings'] = star_ratings
 
-    # Extract credits more efficiently
     credits_elem = prog.find('credits')
     if credits_elem is not None:
         credits = {}
         for credit_type in ['director', 'actor', 'writer', 'adapter', 'producer', 'composer', 'editor', 'presenter', 'commentator', 'guest']:
             if credit_type == 'actor':
-                # Handle actors with roles and guest status
                 actors = []
                 for actor_elem in credits_elem.findall('actor'):
                     if actor_elem.text and actor_elem.text.strip():
@@ -3099,7 +2845,6 @@ def extract_custom_properties(prog):
         if credits:
             custom_props['credits'] = credits
 
-    # Extract other common program metadata
     date_elem = prog.find('date')
     if date_elem is not None and date_elem.text:
         custom_props['date'] = date_elem.text.strip()
@@ -3108,7 +2853,6 @@ def extract_custom_properties(prog):
     if country_elem is not None and country_elem.text:
         custom_props['country'] = country_elem.text.strip()
 
-    # Extract language information (new)
     language_elem = prog.find('language')
     if language_elem is not None and language_elem.text:
         custom_props['language'] = language_elem.text.strip()
@@ -3117,7 +2861,6 @@ def extract_custom_properties(prog):
     if orig_language_elem is not None and orig_language_elem.text:
         custom_props['original_language'] = orig_language_elem.text.strip()
 
-    # Extract length (new)
     length_elem = prog.find('length')
     if length_elem is not None and length_elem.text:
         try:
@@ -3127,7 +2870,6 @@ def extract_custom_properties(prog):
         except ValueError:
             pass
 
-    # Extract video information (new)
     video_elem = prog.find('video')
     if video_elem is not None:
         video_info = {}
@@ -3138,7 +2880,6 @@ def extract_custom_properties(prog):
         if video_info:
             custom_props['video'] = video_info
 
-    # Extract audio information (new)
     audio_elem = prog.find('audio')
     if audio_elem is not None:
         audio_info = {}
@@ -3149,7 +2890,6 @@ def extract_custom_properties(prog):
         if audio_info:
             custom_props['audio'] = audio_info
 
-    # Extract subtitles information (new)
     subtitles = []
     for subtitle_elem in prog.findall('subtitles'):
         subtitle_data = {}
@@ -3164,7 +2904,6 @@ def extract_custom_properties(prog):
     if subtitles:
         custom_props['subtitles'] = subtitles
 
-    # Extract reviews (new)
     reviews = []
     for review_elem in prog.findall('review'):
         if review_elem.text and review_elem.text.strip():
@@ -3179,7 +2918,6 @@ def extract_custom_properties(prog):
     if reviews:
         custom_props['reviews'] = reviews
 
-    # Extract images (new)
     images = []
     for image_elem in prog.findall('image'):
         if image_elem.text and image_elem.text.strip():
@@ -3195,12 +2933,10 @@ def extract_custom_properties(prog):
     if icon_elem is not None and icon_elem.get('src'):
         custom_props['icon'] = icon_elem.get('src')
 
-    # Simpler approach for boolean flags - expanded list
     for kw in ['previously-shown', 'premiere', 'new', 'live', 'last-chance']:
         if prog.find(kw) is not None:
             custom_props[kw.replace('-', '_')] = True
 
-    # Extract premiere and last-chance text content if available
     premiere_elem = prog.find('premiere')
     if premiere_elem is not None:
         custom_props['premiere'] = True
@@ -3213,7 +2949,6 @@ def extract_custom_properties(prog):
         if last_chance_elem.text and last_chance_elem.text.strip():
             custom_props['last_chance_text'] = last_chance_elem.text.strip()
 
-    # Extract previously-shown details
     prev_shown_elem = prog.find('previously-shown')
     if prev_shown_elem is not None:
         custom_props['previously_shown'] = True
@@ -3225,8 +2960,6 @@ def extract_custom_properties(prog):
         if prev_shown_data:
             custom_props['previously_shown_details'] = prev_shown_data
 
-    # Fall back to episode-num system="original-air-date" only when start is absent.
-    # XMLTV <date> is intentionally not used here (production/copyright date).
     fill_original_air_date_if_missing(custom_props, original_air_from_episode_num)
 
     return custom_props
@@ -3259,40 +2992,30 @@ def detect_file_format(file_path=None, content=None):
         is_compressed: Boolean indicating if the file is compressed
         file_extension: Appropriate file extension including dot (.gz, .zip, .xz, .xml)
     """
-    # Default return values
     format_type = 'unknown'
     is_compressed = False
     file_extension = '.tmp'
 
-    # First priority: check content magic numbers as they're most reliable
     if content:
-        # We only need the first few bytes for magic number detection
         header = content[:20] if len(content) >= 20 else content
 
-        # Check for gzip magic number (1f 8b)
         if len(header) >= 2 and header[:2] == b'\x1f\x8b':
             return 'gzip', True, '.gz'
 
-        # Check for zip magic number (PK..)
         if len(header) >= 2 and header[:2] == b'PK':
             return 'zip', True, '.zip'
 
-        # Check for xz magic number (fd 37 7a 58 5a 00)
         if len(header) >= 6 and header[:6] == b'\xfd7zXZ\x00':
             return 'xz', True, '.xz'
 
-        # Check for XML - either standard XML header or XMLTV-specific tag
         if len(header) >= 5 and (b'<?xml' in header or b'<tv>' in header):
             return 'xml', False, '.xml'
 
-    # Second priority: check file extension - focus on the final extension for compression
     if file_path:
         logger.debug(f"Detecting file format for: {file_path}")
 
-        # Handle compound extensions like .xml.gz - prioritize compression extensions
         lower_path = file_path.lower()
 
-        # Check for compression extensions explicitly
         if lower_path.endswith('.gz') or lower_path.endswith('.gzip'):
             return 'gzip', True, '.gz'
         elif lower_path.endswith('.zip'):
@@ -3302,7 +3025,6 @@ def detect_file_format(file_path=None, content=None):
         elif lower_path.endswith('.xml'):
             return 'xml', False, '.xml'
 
-        # Fallback to mimetypes only if direct extension check doesn't work
         import mimetypes
         mime_type, _ = mimetypes.guess_type(file_path)
         logger.debug(f"Guessed MIME type: {mime_type}")
@@ -3316,15 +3038,9 @@ def detect_file_format(file_path=None, content=None):
             elif mime_type == 'application/xml' or mime_type == 'text/xml':
                 return 'xml', False, '.xml'
 
-    # If we reach here, we couldn't reliably determine the format
     return format_type, is_compressed, file_extension
 
 
-# ---------------------------------------------------------------------------
-# Byte-offset programme index (ported from dev branch)
-# These functions support fast current-program lookup for the CurrentPrograms
-# API without doing a full DB query for every channel on every poll.
-# ---------------------------------------------------------------------------
 
 
 def _resolve_source_file(epg_source):
@@ -3339,8 +3055,8 @@ _CHANNEL_ATTR_RE = re.compile(rb"""channel\s*=\s*(?:"([^"]+)"|'([^']+)')""")
 _PROGRAMME_TAG = b'<programme'
 _PROGRAMME_TAG_LEN = len(_PROGRAMME_TAG)
 _TAG_FOLLOW = b' \t\n\r>/'
-_MAX_START_TAG = 4096  # generous upper bound for a start tag with namespaces/extra attrs
-_OFFSET_CAP = 10  # max block-starts recorded per channel; exceeding this flags the channel as interleaved
+_MAX_START_TAG = 4096
+_OFFSET_CAP = 10
 
 
 def _decode_channel_id(raw):
@@ -3361,14 +3077,12 @@ def _find_programme_tag(buf, start):
         idx = buf.find(_PROGRAMME_TAG, pos)
         if idx == -1:
             return -1, -1
-        # Validate next byte is whitespace or '>'
         follow = idx + _PROGRAMME_TAG_LEN
         if follow >= len(buf):
-            return idx, -1  # need more data
+            return idx, -1
         if buf[follow: follow + 1] not in _TAG_FOLLOW:
-            pos = follow  # false match (e.g. <programmeXYZ), skip
+            pos = follow
             continue
-        # Find the '>' that closes the opening tag (scan up to _MAX_START_TAG bytes)
         tag_end = buf.find(b'>', follow, idx + _MAX_START_TAG)
         if tag_end == -1:
             if len(buf) >= idx + _MAX_START_TAG:
@@ -3376,7 +3090,7 @@ def _find_programme_tag(buf, start):
                     f'[_find_programme_tag] <programme> start tag exceeds {_MAX_START_TAG} bytes at offset {idx}, skipping'
                 )
                 return -1, -1
-            return idx, -1  # need more data
+            return idx, -1
         return idx, tag_end
 
 
@@ -3423,11 +3137,11 @@ def build_programme_index(source_id):
     prev_channel = None
     interleaved_channels = set()
 
-    CHUNK = 8 * 1024 * 1024  # 8MB
+    CHUNK = 8 * 1024 * 1024
 
     with open(file_path, 'rb') as f:
         buf = bytearray()
-        buf_offset = 0  # absolute file offset of buf[0]
+        buf_offset = 0
 
         while True:
             chunk = f.read(CHUNK)
@@ -3441,7 +3155,7 @@ def build_programme_index(source_id):
                 if idx == -1:
                     break
                 if tag_end == -1 and chunk:
-                    break  # incomplete tag at buffer edge, need more data
+                    break
 
                 abs_pos = buf_offset + idx
                 m = _CHANNEL_ATTR_RE.search(
@@ -3465,7 +3179,6 @@ def build_programme_index(source_id):
             if not chunk:
                 break
 
-            # Keep unprocessed tail for next iteration
             keep_from = (
                 max(search_from, len(buf) - _MAX_START_TAG) if chunk else len(buf)
             )
@@ -3549,23 +3262,17 @@ def find_current_program_for_tvg_id(epg_or_id):
         return None
 
     now = timezone.now()
-    # The property reads the EPGSourceIndex table fresh on each access, so a
-    # concurrent refresh invalidating/rebuilding the index can't serve stale state.
     index = source.programme_index
 
     if index is not None:
         channels = index.get('channels', {})
         if tvg_id not in channels:
-            # Channel has no programmes in the file
             return None
         offsets = channels[tvg_id]
         if tvg_id in (index.get('interleaved_channels') or ()):
-            # Check all stored offsets first (cheap: one seek + one element parse each)
             result = _read_programs_at_offsets(file_path, tvg_id, offsets, now)
             if result is not None:
                 return result
-            # Current programme is beyond the stored offsets; scan forward from the
-            # last known position to avoid re-reading the already-checked portion
             result = _scan_from_offset_for_tvg_id(file_path, tvg_id, offsets[-1], now)
             if result == 'timeout':
                 logger.warning(
@@ -3576,8 +3283,6 @@ def find_current_program_for_tvg_id(epg_or_id):
             return result
         return _read_programs_at_offsets(file_path, tvg_id, offsets, now)
 
-    # No index yet: dispatch a background build and let the frontend retry.
-    # A sync scan can block a worker for ~10s on SMB-hosted EPGs.
     build_programme_index_task.delay(source.id)
     return 'timeout'
 
@@ -3589,7 +3294,7 @@ def _read_programs_at_offsets(file_path, tvg_id, offsets, now):
     """
     PROG_CLOSE = b'</programme>'
     CLOSE_LEN = len(PROG_CLOSE)
-    READ_SIZE = 2 * 1024 * 1024  # 2MB per read
+    READ_SIZE = 2 * 1024 * 1024
 
     with open(file_path, 'rb') as f:
         for offset in offsets:
@@ -3609,9 +3314,8 @@ def _read_programs_at_offsets(file_path, tvg_id, offsets, now):
                     if tag_start == -1:
                         break
                     if tag_end == -1 and chunk:
-                        break  # incomplete tag, need more data
+                        break
 
-                    # Check channel before searching for close tag
                     m = _CHANNEL_ATTR_RE.search(
                         buf,
                         tag_start,
@@ -3627,17 +3331,16 @@ def _read_programs_at_offsets(file_path, tvg_id, offsets, now):
 
                     ch = _decode_channel_id(m.group(1) or m.group(2))
                     if ch != tvg_id:
-                        done = True  # different channel, end of block
+                        done = True
                         break
 
-                    # Find the closing </programme> tag
                     close_pos = buf.find(
                         PROG_CLOSE, tag_end + 1 if tag_end != -1 else m.end()
                     )
                     if close_pos == -1:
                         if not chunk:
-                            done = True  # EOF with no close tag
-                        break  # need more data
+                            done = True
+                        break
                     close_end = close_pos + CLOSE_LEN
 
                     element_bytes = bytes(buf[tag_start:close_end])
@@ -3659,7 +3362,6 @@ def _read_programs_at_offsets(file_path, tvg_id, offsets, now):
                     if start_time <= now < end_time:
                         return _programme_to_dict(prog, start_time, end_time)
 
-                # Trim processed bytes
                 if search_from > 0:
                     del buf[:search_from]
                     search_from = 0
@@ -3704,7 +3406,7 @@ def _scan_from_offset_for_tvg_id(file_path, tvg_id, start_offset, now, timeout_s
                     trim_to = search_from
                     break
                 if tag_end == -1 and chunk:
-                    trim_to = tag_start  # keep incomplete tag for next read
+                    trim_to = tag_start
                     break
 
                 m = _CHANNEL_ATTR_RE.search(
@@ -3729,7 +3431,7 @@ def _scan_from_offset_for_tvg_id(file_path, tvg_id, start_offset, now, timeout_s
                     PROG_CLOSE, tag_end + 1 if tag_end != -1 else m.end()
                 )
                 if close_pos == -1:
-                    trim_to = tag_start  # keep incomplete element for next read
+                    trim_to = tag_start
                     break
                 close_end = close_pos + CLOSE_LEN
 

@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// ── dateTimeUtils ─────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   convertToSec: vi.fn((val) => (val ? Number(val) : 0)),
   fromNow: vi.fn(() => '5 minutes ago'),
@@ -10,7 +9,6 @@ vi.mock('../../../utils/dateTimeUtils.js', () => ({
   formatDuration: vi.fn((secs) => (secs ? `${secs}s` : null)),
 }));
 
-// ── VodConnectionCardUtils ────────────────────────────────────────────────────
 vi.mock('../../../utils/cards/VodConnectionCardUtils.js', () => ({
   calculateConnectionDuration: vi.fn(() => '5m 30s'),
   calculateConnectionStartTime: vi.fn(() => 'Jan 1 2024 10:00 AM'),
@@ -25,10 +23,8 @@ vi.mock('../../../utils/cards/VodConnectionCardUtils.js', () => ({
   getMovieSubtitle: vi.fn(() => ['120m', 'Action']),
 }));
 
-// ── logo ──────────────────────────────────────────────────────────────────────
 vi.mock('../../../images/logo.png', () => ({ default: 'default-logo.png' }));
 
-// ── Mantine core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, color, variant }) => (
     <button
@@ -56,7 +52,7 @@ vi.mock('@mantine/core', () => ({
     </div>
   ),
   Card: (
-    { children, shadow, style } // remove padding, radius, withBorder
+    { children, shadow, style }
   ) => (
     <div data-testid="vod-connection-card" data-shadow={shadow} style={style}>
       {children}
@@ -64,14 +60,14 @@ vi.mock('@mantine/core', () => ({
   ),
   Center: ({ children }) => <div data-testid="center">{children}</div>,
   Flex: (
-    { children, justify } // remove align
+    { children, justify }
   ) => (
     <div data-testid="flex" data-justify={justify}>
       {children}
     </div>
   ),
   Group: (
-    { children, justify, onClick, style } // remove gap, align, p
+    { children, justify, onClick, style }
   ) => (
     <div
       data-testid="group"
@@ -96,7 +92,7 @@ vi.mock('@mantine/core', () => ({
     </div>
   ),
   Text: (
-    { children, size, c, fw, color } // remove ff, ta
+    { children, size, c, fw, color }
   ) => (
     <span
       data-testid="text"
@@ -115,14 +111,12 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── useUsersStore ─────────────────────────────────────────────────────────────
 vi.mock('../../../store/users.jsx', () => ({
   default: vi.fn((selector) => selector({ users: [] })),
 }));
 
-// ── lucide-react ──────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
-  // navigation.js icons (all must be present for the auth→navigation import chain)
+
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
   Play: () => <svg data-testid="icon-play" />,
   Database: () => <svg data-testid="icon-database" />,
@@ -138,7 +132,7 @@ vi.mock('lucide-react', () => ({
   ScrollText: () => <svg data-testid="icon-scroll-text" />,
   Blocks: () => <svg data-testid="icon-blocks" />,
   MonitorCog: () => <svg data-testid="icon-monitor-cog" />,
-  // VodConnectionCard-specific icons
+
   ChevronDown: ({ size, style }) => (
     <svg data-testid="icon-chevron-down" data-size={size} style={style} />
   ),
@@ -147,7 +141,6 @@ vi.mock('lucide-react', () => ({
   Timer: () => <svg data-testid="icon-timer" />,
 }));
 
-// ── Imports after mocks ───────────────────────────────────────────────────────
 import {
   formatDuration,
   useDateTimeFormat,
@@ -163,17 +156,15 @@ import {
 } from '../../../utils/cards/VodConnectionCardUtils.js';
 import VodConnectionCard from '../VodConnectionCard';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 const makeConnection = (overrides = {}) => ({
   client_ip: '192.168.1.100',
-  client_id: 'client-abc-123', // needed for stopVODClient
+  client_id: 'client-abc-123',
   user_agent: 'Plex/1.0',
   connected_at: '2024-01-01T10:00:00Z',
   duration: 330,
   bytes_sent: 1048576,
   m3u_profile: {
-    // M3U profile lives on connection
+
     account_name: 'Main Account',
     profile_name: 'Main M3U',
   },
@@ -223,8 +214,6 @@ const makeUnknownContent = (overrides = {}) => ({
   ...overrides,
 });
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
 describe('VodConnectionCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -250,8 +239,6 @@ describe('VodConnectionCard', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-
-  // ── Basic rendering ────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the card element', () => {
@@ -348,8 +335,6 @@ describe('VodConnectionCard', () => {
     });
   });
 
-  // ── Movie rendering ────────────────────────────────────────────────────────
-
   describe('movie content', () => {
     it('calls getMovieDisplayTitle with vodContent', () => {
       const vodContent = makeMovieContent();
@@ -400,8 +385,6 @@ describe('VodConnectionCard', () => {
       expect(getEpisodeDisplayTitle).not.toHaveBeenCalled();
     });
   });
-
-  // ── Content duration badge ─────────────────────────────────────────────────
 
   describe('content duration badge', () => {
     it('requests human-readable formatting for the content duration badge', () => {
@@ -470,8 +453,6 @@ describe('VodConnectionCard', () => {
     });
   });
 
-  // ── Episode rendering ──────────────────────────────────────────────────────
-
   describe('episode content', () => {
     it('calls getEpisodeDisplayTitle with vodContent', () => {
       const vodContent = makeEpisodeContent();
@@ -525,8 +506,6 @@ describe('VodConnectionCard', () => {
     });
   });
 
-  // ── Unknown / fallback content type ───────────────────────────────────────
-
   describe('unknown content type', () => {
     it('renders content_name as fallback title', () => {
       render(
@@ -558,12 +537,10 @@ describe('VodConnectionCard', () => {
           stopVODClient={vi.fn()}
         />
       );
-      // No " • " separator rendered for empty subtitle
+
       expect(screen.queryByText(' • ')).not.toBeInTheDocument();
     });
   });
-
-  // ── connections fallback ───────────────────────────────────────────────────
 
   describe('connection source fallback', () => {
     it('uses individual_connection when present', () => {
@@ -587,8 +564,6 @@ describe('VodConnectionCard', () => {
     });
   });
 
-  // ── M3U profile ────────────────────────────────────────────────────────────
-
   describe('M3U profile', () => {
     it('renders M3U profile name when present', () => {
       render(
@@ -610,8 +585,6 @@ describe('VodConnectionCard', () => {
       expect(screen.queryByText('Main M3U')).not.toBeInTheDocument();
     });
   });
-
-  // ── Stop client ────────────────────────────────────────────────────────────
 
   describe('stop client', () => {
     it('calls stopVODClient with the connection when stop button is clicked', () => {
@@ -640,8 +613,6 @@ describe('VodConnectionCard', () => {
       expect(stopVODClient).toHaveBeenCalledTimes(2);
     });
   });
-
-  // ── Client expand / collapse ───────────────────────────────────────────────
 
   describe('client expand/collapse', () => {
     it('starts collapsed (Show Details visible)', () => {
@@ -725,7 +696,7 @@ describe('VodConnectionCard', () => {
         .getByText('Show Details')
         .closest('[data-testid="group"]');
       fireEvent.click(header);
-      // "Plex/1.0" should not appear
+
       expect(screen.queryByText('Plex/1.0')).not.toBeInTheDocument();
     });
 
@@ -757,8 +728,6 @@ describe('VodConnectionCard', () => {
       expect(screen.queryByText('Watch Duration:')).not.toBeInTheDocument();
     });
   });
-
-  // ── Connection progress ────────────────────────────────────────────────────
 
   describe('ConnectionProgress', () => {
     it('does not render progress bar when totalTime is 0', () => {
@@ -834,8 +803,6 @@ describe('VodConnectionCard', () => {
     });
   });
 
-  // ── Periodic re-render timer ───────────────────────────────────────────────
-
   describe('progress update timer', () => {
     it('sets up a 1-second interval to trigger re-renders', () => {
       vi.mocked(calculateProgress).mockReturnValue({
@@ -871,8 +838,6 @@ describe('VodConnectionCard', () => {
       expect(clearIntervalSpy).toHaveBeenCalled();
     });
   });
-
-  // ── calculateConnectionDuration / calculateConnectionStartTime ─────────────
 
   describe('connection duration and start time', () => {
     it('calls calculateConnectionDuration with the connection', () => {

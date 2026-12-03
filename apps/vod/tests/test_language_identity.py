@@ -194,9 +194,6 @@ class MovieLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
             self._row(2, "1", tmdb_id="100"),
         ])
 
-        # No fork mid-batch: both relations stay pinned to the original,
-        # still-untagged movie even though stream 1's category changed and
-        # stream 2's category was retagged.
         relation_1 = M3UMovieRelation.objects.get(stream_id="1")
         relation_2 = M3UMovieRelation.objects.get(stream_id="2")
         self.assertEqual(relation_1.movie_id, original.id)
@@ -208,7 +205,6 @@ class MovieLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
         relation_1.refresh_from_db()
         relation_2.refresh_from_db()
         original.refresh_from_db()
-        # Tie on group size keeps 'es' (later language code) on the original id.
         self.assertEqual(original.language, "es")
         self.assertEqual(relation_1.movie_id, original.id)
         self.assertEqual(relation_2.movie.language, "en")
@@ -516,7 +512,6 @@ class MovieLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
             result = reconcile_movie_language_identity(self.account, scan_start_time=now)
 
         self.assertIn("No movies needed language reconcile this refresh", result)
-        # One candidate-id scan, nothing else. Must stay O(1) in catalog size.
         self.assertLessEqual(len(ctx), 3)
 
     def test_mass_retag_stays_a_bulk_update(self):
@@ -542,14 +537,9 @@ class MovieLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
 
         self.assertIn("50 updated in place", result)
         self.assertEqual(Movie.objects.filter(language="es").count(), 50)
-        # Candidate scan, one relation load, one category load, one identity
-        # load, one bulk_update. Must not grow a query per title.
         self.assertLess(len(ctx), 20)
 
     def test_retag_keeps_both_ids_when_untagged_row_is_tagged(self):
-        # The untagged row is created first, then the es row. Both orders
-        # must keep both ids: the es row's streams now want fr, so it is not
-        # a duplicate es row to absorb.
         for untagged_first in (True, False):
             with self.subTest(untagged_first=untagged_first):
                 self._assert_retag_keeps_both_ids(untagged_first=untagged_first)
@@ -616,8 +606,6 @@ class MovieLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
         self.assertEqual(M3UMovieRelation.objects.get(stream_id="swap-es").movie_id, untagged.id)
 
     def test_leaving_language_runs_before_arriving_without_parking(self):
-        # One row leaves es for fr. Another arrives at es from untagged. The
-        # leaver frees the slot, so neither creation order needs a spare code.
         for leaving_first in (True, False):
             with self.subTest(leaving_first=leaving_first):
                 french = VODCategory.objects.create(
@@ -796,8 +784,6 @@ class MovieLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
 
         mixed.refresh_from_db()
         self.assertNotIn("skipped", result)
-        # Every group is the same size, so the latest code stays on this id
-        # and that code's existing row is the duplicate that gets absorbed.
         self.assertEqual(mixed.language, "pt")
         self.assertFalse(Movie.objects.filter(id=homes["pt"].id).exists())
         for code in codes:
@@ -1012,8 +998,6 @@ class SeriesLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
         self.english_rel.save()
         scan_time = self._ingest(rows)
 
-        # No fork mid-batch: the relation stays pinned to the original,
-        # still-untagged series, and its fetched flags are untouched.
         relation = M3USeriesRelation.objects.get(external_series_id="1")
         self.assertEqual(relation.series_id, original.id)
         self.assertTrue(relation.custom_properties["detailed_fetched"])
@@ -1021,9 +1005,6 @@ class SeriesLanguageIdentityTests(LanguageIdentityTestMixin, TestCase):
 
         reconcile_series_language_identity(self.account, scan_start_time=scan_time)
 
-        # Single group, no pre-existing 'en' row: rename in place. Id is
-        # unchanged and nothing moved, so the fetched flags are preserved -
-        # the opposite outcome from the movie disagreement case above.
         relation.refresh_from_db()
         self.assertEqual(relation.series_id, original.id)
         self.assertEqual(relation.series.language, "en")
@@ -1396,7 +1377,6 @@ class XcSeriesPublishesSeriesIdTests(TestCase):
         self.account = M3UAccount.objects.create(
             name="Series XC", server_url="http://example.com", is_active=True,
         )
-        # Burn a few relation ids so relation and series ids diverge.
         filler = Series.objects.create(name="Filler")
         for i in range(3):
             M3USeriesRelation.objects.create(

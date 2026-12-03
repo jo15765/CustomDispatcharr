@@ -2,7 +2,6 @@ import API from '../../api.js';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as Yup from 'yup';
 
-// Matches Logo.name CharField(max_length=255) on the backend.
 export const LOGO_NAME_MAX_LENGTH = 255;
 
 const schema = Yup.object({
@@ -19,9 +18,9 @@ const schema = Yup.object({
       'Must be a valid URL or local file path',
       (value) => {
         if (!value) return false;
-        // Allow local file paths starting with /data/logos/
+
         if (value.startsWith('/data/logos/')) return true;
-        // Allow valid URLs
+
         try {
           new URL(value);
           return true;

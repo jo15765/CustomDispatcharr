@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../api', () => ({
   default: {
     deleteConnectIntegration: vi.fn(),
@@ -9,12 +8,10 @@ vi.mock('../../api', () => ({
   },
 }));
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../store/connect', () => ({
   default: vi.fn(),
 }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../constants', () => ({
   SUBSCRIPTION_EVENTS: {
     channel_start: 'Channel Started',
@@ -23,7 +20,6 @@ vi.mock('../../constants', () => ({
   },
 }));
 
-// ── ConnectionForm mock ────────────────────────────────────────────────────────
 vi.mock('../../components/forms/Connection', () => ({
   default: ({ connection, isOpen, onClose }) =>
     isOpen ? (
@@ -36,19 +32,16 @@ vi.mock('../../components/forms/Connection', () => ({
     ) : null,
 }));
 
-// ── ConnectLogsSection mock ────────────────────────────────────────────────────
 vi.mock('../../components/ConnectLogsSection', () => ({
   default: () => <div data-testid="connect-logs-section" />,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
   Webhook: () => <svg data-testid="icon-webhook" />,
   FileCode: () => <svg data-testid="icon-file-code" />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Badge: ({ children, color, variant, size }) => (
     <span
@@ -102,12 +95,10 @@ vi.mock('@mantine/core', () => ({
   }),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ConnectPage from '../Connect';
 import API from '../../api';
 import useConnectStore from '../../store/connect';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeIntegration = (overrides = {}) => ({
   id: 1,
   name: 'My Webhook',
@@ -132,16 +123,12 @@ const setupStore = (overrides = {}) => {
   return { fetchIntegrations };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ConnectPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(API.deleteConnectIntegration).mockResolvedValue(undefined);
     vi.mocked(API.updateConnectIntegration).mockResolvedValue(undefined);
   });
-
-  // ── Initialization ─────────────────────────────────────────────────────────
 
   describe('initialization', () => {
     it('calls fetchIntegrations on mount', () => {
@@ -150,8 +137,6 @@ describe('ConnectPage', () => {
       expect(fetchIntegrations).toHaveBeenCalledTimes(1);
     });
   });
-
-  // ── Loading state ──────────────────────────────────────────────────────────
 
   describe('loading state', () => {
     it('shows loading indicator when isLoading is true', () => {
@@ -167,8 +152,6 @@ describe('ConnectPage', () => {
     });
   });
 
-  // ── Integration list ───────────────────────────────────────────────────────
-
   describe('integration list', () => {
     it('renders a card for each integration', () => {
       setupStore({
@@ -178,7 +161,7 @@ describe('ConnectPage', () => {
         ],
       });
       render(<ConnectPage />);
-      // Two integration cards (logs section is a mocked stub, not a Card)
+
       expect(screen.getAllByTestId('card')).toHaveLength(2);
     });
 
@@ -191,12 +174,10 @@ describe('ConnectPage', () => {
     it('shows no integration cards when integrations list is empty', () => {
       setupStore({ integrations: [] });
       render(<ConnectPage />);
-      // No integration cards remain (logs section is a mocked stub, not a Card)
+
       expect(screen.queryAllByTestId('card')).toHaveLength(0);
     });
   });
-
-  // ── New Connection button ──────────────────────────────────────────────────
 
   describe('"New Connection" button', () => {
     it('renders the New Connection button', () => {
@@ -228,8 +209,6 @@ describe('ConnectPage', () => {
     });
   });
 
-  // ── Edit connection ────────────────────────────────────────────────────────
-
   describe('edit connection', () => {
     it('opens ConnectionForm with the integration when Edit is clicked', () => {
       const integration = makeIntegration({ id: 7, name: 'My Hook' });
@@ -240,8 +219,6 @@ describe('ConnectPage', () => {
       expect(screen.getByTestId('connection-form-id')).toHaveTextContent('7');
     });
   });
-
-  // ── Delete connection ──────────────────────────────────────────────────────
 
   describe('delete connection', () => {
     it('calls deleteConnectIntegration with the integration id when Delete is clicked', async () => {
@@ -254,8 +231,6 @@ describe('ConnectPage', () => {
     });
   });
 });
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('IntegrationRow', () => {
   beforeEach(() => {
@@ -271,8 +246,6 @@ describe('IntegrationRow', () => {
     return { integration, fetchIntegrations };
   };
 
-  // ── Type icons ─────────────────────────────────────────────────────────────
-
   describe('type icons', () => {
     it('shows webhook icon for webhook type', () => {
       renderRow({ type: 'webhook' });
@@ -284,8 +257,6 @@ describe('IntegrationRow', () => {
       expect(screen.getByTestId('icon-file-code')).toBeInTheDocument();
     });
   });
-
-  // ── Target display ─────────────────────────────────────────────────────────
 
   describe('target display', () => {
     it('shows webhook URL for webhook type', () => {
@@ -301,8 +272,6 @@ describe('IntegrationRow', () => {
       expect(screen.getByText('/scripts/my-script.sh')).toBeInTheDocument();
     });
   });
-
-  // ── Enabled switch ─────────────────────────────────────────────────────────
 
   describe('enabled switch', () => {
     it('renders checked when integration.enabled is true', () => {
@@ -350,8 +319,6 @@ describe('IntegrationRow', () => {
     });
   });
 
-  // ── Subscription badges ────────────────────────────────────────────────────
-
   describe('subscription badges', () => {
     it('renders a badge for each enabled subscription', () => {
       renderRow({
@@ -382,8 +349,6 @@ describe('IntegrationRow', () => {
       expect(screen.getByText('custom_event')).toBeInTheDocument();
     });
   });
-
-  // ── Action buttons ─────────────────────────────────────────────────────────
 
   describe('action buttons', () => {
     it('opens ConnectionForm with the integration when Edit is clicked', () => {

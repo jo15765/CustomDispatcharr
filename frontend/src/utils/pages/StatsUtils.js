@@ -61,7 +61,6 @@ export const getCurrentPrograms = async (activeChannelUUIDs) => {
 
     const programs = await API.getCurrentPrograms(activeChannelUUIDs);
 
-    // Convert array to map keyed by channel UUID for easy lookup
     const programsMap = {};
     if (programs && Array.isArray(programs)) {
       programs.forEach((program) => {
@@ -87,23 +86,22 @@ export const getCombinedConnections = (
     type: 'stream',
     data: channel,
     id: channel.channel_id,
-    sortKey: channel.uptime || 0, // Use uptime for sorting streams
+    sortKey: channel.uptime || 0,
   }));
 
-  // Flatten VOD connections so each individual client gets its own card
   const vodItems = vodConnections.flatMap((vodContent) => {
     return (vodContent.connections || []).map((connection, index) => ({
       type: 'vod',
       data: {
         ...vodContent,
-        // Override the connections array to contain only this specific connection
+
         connections: [connection],
-        connection_count: 1, // Each card now represents a single connection
-        // Add individual connection details at the top level for easier access
+        connection_count: 1,
+
         individual_connection: connection,
       },
       id: `${vodContent.content_type}-${vodContent.content_uuid}-${connection.client_id}-${index}`,
-      sortKey: connection.connected_at || Date.now() / 1000, // Use connection time for sorting
+      sortKey: connection.connected_at || Date.now() / 1000,
     }));
   });
 
@@ -121,7 +119,6 @@ export const getCombinedConnections = (
     }));
   });
 
-  // Combine and sort by newest connections first (higher sortKey = more recent)
   return [...activeStreams, ...vodItems, ...timeshiftItems].sort(
     (a, b) => b.sortKey - a.sortKey
   );
@@ -148,23 +145,21 @@ const getChannelWithMetadata = (
     }
   }
 
-  // Find corresponding channel data
   const channelData =
     channelsByUUID && ch.channel_id
       ? channels[channelsByUUID[ch.channel_id]]
       : null;
 
-  // Find stream profile
   const streamProfile = streamProfiles.find(
     (profile) => profile.id == parseInt(ch.stream_profile)
   );
 
   return {
     ...ch,
-    ...(channelData || {}), // Safely merge channel data if available
+    ...(channelData || {}),
     bitrates,
     stream_profile: streamProfile || { name: 'Unknown' },
-    // Make sure stream_id is set from the active stream info
+
     stream_id: ch.stream_id || null,
   };
 };
@@ -193,7 +188,7 @@ export const getStatsByChannelId = (
   const stats = {};
 
   channelStats.channels.forEach((ch) => {
-    // Make sure we have a valid channel_id
+
     if (!ch.channel_id) {
       console.warn('Found channel without channel_id:', ch);
       return;

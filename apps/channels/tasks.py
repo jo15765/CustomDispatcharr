@@ -1,4 +1,3 @@
-# apps/channels/tasks.py
 import logging
 import os
 import select
@@ -48,12 +47,6 @@ from urllib.parse import quote
 logger = logging.getLogger(__name__)
 
 
-# Flag set by the Celery `worker_shutting_down` signal so in-flight
-# `run_recording` tasks can distinguish a graceful worker shutdown (e.g.
-# `docker stop`, container update) from the natural end of a recording.
-# When set, the post-FFmpeg path leaves the HLS working directory intact
-# and marks the recording "interrupted" so `recover_recordings_on_startup`
-# can resume it on the next boot via the existing path-reuse logic.
 _DVR_SHUTTING_DOWN = False
 
 
@@ -64,7 +57,7 @@ def _dvr_mark_shutting_down(**_kwargs):
 
 
 _url_validation_cache = {}
-_URL_CACHE_TTL = 300  # seconds
+_URL_CACHE_TTL = 300
 
 
 def _validate_url(url, timeout=4):
@@ -86,7 +79,6 @@ def _validate_url(url, timeout=4):
     try:
         resp = requests.head(url, timeout=timeout, allow_redirects=True)
         if resp.status_code == 405:
-            # Server doesn't support HEAD; fall back to ranged GET
             resp = requests.get(
                 url, timeout=timeout, allow_redirects=True,
                 headers={"Range": "bytes=0-0"}, stream=True,
@@ -98,7 +90,6 @@ def _validate_url(url, timeout=4):
 
     _url_validation_cache[url] = (result, now)
 
-    # Evict expired entries when cache grows large
     if len(_url_validation_cache) > 512:
         cutoff = now - _URL_CACHE_TTL
         expired = [k for k, v in _url_validation_cache.items() if v[1] < cutoff]
@@ -176,8 +167,6 @@ def _match_epg_program_by_timeslot(channel_epg_data, rec_start, rec_end):
     return None
 
 
-# Default: transient DB errors only. InterfaceError is a sibling of
-# DatabaseError (not a subclass of OperationalError), so both are listed.
 _DB_RETRY_TRANSIENT = (OperationalError, InterfaceError)
 
 
@@ -212,8 +201,6 @@ def _db_retry(
             time.sleep(wait)
 
 
-# PostgreSQL btree index has a limit of ~2704 bytes (1/3 of 8KB page size).
-# Use 2000 bytes as a conservative maximum for the uniquely indexed value.
 def validate_logo_url(logo_url, max_length=2000, context=None):
     """
     Fast validation for logo URLs during bulk creation.
@@ -258,14 +245,12 @@ def match_epg_channels():
     try:
         logger.info("Starting integrated EPG matching...")
 
-        # Get region preference
         try:
             region_obj = CoreSettings.objects.get(key="preferred-region")
             region_code = region_obj.value.strip().lower()
         except CoreSettings.DoesNotExist:
             region_code = None
 
-        # Get channels that don't have EPG data assigned
         channels_without_epg = Channel.objects.filter(epg_data__isnull=True)
         logger.info(f"Found {channels_without_epg.count()} channels without EPG data")
 
@@ -281,14 +266,13 @@ def match_epg_channels():
                 "gracenote_id": normalized_gracenote_id,
                 "original_gracenote_id": channel.tvc_guide_stationid,
                 "fallback_name": normalized_tvg_id if normalized_tvg_id else channel.name,
-                "norm_chan": normalize_name(channel.name),  # Always use channel name for fuzzy matching!
+                "norm_chan": normalize_name(channel.name),
                 "current_epg_data_id": channel.epg_data_id,
             })
 
         epg_data, epg_tvg_id_index = build_epg_matching_catalog()
         logger.info(f"Processing {len(channels_data)} channels against {len(epg_data)} EPG entries (from active sources only)")
 
-        # Run EPG matching with progress updates - automatically uses conservative thresholds for bulk operations
         result = match_channels_to_epg(
             channels_data,
             epg_data,
@@ -362,14 +346,12 @@ def match_selected_channels_epg(channel_ids):
     try:
         logger.info(f"Starting integrated EPG matching for {len(channel_ids)} selected channels...")
 
-        # Get region preference
         try:
             region_obj = CoreSettings.objects.get(key="preferred-region")
             region_code = region_obj.value.strip().lower()
         except CoreSettings.DoesNotExist:
             region_code = None
 
-        # Selected-channel matching always runs, including channels that already have EPG.
         selected_channels = Channel.objects.filter(id__in=channel_ids)
         logger.info(f"Processing {selected_channels.count()} selected channel(s) for EPG matching")
 
@@ -411,7 +393,6 @@ def match_selected_channels_epg(channel_ids):
         epg_data, epg_tvg_id_index = build_epg_matching_catalog()
         logger.info(f"Processing {len(channels_data)} selected channels against {len(epg_data)} EPG entries (from active sources only)")
 
-        # Run EPG matching with progress updates - automatically uses appropriate thresholds
         result = match_channels_to_epg(
             channels_data,
             epg_data,
@@ -495,11 +476,6 @@ def evaluate_series_rules_impl(tvg_id: str | None = None):
     """Synchronous implementation of series rule evaluation; returns details for debugging."""
     result = {"scheduled": 0, "details": []}
 
-    # Serialize all invocations to prevent concurrent evaluations from
-    # racing to create duplicate recordings (e.g. multiple EPG sources
-    # refreshing simultaneously each firing evaluate_series_rules.delay()).
-    # If Redis is unavailable, proceed without lock — the primary and
-    # secondary dedup guards still prevent duplicates.
     lock_acquired = False
     try:
         lock_acquired = acquire_task_lock('evaluate_series_rules', 'all')
@@ -536,7 +512,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
     if not isinstance(rules, list) or not rules:
         return result
 
-    # Optionally filter for tvg_id
     if tvg_id:
         rules = [r for r in rules if str(r.get("tvg_id")) == str(tvg_id)]
         if not rules:
@@ -555,21 +530,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
     except Exception:
         post_min = 0
 
-    # Preload existing recordings for dedup. ProgramData.id changes on every
-    # EPG refresh, so it cannot be used. Only load future recordings to bound
-    # the set size: past recordings cannot collide with newly scheduled
-    # future programs.
-    #
-    # Exact (tvg_id, start, end) from custom_properties is the first guard, but
-    # those times are not stable: XMLTV feeds nudge programme boundaries between
-    # refreshes, an exact key misses on any drift, and the same airing is
-    # scheduled twice onto one output path. Episode identity (season/episode, or
-    # onscreen_episode, or sub_title) is stable across refreshes, so it is the
-    # primary extra guard. A 15-minute start-time window covers programmes with
-    # no identity at all, and recordings scheduled before identity was stored,
-    # but only when the recording's original start/end is gone from the current
-    # EPG. If that slot is still listed, a nearby same-title programme is a
-    # different airing, not a drifted copy of this one.
     from django.utils.dateparse import parse_datetime
 
     def _identity_of(props, sub_title):
@@ -609,8 +569,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
                 if ident:
                     existing_episode_keys.add((str(tvg_id_val), title_l, ident))
                 elif st:
-                    # Only airings with NO identity feed the time window, so an
-                    # identifiable episode can never be suppressed by one.
                     st_dt = parse_datetime(str(st))
                     et_dt = parse_datetime(str(et)) if et else None
                     if st_dt is not None:
@@ -620,8 +578,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
         except Exception:
             continue
 
-    # Resolved once on first use and shared by every tvg_id-scoped rule; the
-    # lookup spans all channels and overrides, so it must not run per rule.
     mapped_epg_ids = None
 
     for rule in rules:
@@ -689,8 +645,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
                 parse_text_query("description", description, use_regex=use_regex, whole_words=whole_words)
             )
 
-        # A bad regex (or any other DataError) must not abort the whole
-        # evaluation run. Use a savepoint so later rules still evaluate.
         try:
             with transaction.atomic():
                 programs = list(programs_qs.distinct().order_by("start_time"))
@@ -708,19 +662,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
                 "error": str(exc),
             })
             continue
-        # Current EPG listings for this rule, used so the identity-less time
-        # window can tell "this recording's original slot is still listed"
-        # (a nearby programme is a different airing) from "the slot is gone"
-        # (the nearby programme is the same airing after times drifted).
-        #
-        # Scoped to (tvg_id, title) pairs the window could ever consult: pairs
-        # with a pre-existing identity-less recording, plus pairs with an
-        # identity-less programme in this very batch (two brand-new,
-        # never-recorded listings can land in the same evaluation pass, before
-        # either is in existing_program_index). A programme is included by
-        # title/tvg_id match regardless of its own identity, since enrichment
-        # can add identity to the live listing of a slot that was identity-less
-        # when it was first recorded.
         identity_less_keys = {
             (str(p.tvg_id), str(p.title or "").strip().lower())
             for p in programs
@@ -732,10 +673,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
             for p in programs
             if (str(p.tvg_id), str(p.title or "").strip().lower()) in relevant_index_keys
         }
-        # One orphaned (identity-less) recording must resolve to at most one
-        # replacement candidate. Without this, a recording whose slot drifted
-        # can also swallow an unrelated same-title programme that happens to
-        # start nearby, and that second programme would never get recorded at all.
         claimed_program_index_entries = set()
 
         if pinned_channel_id is not None:
@@ -747,10 +684,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
         else:
             pinned_channel = None
             epg_ids = {p.epg_id for p in programs}
-            # Effective values so a hand-assigned override EPG counts as the
-            # channel's station, matching how the rule resolved its EPG rows.
-            # Lowest effective channel number wins when several channels share
-            # one station.
             channels_by_epg_id = {}
             channels_qs = (
                 with_effective_values(Channel.objects.all())
@@ -772,28 +705,13 @@ def _evaluate_series_rules_locked(tvg_id, result):
                 })
                 continue
 
-        #
-        # Many providers list multiple future airings of the same episode
-        # (e.g., prime-time and a late-night repeat). Previously we scheduled
-        # a recording for each airing which shows up as duplicates in the DVR.
-        #
-        # To avoid that, we collapse programs to the earliest airing per
-        # unique episode using the best identifier available:
-        #  - season+episode from ProgramData.custom_properties
-        #  - onscreen_episode (e.g., S08E03)
-        #  - sub_title (episode name), scoped by tvg_id+series title
-        # If none of the above exist, we fall back to keeping each program
-        # (usually movies or specials without episode identifiers).
-        #
         def _episode_key(p: "ProgramData"):
             ident = _identity_of(p.custom_properties or {}, p.sub_title)
-            base = f"{p.tvg_id or ''}|{(p.title or '').strip().lower()}"  # series scope
+            base = f"{p.tvg_id or ''}|{(p.title or '').strip().lower()}"
             if ident:
                 return f"{base}|{ident}"
-            # No reliable episode identity; use the program id to avoid over-merging
             return f"id:{p.id}"
 
-        # Optionally filter to only brand-new episodes before grouping
         if mode == "new":
             from apps.channels.managers import program_is_new_for_rule
 
@@ -809,7 +727,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
                     pass
             programs = filtered
 
-        # Pick the earliest airing for each episode key
         earliest_by_key = {}
         for p in programs:
             k = _episode_key(p)
@@ -828,18 +745,9 @@ def _evaluate_series_rules_locked(tvg_id, result):
                     rec_channel = channels_by_epg_id.get(prog.epg_id)
                     if rec_channel is None:
                         continue
-                # Skip if a recording already exists for this exact airing
-                # (tvg_id + original program times). This catches unchanged
-                # times after an EPG refresh regenerates ProgramData.id.
                 prog_key = (str(prog.tvg_id), prog.start_time.isoformat(), prog.end_time.isoformat())
                 if prog_key in existing_program_keys:
                     continue
-                # Same airing after an EPG refresh moved its boundaries.
-                # Episode identity is checked first when present. On a miss, the
-                # start-time window still runs: identity-less bookings (e.g.
-                # snapshots from before season/episode were stored) never enter
-                # existing_episode_keys, and skipping the window for identifiable
-                # candidates would double-book the drifted listing onto one path.
                 prog_title_l = str(prog.title or "").strip().lower()
                 prog_ident = _identity_of(prog.custom_properties or {}, prog.sub_title)
                 idx_key = (str(prog.tvg_id), prog_title_l)
@@ -847,11 +755,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
                     (str(prog.tvg_id), prog_title_l, prog_ident) in existing_episode_keys
                 ):
                     continue
-                # existing_program_index is identity-less only, so identifiable
-                # episodes cannot suppress each other. Match only when the nearby
-                # booking's original slot is gone from the current EPG; if it is
-                # still listed, this is a different airing. Each orphan claims at
-                # most one candidate (closest unclaimed match).
                 try:
                     best_entry = None
                     best_delta = None
@@ -873,10 +776,7 @@ def _evaluate_series_rules_locked(tvg_id, result):
                         claimed_program_index_entries.add(best_entry)
                         continue
                 except TypeError:
-                    pass  # naive/aware mismatch in stored data: fall through
-                # Extra guard: DB query on the same exact program times stored
-                # in custom_properties (unadjusted, not offset-adjusted
-                # Recording.start_time/end_time).
+                    pass
                 try:
                     if Recording.objects.filter(
                         custom_properties__program__tvg_id=prog.tvg_id,
@@ -885,7 +785,7 @@ def _evaluate_series_rules_locked(tvg_id, result):
                     ).exists():
                         continue
                 except Exception:
-                    continue  # already scheduled/recorded
+                    continue
 
                 adj_start = prog.start_time
                 adj_end = prog.end_time
@@ -913,16 +813,12 @@ def _evaluate_series_rules_locked(tvg_id, result):
                     ),
                     "start_time": prog.start_time.isoformat(),
                     "end_time": prog.end_time.isoformat(),
-                    # Stable across EPG refreshes, unlike the times above.
                     "season": (prog.custom_properties or {}).get("season"),
                     "episode": (prog.custom_properties or {}).get("episode"),
                     "onscreen_episode": (prog.custom_properties or {}).get(
                         "onscreen_episode"
                     ),
                 }
-                # Pin the recording to the EPG source that produced this
-                # airing so deleting one sourced rule cannot wipe another
-                # source's upcoming list for the same tvg_id + title.
                 epg_obj = getattr(prog, "epg", None)
                 source_id = getattr(epg_obj, "epg_source_id", None)
                 if source_id:
@@ -954,7 +850,6 @@ def _evaluate_series_rules_locked(tvg_id, result):
         result["scheduled"] += created_here
         result["details"].append({"tvg_id": rv_tvg, "title": series_title, "status": "ok", "created": created_here})
 
-    # Notify frontend to refresh
     try:
         from core.utils import send_websocket_update
         send_websocket_update('updates', 'update', {"success": True, "type": "recordings_refreshed", "scheduled": result["scheduled"]})
@@ -1030,7 +925,6 @@ def reschedule_upcoming_recordings_for_offset_change_impl():
         except Exception:
             continue
 
-    # Notify frontend to refresh
     try:
         from core.utils import send_websocket_update
         send_websocket_update('updates', 'update', {"success": True, "type": "recordings_refreshed", "rescheduled": changed})
@@ -1200,7 +1094,6 @@ def _safe_name(s):
     try:
         import re
         s = s or ""
-        # Remove forbidden filename characters and normalize spaces
         s = re.sub(r'[\\/:*?"<>|]+', '', s)
         s = s.strip()
         return s
@@ -1230,8 +1123,6 @@ def _normalize_original_air_date(value):
         date_value = raw_value[:10]
         date_format = "%Y-%m-%d"
     elif re.fullmatch(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}.*", raw_value):
-        # Gracenote-style episode-num system="original-air-date"
-        # (e.g. "2026-06-24 00:00:00").
         date_value = raw_value[:10]
         date_format = "%Y-%m-%d"
     elif re.fullmatch(r"\d{8}", raw_value):
@@ -1326,7 +1217,6 @@ def _parse_epg_tv_movie_info(program):
                 )
         if epg_program and epg_program.custom_properties:
             cp = epg_program.custom_properties
-            # Determine categories
             cats = [c.lower() for c in (cp.get('categories') or []) if isinstance(c, str)]
             is_movie = 'movie' in cats or 'film' in cats
             season, episode = _fill_season_episode(
@@ -1342,7 +1232,6 @@ def _parse_epg_tv_movie_info(program):
                 original_air_date = epg_original_air_date
     except Exception:
         pass
-    # Live ProgramData ids churn on EPG refresh; use the booking snapshot next.
     if isinstance(program, dict):
         season, episode = _fill_season_episode(season, episode, program)
     return is_movie, season, episode, year, sub_title, original_air_date
@@ -1387,7 +1276,6 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
     directories unambiguously.
     """
     from core.models import CoreSettings
-    # Root for DVR recordings: fixed to /data/recordings inside the container
     library_root = '/data/recordings'
 
     (
@@ -1398,7 +1286,6 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
         sub_title,
         original_air_date,
     ) = _parse_epg_tv_movie_info(program)
-    # Artwork prefetch may have season/episode on the Recording when the snapshot does not.
     if season is None or episode is None:
         try:
             from apps.channels.models import Recording
@@ -1421,9 +1308,6 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
     episode = int(episode) if episode is not None else 0
     year = year or str(start_time.year)
 
-    # Broadcast date in the system time zone, the zone sync_recurring_rule_impl
-    # already uses for local_today, so a filename cannot name a different day
-    # than the rule matched.
     local_start = _programme_broadcast_start(program, start_time).astimezone(
         _system_timezone()
     )
@@ -1445,10 +1329,8 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
     }
 
     template = CoreSettings.get_dvr_movie_template() if is_movie else CoreSettings.get_dvr_tv_template()
-    # Build relative path from templates with smart fallbacks
     rel_path = None
     if not is_movie and (season == 0 or episode == 0):
-        # TV fallback template when S/E are missing
         try:
             tv_fb = CoreSettings.get_dvr_tv_fallback_template()
             fallback_values = {
@@ -1457,7 +1339,6 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
             }
             rel_path = tv_fb.format(**fallback_values)
         except Exception:
-            # Older setting support
             try:
                 fallback_root = CoreSettings.get_dvr_tv_fallback_dir()
             except Exception:
@@ -1468,30 +1349,22 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
             rel_path = template.format(**values)
         except Exception:
             rel_path = None
-    # Movie-specific fallback if formatting failed or title missing
     if is_movie and not rel_path:
         try:
             m_fb = CoreSettings.get_dvr_movie_fallback_template()
             rel_path = m_fb.format(**values)
         except Exception:
             rel_path = f"Movies/{values['start']}.mkv"
-    # As a last resort for TV
     if not is_movie and not rel_path:
         rel_path = f"TV_Shows/{show}/S{season:02d}E{episode:02d}.mkv"
-    # Keep any leading folder like 'Recordings/' from the template so users can
-    # structure their library under /data as desired.
     if not rel_path.lower().endswith('.mkv'):
         rel_path = f"{rel_path}.mkv"
 
-    # Normalize path (strip ./)
     if rel_path.startswith('./'):
         rel_path = rel_path[2:]
     final_path = rel_path if rel_path.startswith('/') else os.path.join(library_root, rel_path)
     final_path = os.path.normpath(final_path)
 
-    # Avoid overwriting an existing MKV from a different recording.  The HLS
-    # working directory is keyed by recording id, so it cannot collide and is
-    # not part of this check.
     base, ext = os.path.splitext(final_path)
     counter = 1
     while True:
@@ -1504,10 +1377,8 @@ def _build_output_paths(channel, program, start_time, end_time, recording_id):
         counter += 1
         final_path = f"{base}_{counter}{ext}"
 
-    # Ensure directory exists
     os.makedirs(os.path.dirname(final_path), exist_ok=True)
 
-    # HLS working directory: hidden and id-tagged alongside the final MKV.
     hls_dir = os.path.join(os.path.dirname(final_path), f".dvr_{recording_id}_hls")
     return final_path, hls_dir, os.path.basename(final_path)
 
@@ -1635,20 +1506,12 @@ def _dvr_build_ffmpeg_cmd(
         "-reconnect_streamed", "1",
         "-reconnect_delay_max", "5",
         "-user_agent", user_agent,
-        # Regenerate monotonic PTS to handle erratic/discontinuous timestamps
-        # from IPTV sources.
         "-fflags", "+genpts",
-        # Tolerate minor TS corruption without aborting the whole process.
         "-err_detect", "ignore_err",
         "-i", stream_url,
-        # Keep every video and audio stream (multi-audio, etc.). Do not map
-        # subtitle/data PIDs: the HLS muxer cannot copy DVB-sub and will fail
-        # the recording.
         "-map", "0:v?",
         "-map", "0:a?",
         "-c", "copy",
-        # Shift output timestamps so they start from 0, fixing negative PTS
-        # values that can prevent segment boundary detection in the HLS muxer.
         "-avoid_negative_ts", "make_zero",
         "-f", "hls",
         "-hls_time", "4",
@@ -1888,7 +1751,6 @@ def get_dvr_stream_base_url():
         port = os.environ.get('DISPATCHARR_PORT', '9191')
         return f'http://{host}:{port}'
 
-    # AIO, dev, debug: celery and uwsgi share the container, reach uwsgi directly
     return 'http://127.0.0.1:5656'
 
 
@@ -1917,13 +1779,8 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     """
     from .models import Recording, Logo
 
-    # --- Idempotency guard (prevents duplicate recordings from task redelivery) ---
-    # Fail closed after retries: without a definitive status read we must not
-    # start ffmpeg. Retry any Exception (not only transient DB errors) over a
-    # wider window than in-recording retries, because nothing re-dispatches
-    # this task if the guard aborts.
     _guard_db_max_retries = 5
-    _guard_db_retry_interval = 2  # seconds (base for exponential backoff)
+    _guard_db_retry_interval = 2
     try:
         rec_check = _db_retry(
             lambda: Recording.objects.filter(id=recording_id).only("custom_properties").first(),
@@ -1951,10 +1808,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         )
         return
 
-    # --- Per-recording active lock (prevents concurrent ffmpeg processes
-    # writing to the same HLS dir when duplicate recovery dispatches occur). ---
-    # The lock is refreshed inside the main loop below; if a worker crashes
-    # the TTL expires within ~45s and recovery can re-acquire it.
     _active_lock_key = f"dvr:recording-active:{recording_id}"
     _active_lock_ttl = 45
     _active_lock_redis = None
@@ -1981,8 +1834,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             )
             _active_lock_redis = None
 
-    # --- Clean up the one-off PeriodicTask that dispatched this task ---
-    # Only the Beat row. Do not AsyncResult.revoke() this execution's task_id.
     try:
         from apps.channels.signals import _delete_periodic_task_named, _dvr_task_name
         _delete_periodic_task_named(_dvr_task_name(recording_id))
@@ -1994,7 +1845,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     start_time = datetime.fromisoformat(start_time_str)
     end_time = datetime.fromisoformat(end_time_str)
 
-    # Build output paths from templates (refined after loading Recording cp below)
     filename = None
     final_path = None
     hls_dir = None
@@ -2011,7 +1861,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
 
     logger.info(f"Starting recording for channel {channel.name}")
 
-    # Log system event for recording start
     try:
         from core.utils import log_system_event
         log_system_event(
@@ -2023,12 +1872,9 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     except Exception as e:
         logger.error(f"Could not log recording start event: {e}")
 
-    # Try to resolve the Recording row up front
     recording_obj = None
     try:
         recording_obj = Recording.objects.get(id=recording_id)
-        # If the stop endpoint already wrote "stopped" before the task started,
-        # honor it instead of overwriting with "recording".
         _pre_cp = recording_obj.custom_properties or {}
         if _pre_cp.get("status") == "stopped":
             logger.info(
@@ -2037,20 +1883,16 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             )
             return
 
-        # Prime custom_properties with file info/status
         cp = recording_obj.custom_properties or {}
         cp.update({
             "status": "recording",
             "started_at": str(datetime.now()),
         })
-        # Provide a predictable playback URL for the frontend
         cp["file_url"] = f"/api/channels/recordings/{recording_id}/hls/index.m3u8"
         cp["output_file_url"] = cp["file_url"]
 
-        # Determine program info (may include id for deeper details)
         program = cp.get("program") or {}
 
-        # Enrich empty program dicts (manual recordings) from EPG time-slot data.
         if isinstance(program, dict) and not program.get("user_edited") and not program.get("id") and not program.get("title"):
             epg_match = _match_epg_program_by_timeslot(
                 channel.epg_data, recording_obj.start_time, recording_obj.end_time,
@@ -2059,13 +1901,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                 program.update(epg_match)
                 cp["program"] = program
 
-        # Resume into the existing working set if this task is a recovery run.
-        # `recover_recordings_on_startup` re-dispatches `run_recording` for an
-        # interrupted recording with `_hls_dir` and `file_path` already set in
-        # custom_properties.  Re-running `_build_output_paths` would allocate a
-        # fresh `Foo_2.mkv` / `.dvr_{id}_hls` pair and orphan the original
-        # segments, producing two MKVs at the end.  Reuse the original paths
-        # whenever the HLS directory is still on disk.
         existing_hls = cp.get("_hls_dir")
         existing_file = cp.get("file_path")
         if (
@@ -2094,8 +1929,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         cp["file_path"] = final_path
         cp["_hls_dir"] = hls_dir
 
-        # Resolve poster art via the shared pipeline (EPG → VOD → TMDB/OMDb →
-        # TVMaze/iTunes → direct program fields → Logo table → channel logo).
         poster_logo_id, poster_url = _resolve_poster_for_program(
             channel.name, program, channel_logo_id=channel.logo_id,
         )
@@ -2104,25 +1937,14 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         if poster_url and "poster_url" not in cp:
             cp["poster_url"] = poster_url
 
-        # Ensure destination directory exists.  No placeholder MKV is created
-        # here on purpose: with the HLS pipeline, the final MKV is materialized
-        # by the post-recording playlist remux, and `/file/` redirects to `/hls/`
-        # while no MKV exists, so a 0-byte placeholder serves no functional
-        # purpose.  Writing one previously caused an orphan-file bug on server
-        # restart in cases where the resume path could not adopt the original
-        # final_path, since the second run would generate a fresh placeholder
-        # at a new path and leave the original behind.
         try:
             os.makedirs(os.path.dirname(final_path), exist_ok=True)
         except Exception:
             pass
 
-        # Re-read from DB to preserve concurrent changes (e.g., artwork
-        # prefetch may have saved poster/rating info while resolving).
         recording_obj.refresh_from_db()
         fresh_cp = recording_obj.custom_properties or {}
 
-        # If the stop endpoint set "stopped" while resolving, honor it.
         if fresh_cp.get("status") == "stopped":
             logger.info(
                 f"run_recording {recording_id}: 'stopped' found after metadata "
@@ -2130,7 +1952,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             )
             return
 
-        # Merge only the keys explicitly set into the fresh copy
         for key in ("status", "started_at", "file_url", "output_file_url",
                      "file_name", "file_path", "_hls_dir",
                      "program", "poster_logo_id", "poster_url"):
@@ -2139,7 +1960,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         recording_obj.custom_properties = fresh_cp
         recording_obj.save(update_fields=["custom_properties"])
 
-        # Notify frontends so the tile picks up poster/metadata immediately
         try:
             from core.utils import send_websocket_update
             send_websocket_update('updates', 'update', {
@@ -2158,19 +1978,11 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     base_url = get_dvr_stream_base_url()
     logger.info(f"DVR recording {recording_id}: using stream base URL {base_url}")
 
-    # --- DB retry constants ---
     _dvr_db_max_retries = 3
-    _dvr_db_retry_interval = 1  # seconds (base for exponential backoff)
+    _dvr_db_retry_interval = 1
 
-    # Redis key used to signal that an HLS client is actively fetching segments.
-    # The hls endpoint refreshes this on every .ts request; we check it before
-    # deleting the HLS directory so in-flight downloads are not cut short.
     _hls_viewer_key = f"dvr:hls_viewer:{recording_id}"
 
-    # --- HLS recording pipeline ---
-    # Launch FFmpeg with the deterministic base URL resolved above.  Wait up to
-    # _first_segment_timeout seconds for the first segment to appear before
-    # treating the stream as unavailable.
     from django.utils import timezone as _tz
 
     last_error = None
@@ -2187,7 +1999,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     base = base_url
 
     if not interrupted:
-        # Check for stop/delete before starting
         try:
             _pre = Recording.objects.filter(id=recording_id).only("custom_properties").first()
             if _pre is None:
@@ -2202,7 +2013,7 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     end_timestamp = end_time.timestamp()
     _stop_poll_interval = 2.0
     _first_segment_timeout = 15.0
-    _stall_timeout = 60.0  # seconds without new segments → source stream gone
+    _stall_timeout = 60.0
     _active_lock_refresh_interval = 15.0
     _ffmpeg_stderr_tail = deque(maxlen=200)
     _break_reason = None
@@ -2368,11 +2179,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                             if f.startswith("seg_") and f.endswith(".ts")
                         ]
                     except FileNotFoundError:
-                        # destroy() deletes the row, then removes this directory,
-                        # usually before the stop poll below. Stop FFmpeg or it
-                        # reconnects as an untracked client. "deleted" only when
-                        # the row is already gone. A missing directory with the
-                        # row still present is its own terminal reason.
                         logger.info(
                             f"DVR recording {recording_id}: HLS directory removed, stopping FFmpeg"
                         )
@@ -2581,26 +2387,11 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             f"ffmpeg_outage_window_exhausted: {_break_reason or last_error or 'unknown'}"
         )
 
-    # If the loop broke because the Celery worker is shutting down (e.g.
-    # docker stop, container update) and the recording window is still open,
-    # leave the HLS working directory intact and mark the recording as
-    # interrupted.  `recover_recordings_on_startup` will re-dispatch this task
-    # on the next boot, and the resume-path logic in the prep block will
-    # adopt the existing `_hls_dir` and `file_path` so FFmpeg appends to the
-    # same playlist and the eventual remux produces a single MKV.
-    #
-    # Note: `_DVR_SHUTTING_DOWN` is per-process. The DVR queue currently uses
-    # a threads pool worker (one process, all threads see the flag). If the
-    # DVR queue is ever switched back to prefork, the parent's flag will not
-    # propagate to in-flight child workers.
     if _DVR_SHUTTING_DOWN and time.time() < end_timestamp:
         try:
             _shutdown_rec = Recording.objects.filter(id=recording_id).first()
             if _shutdown_rec:
                 _shutdown_cp = _shutdown_rec.custom_properties or {}
-                # Preserve _hls_dir / file_path / file_url exactly as they are
-                # so the HLS endpoint keeps serving until the worker dies and
-                # so recovery can find the working directory on next boot.
                 _shutdown_cp["status"] = "interrupted"
                 _shutdown_cp["interrupted_reason"] = "server_shutdown"
                 _shutdown_cp["ended_at"] = str(datetime.now())
@@ -2621,15 +2412,9 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         interrupted = True
         interrupted_reason = f"no_stream_data: {last_error or 'ffmpeg_failed'}"
 
-    # Skip post-processing when the row is already gone. Do this before the
-    # HLS size scan and the zero-byte path, which would otherwise treat a
-    # removed directory as a finished recording.
     recording_cancelled = not Recording.objects.filter(id=recording_id).exists()
     if recording_cancelled:
         logger.info(f"Recording {recording_id} was cancelled — skipping remux and metadata.")
-        # Clean up artifacts for the cancelled recording, including any
-        # pre-restart .ts segments from server recovery. hls_dir and final_path
-        # were resolved before the row was deleted.
         if hls_dir and os.path.isdir(hls_dir):
             try:
                 shutil.rmtree(hls_dir)
@@ -2645,7 +2430,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                 pass
         return
 
-    # Measure bytes from HLS segment files
     try:
         bytes_written = sum(
             os.path.getsize(os.path.join(hls_dir, f))
@@ -2668,7 +2452,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             interrupted = True
             interrupted_reason = f"no_stream_data: {last_error or 'unknown'}"
 
-            # Update DB status immediately so the UI reflects the change on the event below
             try:
                 if recording_obj is None:
                     recording_obj = Recording.objects.get(id=recording_id)
@@ -2692,10 +2475,8 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                     "data": {"success": True, "type": "recording_ended", "channel": channel.name}
                 },
             )
-            # After the loop, the file and response are closed automatically.
             logger.info(f"Finished recording for channel {channel.name}")
 
-    # --- Post-processing: remux HLS playlist → final MKV ---
     remux_success = False
     hls_m3u8 = os.path.join(hls_dir, "index.m3u8") if hls_dir else None
     _log_label = f"DVR recording {recording_id}"
@@ -2708,12 +2489,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             remux_success = bool(_remux[0])
             if remux_success:
                 _dvr_log_remux_success(_log_label, final_path, _remux)
-                # Update DB so *new* client requests go to /file/ (the final MKV)
-                # rather than the soon-to-be-removed /hls/ endpoint.  Important:
-                # we do NOT clear _hls_dir here, active viewers still in the
-                # 20s heartbeat window need it to keep fetching .ts segments
-                # during the viewer-wait grace period below.  _hls_dir is
-                # cleared only after the directory is actually removed.
                 try:
                     _pre_rmtree_rec = Recording.objects.filter(id=recording_id).first()
                     if _pre_rmtree_rec:
@@ -2724,14 +2499,8 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                         _pre_rmtree_rec.save(update_fields=["custom_properties"])
                 except Exception as _pre_e:
                     logger.warning(f"DVR recording {recording_id}: pre-rmtree DB update failed: {_pre_e}")
-                # Wait for active HLS viewers to finish downloading segments
-                # before deleting the directory.  The hls endpoint refreshes
-                # _hls_viewer_key on every .ts request with a 20s TTL, so the
-                # key expiring naturally means no segment was fetched in the
-                # last 20 seconds (client has stopped).  We loop until the key
-                # is gone with a 4-hour hard safety cap in case Redis gets stuck.
                 _viewer_wait_start = time.time()
-                _safety_timeout = 14400  # 4 hours absolute maximum
+                _safety_timeout = 14400
                 try:
                     from core.utils import RedisClient as _RC
                     _rv = _RC.get_client(max_retries=1, retry_interval=0)
@@ -2759,8 +2528,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                     logger.debug(f"Cleaned up HLS directory: {hls_dir}")
                 except Exception as _e:
                     logger.warning(f"Failed to remove HLS directory {hls_dir}: {_e}")
-                # Now that the HLS dir is gone, clear _hls_dir from custom_properties
-                # so the hls endpoint will redirect (.m3u8) or 404 (.ts) cleanly.
                 try:
                     _post_rmtree_rec = Recording.objects.filter(id=recording_id).first()
                     if _post_rmtree_rec:
@@ -2780,27 +2547,19 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     else:
         logger.warning(f"{_log_label}: no HLS playlist found. Nothing to remux")
 
-    # Persist final metadata to Recording (status, ended_at, and stream stats if available)
     try:
         if recording_obj is None:
             recording_obj = Recording.objects.get(id=recording_id)
 
-        # Re-read from DB to get the latest status (stop endpoint may have set it)
         recording_obj.refresh_from_db()
         cp = recording_obj.custom_properties or {}
         cp["ended_at"] = str(datetime.now())
 
-        # Restore file_url to the permanent MKV endpoint now that recording has ended.
-        # During recording it pointed to /hls/index.m3u8; clients should use /file/ hereafter.
         cp["file_url"] = f"/api/channels/recordings/{recording_id}/file/"
         cp["output_file_url"] = cp["file_url"]
 
-        # Final status priority: stopped > completed > interrupted.
-        # "stopped" is set by the stop endpoint before stream teardown, so
-        # refresh_from_db() above guarantees it is visible here.
         db_status_now = cp.get("status", "")
         if db_status_now == "stopped":
-            # Deliberate user stop — preserve; do not overwrite with "completed".
             cp.pop("interrupted_reason", None)
         elif not interrupted:
             cp["status"] = "completed"
@@ -2812,7 +2571,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         cp["bytes_written"] = bytes_written
         cp["remux_success"] = remux_success
 
-        # Try to get stream stats from TS proxy Redis metadata
         try:
             from core.utils import RedisClient
             from apps.proxy.live_proxy.redis_keys import RedisKeys
@@ -2834,7 +2592,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                             return None
 
                     stream_info = {}
-                    # Video fields
                     for key, caster in [
                         (ChannelMetadataField.VIDEO_CODEC, str),
                         (ChannelMetadataField.RESOLUTION, str),
@@ -2848,7 +2605,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                         if val is not None:
                             stream_info[key] = val
 
-                    # Audio fields
                     for key, caster in [
                         (ChannelMetadataField.AUDIO_CODEC, str),
                         (ChannelMetadataField.SAMPLE_RATE, float),
@@ -2864,11 +2620,7 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
         except Exception as e:
             logger.debug(f"Unable to capture stream stats for recording: {e}")
 
-        # Removed: local thumbnail generation. We rely on EPG/VOD/TMDB/OMDb/keyless providers only.
 
-        # Final cancellation guard: destroy() may have deleted the record while
-        # remuxing. If it's gone now, skip saving status and skip recording_end;
-        # destroy() already emitted recording_end with outcome "cancelled".
         if not Recording.objects.filter(id=recording_id).exists():
             logger.info(
                 f"Recording {recording_id} was deleted during post-processing — skipping final save."
@@ -2892,9 +2644,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
                 f"emitting recording_end from in-memory state"
             )
 
-        # Re-check after the save: destroy() can delete between the guard above
-        # and here, and has already emitted cancelled. Do not emit a second
-        # success/failed recording_end for the same recording.
         if not Recording.objects.filter(id=recording_id).exists():
             logger.info(
                 f"Recording {recording_id} was deleted before recording_end emit; "
@@ -2908,7 +2657,6 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
             recording_id=recording_id,
         )
 
-        # Notify frontends so the UI refreshes immediately (e.g. "Stopped" → "Completed")
         try:
             async_to_sync(channel_layer.group_send)(
                 "updates",
@@ -2922,15 +2670,12 @@ def run_recording(recording_id, channel_id, start_time_str, end_time_str):
     except Exception as e:
         logger.debug(f"Unable to finalize Recording metadata: {e}")
 
-    # Optionally run comskip post-process
     try:
         if CoreSettings.get_dvr_comskip_enabled():
             comskip_process_recording.delay(recording_id)
     except Exception:
         pass
 
-    # Release the per-recording active lock so a follow-up dispatch (e.g.
-    # manual re-record) does not have to wait for TTL expiry.
     if _active_lock_redis is not None:
         try:
             _active_lock_redis.delete(_active_lock_key)
@@ -2954,9 +2699,6 @@ def recover_recordings_on_startup():
 
         redis = RedisClient.get_client()
         if redis is None:
-            # Fail closed: without Redis we cannot guarantee single-execution
-            # across workers, and running unguarded has been shown to start
-            # duplicate ffmpeg processes against the same HLS output dir.
             logger.warning(
                 "recover_recordings_on_startup: Redis unavailable, "
                 "skipping recovery to avoid duplicate recording dispatch."
@@ -2964,15 +2706,11 @@ def recover_recordings_on_startup():
             return "Redis unavailable"
 
         lock_key = "dvr:recover_lock"
-        # Set lock with 10-minute TTL; must be long enough for Phase 2
-        # ffmpeg remux operations on large files.
         if not redis.set(lock_key, "1", ex=600, nx=True):
             return "Recovery already in progress"
 
         now = timezone.now()
 
-        # Resume in-window recordings.  DB queries and saves use _db_retry
-        # to tolerate transient connection errors common during startup.
         active = _db_retry(
             lambda: list(Recording.objects.filter(
                 start_time__lte=now, end_time__gt=now
@@ -2984,14 +2722,6 @@ def recover_recordings_on_startup():
                 cp = rec.custom_properties or {}
                 current_status = cp.get("status", "")
 
-                # Skip recordings that are already in a terminal state.
-                # "completed" / "stopped" — user stopped or it finished normally; do NOT
-                # overwrite the status and re-schedule (that would cause the
-                # Interrupted → In-Progress → Previously-Recorded ghost cycle).
-                # NOTE: "recording" is NOT skipped — this function runs on
-                # worker_ready, meaning all previous workers are dead.  A
-                # recording stuck in "recording" status is from a crashed
-                # worker and must be recovered.
                 if current_status in ("completed", "stopped"):
                     logger.info(
                         f"recover_recordings_on_startup: skipping recording {rec.id} "
@@ -2999,12 +2729,6 @@ def recover_recordings_on_startup():
                     )
                     continue
 
-                # If a live worker still holds the per-recording active lock,
-                # skip recovery, that worker is currently writing to the HLS
-                # output dir and re-dispatching `run_recording` would spawn a
-                # second ffmpeg racing on the same files. The lock auto-expires
-                # within ~45s if the worker died, so this only blocks recovery
-                # while the recording is genuinely live.
                 try:
                     if redis.exists(f"dvr:recording-active:{rec.id}"):
                         logger.info(
@@ -3015,12 +2739,9 @@ def recover_recordings_on_startup():
                 except Exception:
                     pass
 
-                # Mark interrupted due to restart; will flip to 'recording' when task starts
                 cp["status"] = "interrupted"
                 cp["interrupted_reason"] = "server_restarted"
 
-                # Preserve the pre-restart HLS working dir so run_recording
-                # can resume append_list into the same segment set.
                 hls_dir_path = cp.get("_hls_dir")
                 if hls_dir_path and os.path.isdir(hls_dir_path):
                     existing_segs = [f for f in os.listdir(hls_dir_path) if f.endswith(".ts")]
@@ -3035,8 +2756,6 @@ def recover_recordings_on_startup():
                     label=f"DVR recovery: recording {rec.id} status update",
                 )
 
-                # Revoke the old PeriodicTask so Celery Beat doesn't also
-                # fire run_recording for this recording (would be a duplicate).
                 old_task_id = rec.task_id
                 if old_task_id:
                     try:
@@ -3044,9 +2763,6 @@ def recover_recordings_on_startup():
                     except Exception:
                         pass
 
-                # Start recording for remaining window.  Use a deterministic
-                # task_id so duplicate dispatches (e.g. from a second recovery
-                # attempt) are deduplicated by Celery/Redis.
                 recovery_task_id = f"dvr-recover-{rec.id}"
                 run_recording.apply_async(
                     args=[rec.id, rec.channel_id, str(now), str(rec.end_time)],
@@ -3056,9 +2772,6 @@ def recover_recordings_on_startup():
             except Exception as e:
                 logger.warning(f"Failed to resume recording {rec.id}: {e}")
 
-        # Finalize expired recordings that were active when the server crashed
-        # but whose end_time has now passed. Remux the HLS playlist to MKV and
-        # mark as interrupted so the user can watch whatever was captured.
         expired = _db_retry(
             lambda: list(Recording.objects.filter(
                 end_time__lte=now,
@@ -3134,9 +2847,6 @@ def recover_recordings_on_startup():
             except Exception as e:
                 logger.warning(f"Failed to finalize expired recording {rec.id}: {e}")
 
-        # Ensure future recordings are scheduled.
-        # With ClockedSchedule, PeriodicTasks survive restarts in the DB.
-        # Only recreate if the PeriodicTask is missing (safety net).
         from django_celery_beat.models import PeriodicTask as _PT
         from apps.channels.signals import _dvr_task_name
 
@@ -3147,7 +2857,6 @@ def recover_recordings_on_startup():
             label="DVR recovery: fetching upcoming recordings",
         )
 
-        # Batch-fetch existing PeriodicTask names to avoid N+1 queries
         task_names = {_dvr_task_name(r.id) for r in upcoming}
         existing_tasks = set(_db_retry(
             lambda: list(_PT.objects.filter(name__in=task_names).values_list("name", flat=True)),
@@ -3165,7 +2874,6 @@ def recover_recordings_on_startup():
                             label=f"DVR recovery: recording {rec.id} task_id update",
                         )
                     continue
-                # PeriodicTask missing - recreate it
                 task_id = schedule_recording_task(rec)
                 if task_id:
                     rec.task_id = task_id
@@ -3176,9 +2884,6 @@ def recover_recordings_on_startup():
             except Exception as e:
                 logger.warning(f"Failed to schedule recording {rec.id}: {e}")
 
-        # Release the lock early so a subsequent restart can recover
-        # immediately.  The 10-minute TTL is only a safety net in case
-        # recovery itself crashes before reaching this point.
         if redis:
             redis.delete(lock_key)
 
@@ -3187,8 +2892,6 @@ def recover_recordings_on_startup():
         logger.error(f"Error during DVR recovery: {e}")
         return f"Error: {e}"
 
-# Setting value -> CLI flag for the bundled Comskip donator build.
-# "qsv" is a legacy alias; that build has no --qsv option.
 _COMSKIP_HW_ACCEL_FLAGS = {
     "cuvid": "--cuvid",
     "hwassist": "--hwassist",
@@ -3211,7 +2914,6 @@ def comskip_process_recording(recording_id: int):
     import shutil
     from django.db import DatabaseError
     from .models import Recording
-    # Helper to broadcast status over websocket
     def _ws(status: str, extra: dict | None = None):
         try:
             from core.utils import send_websocket_update
@@ -3271,7 +2973,6 @@ def comskip_process_recording(recording_id: int):
     base, _ = os.path.splitext(file_path)
     edl_path = f"{base}.edl"
 
-    # Notify start
     _ws('started', {"title": (cp.get('program') or {}).get('title') or os.path.basename(file_path)})
 
     try:
@@ -3280,7 +2981,6 @@ def comskip_process_recording(recording_id: int):
         cmd = [comskip_bin, "--threads=1", "--output", os.path.dirname(file_path)]
         if hw_flag:
             cmd.insert(1, hw_flag)
-        # Prefer user-specified INI, fall back to known defaults
         ini_candidates = []
         try:
             custom_ini = CoreSettings.get_dvr_comskip_custom_path()
@@ -3302,10 +3002,7 @@ def comskip_process_recording(recording_id: int):
             stderr=subprocess.PIPE,
             text=True,
         )
-        # comskip exit codes: 0 = commercials found, 1 = no commercials detected.
-        # Negative codes indicate killed by signal; anything else is a real error.
         if result.returncode == 1:
-            # No commercials detected — not an error.
             cp["comskip"] = {"status": "completed", "skipped": True}
             if selected_ini:
                 cp["comskip"]["ini_path"] = selected_ini
@@ -3352,7 +3049,6 @@ def comskip_process_recording(recording_id: int):
         _ws('error', {"reason": "edl_not_found"})
         return "no_edl"
 
-    # Duration via ffprobe
     def _ffprobe_duration(path):
         try:
             p = subprocess.run([
@@ -3496,16 +3192,12 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
 
     _title = ((program.get("title") if isinstance(program, dict) else None) or "").strip() or None
 
-    # Guard: if the "title" is really just the channel name (common when EPG
-    # has no real program data), don't use it for external API searches —
-    # those queries produce false-positive artwork from unrelated shows.
     _title_is_channel_name = False
     if _title and channel_name:
         def _norm_channel(s):
             return s.lower().replace("*", "").replace("-", " ").strip()
         _title_is_channel_name = _norm_channel(_title) == _norm_channel(channel_name)
 
-    # Stage 1: EPG Program images/icon (with URL validation)
     try:
         from apps.epg.models import ProgramData
         prog_id = program.get("id") if isinstance(program, dict) else None
@@ -3523,7 +3215,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
     except Exception:
         pass
 
-    # Stage 2: VOD logo fallback by title
     if not poster_url and not poster_logo_id and _title and not _title_is_channel_name:
         try:
             from apps.vod.models import Movie, Series
@@ -3540,7 +3231,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
         except Exception:
             pass
 
-    # Stage 3: TMDB/OMDb (keyed APIs)
     if not poster_url and not poster_logo_id and _title and not _title_is_channel_name:
         try:
             tmdb_key = os.environ.get('TMDB_API_KEY')
@@ -3549,14 +3239,12 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
             year = None
             imdb_id = None
 
-            # Derive year and imdb_id from cached EPG data
             if epg_props:
                 d = epg_props.get('date')
                 if d and len(str(d)) >= 4:
                     year = str(d)[:4]
                 imdb_id = epg_props.get('imdb.com_id')
 
-            # TMDB: by IMDb ID
             if not poster_url and tmdb_key and imdb_id:
                 try:
                     url = f"https://api.themoviedb.org/3/find/{quote(imdb_id)}?api_key={tmdb_key}&external_source=imdb_id"
@@ -3573,7 +3261,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
                 except Exception:
                     pass
 
-            # TMDB: by title (and year if available)
             if not poster_url and tmdb_key and title:
                 try:
                     q = quote(title)
@@ -3591,7 +3278,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
                 except Exception:
                     pass
 
-            # OMDb fallback
             if not poster_url and omdb_key:
                 try:
                     if imdb_id:
@@ -3613,11 +3299,9 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
         except Exception:
             pass
 
-    # Stage 4: Keyless providers (TVMaze & iTunes)
     if not poster_url and not poster_logo_id and _title and not _title_is_channel_name:
         try:
             title = _title
-            # TVMaze
             try:
                 url = f"https://api.tvmaze.com/singlesearch/shows?q={quote(title)}"
                 resp = requests.get(url, timeout=5)
@@ -3629,7 +3313,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
                         poster_url = p
             except Exception:
                 pass
-            # iTunes
             if not poster_url:
                 try:
                     for media in ('movie', 'tvShow'):
@@ -3648,7 +3331,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
         except Exception:
             pass
 
-    # Stage 5: Direct fields on program object (with URL validation)
     if not poster_url and not poster_logo_id and isinstance(program, dict):
         for key in ("poster", "cover", "cover_big", "image", "icon"):
             val = program.get(key)
@@ -3661,14 +3343,11 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
                 poster_url = val
                 break
 
-    # Stage 6: Search existing Logo entries by program title
     if not poster_logo_id and not poster_url and _title and not _title_is_channel_name:
         try:
             from .models import Logo
             from core.utils import truncate_with_warning
 
-            # Match the same clamp used when Logo.name is stored so titles
-            # longer than varchar(255) still hit a previously truncated row.
             existing = Logo.objects.filter(
                 name__iexact=truncate_with_warning(
                     _title,
@@ -3682,7 +3361,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
         except Exception:
             pass
 
-    # Stage 7: Persist to Logo table if URL available
     if not poster_logo_id and poster_url and len(poster_url) <= 1000:
         try:
             from .models import Logo
@@ -3691,7 +3369,6 @@ def _resolve_poster_for_program(channel_name, program, channel_logo_id=None):
         except Exception:
             pass
 
-    # Stage 8: Fall back to channel logo
     if not poster_logo_id and not poster_url and channel_logo_id:
         poster_logo_id = channel_logo_id
 
@@ -3706,16 +3383,12 @@ def prefetch_recording_artwork(recording_id):
         rec = Recording.objects.get(id=recording_id)
         cp = rec.custom_properties or {}
 
-        # Bail out if the recording is already active or finished — run_recording
-        # handles poster resolution itself, and saving here can race with status updates.
         current_status = cp.get("status", "")
         if current_status in ("recording", "completed", "stopped", "interrupted"):
             return "skipped: status is " + current_status
 
         program = cp.get("program") or {}
 
-        # Enrich empty program dicts (manual recordings) from EPG time-slot data.
-        # Persists matched title/description for display in the recording card.
         if isinstance(program, dict) and not program.get("user_edited") and not program.get("id") and not program.get("title"):
             epg_match = _match_epg_program_by_timeslot(
                 rec.channel.epg_data, rec.start_time, rec.end_time,
@@ -3734,7 +3407,6 @@ def prefetch_recording_artwork(recording_id):
         if poster_url and cp.get("poster_url") != poster_url:
             cp["poster_url"] = poster_url
             updated = True
-        # Enrich with rating if available from ProgramData.custom_properties
         try:
             from apps.epg.models import ProgramData
             prog_id = program.get("id") if isinstance(program, dict) else None
@@ -3765,8 +3437,6 @@ def prefetch_recording_artwork(recording_id):
             pass
 
         if updated:
-            # Re-read from DB to avoid overwriting status changes made by
-            # the stop endpoint or run_recording's final metadata save.
             rec.refresh_from_db()
             fresh_cp = rec.custom_properties or {}
             for key in ("program", "poster_logo_id", "poster_url", "rating",
@@ -3812,7 +3482,6 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
     errors = []
 
     try:
-        # Send initial progress update
         send_websocket_update('updates', 'update', {
             'type': 'bulk_channel_creation_progress',
             'task_id': task_id,
@@ -3822,26 +3491,18 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
             'message': f'Starting bulk creation of {total_streams} channels...'
         })
 
-        # Reserve both raw and override pins so auto-assign never hands out
-        # a number that is already visible via ChannelOverride.
         from apps.channels.compact_numbering import build_reserved_set
 
         used_numbers = build_reserved_set()
 
-        # Initialize next_number based on starting_channel_number mode
         if starting_channel_number is None:
-            # Mode 1: Use provider numbers when available, auto-assign when not
             next_number = 1
         elif starting_channel_number == 0:
-            # Mode 2: Start from lowest available number
             next_number = 1
         elif starting_channel_number == -1:
-            # Mode 4: Start after the current highest reserved number.
-            # used_numbers already includes raw values and override pins.
             highest = max(used_numbers) if used_numbers else None
             next_number = (int(highest) + 1) if highest is not None else 1
         else:
-            # Mode 3: Start from specified number
             next_number = starting_channel_number
 
         def get_auto_number():
@@ -3857,17 +3518,14 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
         logo_map = []
         profile_map = []
 
-        # Process streams in batches to avoid memory issues
         batch_size = 100
         processed = 0
 
         for i in range(0, total_streams, batch_size):
             batch_stream_ids = stream_ids[i:i + batch_size]
-            # Fetch streams and preserve the order from batch_stream_ids
             batch_streams_dict = {stream.id: stream for stream in Stream.objects.filter(id__in=batch_stream_ids)}
             batch_streams = [batch_streams_dict[stream_id] for stream_id in batch_stream_ids if stream_id in batch_streams_dict]
 
-            # Send progress update
             send_websocket_update('updates', 'update', {
                 'type': 'bulk_channel_creation_progress',
                 'task_id': task_id,
@@ -3883,31 +3541,22 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                     channel_group = stream.channel_group
                     stream_custom_props = stream.custom_properties or {}
 
-                    # Determine channel number based on starting_channel_number mode
                     channel_number = None
 
                     if starting_channel_number is None:
-                        # Mode 1: Use provider numbers when available (from stream_chno field)
                         if stream.stream_chno is not None:
                             channel_number = stream.stream_chno
 
-                    # For modes 2 and 3 (starting_channel_number == 0 or specific number),
-                    # ignore provider numbers and use sequential assignment
 
-                    # Get TVC guide station ID
                     tvc_guide_stationid = None
                     if "tvc-guide-stationid" in stream_custom_props:
                         tvc_guide_stationid = stream_custom_props["tvc-guide-stationid"]
 
-                    # Check if the determined/provider number is available
                     if channel_number is not None and channel_number in used_numbers:
-                        # Provider number is taken, use auto-assignment
                         channel_number = get_auto_number()
                     elif channel_number is not None:
-                        # Provider number is available, use it
                         used_numbers.add(channel_number)
                     else:
-                        # No provider number or ignoring provider numbers, use auto-assignment
                         channel_number = get_auto_number()
 
                     channel_data = {
@@ -3919,11 +3568,9 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                         "is_radio": stream.is_radio,
                     }
 
-                    # Only add channel_group_id if the stream has a channel group
                     if channel_group:
                         channel_data["channel_group_id"] = channel_group.id
 
-                    # Attempt to find existing EPGs with the same tvg-id
                     epgs = EPGData.objects.filter(tvg_id=stream.tvg_id)
                     if epgs:
                         channel_data["epg_data_id"] = epgs.first().id
@@ -3932,10 +3579,8 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                     channels_to_create.append(channel)
                     streams_map.append([stream.id])
 
-                    # Store profile IDs for this channel
                     profile_map.append(channel_profile_ids)
 
-                    # Handle logo - validate URL length to avoid PostgreSQL btree index errors
                     validated_logo_url = validate_logo_url(stream.logo_url) if stream.logo_url else None
                     if validated_logo_url:
                         logos_to_create.append(
@@ -3957,7 +3602,6 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                     })
                     processed += 1
 
-        # Create logos first
         if logos_to_create:
             send_websocket_update('updates', 'update', {
                 'type': 'bulk_channel_creation_progress',
@@ -3969,7 +3613,6 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
             })
             Logo.objects.bulk_create(logos_to_create, ignore_conflicts=True)
 
-        # Get logo objects for association
         channel_logos = {
             logo.url: logo
             for logo in Logo.objects.filter(
@@ -3977,7 +3620,6 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
             )
         }
 
-        # Create channels in database
         if channels_to_create:
             send_websocket_update('updates', 'update', {
                 'type': 'bulk_channel_creation_progress',
@@ -3991,7 +3633,6 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
             with transaction.atomic():
                 created_channels = Channel.objects.bulk_create(channels_to_create)
 
-                # Update channels with logos and create stream associations
                 update = []
                 channel_stream_associations = []
                 channel_profile_memberships = []
@@ -4003,21 +3644,13 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                         channel.logo = channel_logos[logo_url]
                         update.append(channel)
 
-                    # Create stream associations
                     for stream_id in stream_ids:
                         from apps.channels.models import ChannelStream
                         channel_stream_associations.append(
                             ChannelStream(channel=channel, stream_id=stream_id, order=0)
                         )
 
-                    # Handle channel profile membership
-                    # Semantics:
-                    # - None: add to ALL profiles (backward compatible default)
-                    # - Empty array []: add to NO profiles
-                    # - Sentinel [0] or 0 in array: add to ALL profiles (explicit)
-                    # - [1,2,...]: add to specified profile IDs only
                     if profile_ids is None:
-                        # Omitted -> add to all profiles (backward compatible)
                         all_profiles = ChannelProfile.objects.all()
                         channel_profile_memberships.extend([
                             ChannelProfileMembership(
@@ -4028,10 +3661,8 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                             for profile in all_profiles
                         ])
                     elif isinstance(profile_ids, list) and len(profile_ids) == 0:
-                        # Empty array -> add to no profiles
                         pass
                     elif isinstance(profile_ids, list) and 0 in profile_ids:
-                        # Sentinel 0 -> add to all profiles (explicit)
                         all_profiles = ChannelProfile.objects.all()
                         channel_profile_memberships.extend([
                             ChannelProfileMembership(
@@ -4042,7 +3673,6 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                             for profile in all_profiles
                         ])
                     else:
-                        # Specific profile IDs
                         try:
                             specific_profiles = ChannelProfile.objects.filter(id__in=profile_ids)
                             channel_profile_memberships.extend([
@@ -4059,24 +3689,19 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
                                 'error': f'Failed to add to profiles: {str(e)}'
                             })
 
-                # Bulk update channels with logos
                 if update:
                     Channel.objects.bulk_update(update, ["logo"])
 
-                # Bulk create channel-stream associations
                 if channel_stream_associations:
                     from apps.channels.models import ChannelStream
                     ChannelStream.objects.bulk_create(channel_stream_associations, ignore_conflicts=True)
 
-                # bulk_create skips ChannelStream post_save; one batched rollup.
                 from apps.channels.utils import rollup_catchup_for_channels
                 rollup_catchup_for_channels([c.id for c in created_channels])
 
-                # Bulk create profile memberships
                 if channel_profile_memberships:
                     ChannelProfileMembership.objects.bulk_create(channel_profile_memberships, ignore_conflicts=True)
 
-        # Send completion update
         send_websocket_update('updates', 'update', {
             'type': 'bulk_channel_creation_progress',
             'task_id': task_id,
@@ -4086,10 +3711,9 @@ def bulk_create_channels_from_streams(self, stream_ids, channel_profile_ids=None
             'message': f'Successfully created {len(created_channels)} channels',
             'created_count': len(created_channels),
             'error_count': len(errors),
-            'errors': errors[:10]  # Send first 10 errors only
+            'errors': errors[:10]
         })
 
-        # Send general channel update notification
         send_websocket_update('updates', 'update', {
             'type': 'channels_created',
             'count': len(created_channels)
@@ -4131,7 +3755,6 @@ def set_channels_names_from_epg(self, channel_ids):
     try:
         logger.info(f"Starting EPG name setting task for {total_channels} channels")
 
-        # Send initial progress
         send_websocket_update('updates', 'update', {
             'type': 'epg_name_setting_progress',
             'task_id': task_id,
@@ -4146,9 +3769,6 @@ def set_channels_names_from_epg(self, channel_ids):
             batch_ids = channel_ids[i:i + batch_size]
             batch_updates = []
 
-            # Get channels and their EPG data. A dummy source shares one placeholder
-            # EPGData row across all its channels, so copying from it would collapse
-            # every channel on that source onto the same value.
             channels = Channel.objects.filter(id__in=batch_ids).select_related(
                 'epg_data'
             ).exclude(epg_data__epg_source__source_type='dummy')
@@ -4164,11 +3784,9 @@ def set_channels_names_from_epg(self, channel_ids):
                     errors.append(f"Channel {channel.id}: {str(e)}")
                     logger.error(f"Error processing channel {channel.id}: {e}")
 
-            # Bulk update the batch
             if batch_updates:
                 Channel.objects.bulk_update(batch_updates, ['name'])
 
-            # Send progress update
             progress = min(i + batch_size, total_channels)
             send_websocket_update('updates', 'update', {
                 'type': 'epg_name_setting_progress',
@@ -4180,7 +3798,6 @@ def set_channels_names_from_epg(self, channel_ids):
                 'updated_count': updated_count
             })
 
-        # Send completion notification
         send_websocket_update('updates', 'update', {
             'type': 'epg_name_setting_progress',
             'task_id': task_id,
@@ -4346,7 +3963,6 @@ def set_channels_logos_from_epg(self, channel_ids=None, epg_source_id=None):
         else:
             raise ValueError("channel_ids or epg_source_id is required")
 
-        # Send completion notification
         send_websocket_update('updates', 'update', {
             'type': 'epg_logo_setting_progress',
             'task_id': task_id,
@@ -4398,7 +4014,6 @@ def set_channels_tvg_ids_from_epg(self, channel_ids):
     try:
         logger.info(f"Starting EPG TVG-ID setting task for {total_channels} channels")
 
-        # Send initial progress
         send_websocket_update('updates', 'update', {
             'type': 'epg_tvg_id_setting_progress',
             'task_id': task_id,
@@ -4413,9 +4028,6 @@ def set_channels_tvg_ids_from_epg(self, channel_ids):
             batch_ids = channel_ids[i:i + batch_size]
             batch_updates = []
 
-            # Get channels and their EPG data. A dummy source shares one placeholder
-            # EPGData row across all its channels, so copying from it would collapse
-            # every channel on that source onto the same value.
             channels = Channel.objects.filter(id__in=batch_ids).select_related(
                 'epg_data'
             ).exclude(epg_data__epg_source__source_type='dummy')
@@ -4431,11 +4043,9 @@ def set_channels_tvg_ids_from_epg(self, channel_ids):
                     errors.append(f"Channel {channel.id}: {str(e)}")
                     logger.error(f"Error processing channel {channel.id}: {e}")
 
-            # Bulk update the batch
             if batch_updates:
                 Channel.objects.bulk_update(batch_updates, ['tvg_id'])
 
-            # Send progress update
             progress = min(i + batch_size, total_channels)
             send_websocket_update('updates', 'update', {
                 'type': 'epg_tvg_id_setting_progress',
@@ -4447,7 +4057,6 @@ def set_channels_tvg_ids_from_epg(self, channel_ids):
                 'updated_count': updated_count
             })
 
-        # Send completion notification
         send_websocket_update('updates', 'update', {
             'type': 'epg_tvg_id_setting_progress',
             'task_id': task_id,

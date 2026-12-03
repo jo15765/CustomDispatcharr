@@ -115,7 +115,7 @@ describe('useVODLogosStore', () => {
       try {
         await result.current.fetchVODLogos();
       } catch (error) {
-        // Expected error
+
       }
     });
 
@@ -451,7 +451,7 @@ describe('useVODLogosStore', () => {
     const { result } = renderHook(() => useVODLogosStore());
 
     act(() => {
-      result.current._removeLogosFromState([1, 2, 3]); // Remove more than exist
+      result.current._removeLogosFromState([1, 2, 3]);
     });
 
     expect(result.current.totalCount).toBe(0);

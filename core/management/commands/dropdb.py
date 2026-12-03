@@ -16,7 +16,6 @@ class Command(BaseCommand):
         host = db_settings.get('HOST', 'localhost')
         port = db_settings.get('PORT', 5432)
 
-        # Read TLS parameters from Django OPTIONS (populated when POSTGRES_SSL=true)
         db_options = db_settings.get('OPTIONS', {})
         ssl_kwargs = {}
         for key in ('sslmode', 'sslrootcert', 'sslcert', 'sslkey'):
@@ -31,10 +30,8 @@ class Command(BaseCommand):
             self.stdout.write("Aborted. No changes made.")
             return
 
-        # Close Django's current connection to the target DB
         connection.close()
 
-        # For PostgreSQL, we need to connect to a different database (e.g. the maintenance database "postgres")
         maintenance_db = 'postgres'
         try:
             self.stdout.write("Connecting to maintenance database...")

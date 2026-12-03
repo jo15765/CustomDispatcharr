@@ -35,7 +35,7 @@ export default function PluginManifestMessages() {
       await API.dismissPluginManifestMessage(messageId);
       setMessages((current) => current.filter((message) => message.id !== messageId));
     } catch {
-      // The API layer presents the request failure; retain the message to retry.
+
     }
   };
 

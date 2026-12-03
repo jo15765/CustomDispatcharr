@@ -2,14 +2,12 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import StreamSettingsForm from '../StreamSettingsForm';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/warnings.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/userAgents.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/streamProfiles.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/outputProfiles.jsx', () => ({ default: vi.fn() }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../../constants.js', () => ({
   REGION_CHOICES: [
     { label: 'US', value: 'us' },
@@ -22,7 +20,6 @@ vi.mock('../../../../constants.js', () => ({
   ],
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   getChangedGroupSettings: vi.fn(),
   parseGroupSettings: vi.fn(),
@@ -35,10 +32,8 @@ vi.mock('../../../../utils/forms/settings/StreamSettingsFormUtils.js', () => ({
   getStreamSettingsFormValidation: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({ useForm: vi.fn() }));
 
-// ── ConfirmationDialog mock ────────────────────────────────────────────────────
 vi.mock('../../../ConfirmationDialog.jsx', () => ({
   default: ({
     opened,

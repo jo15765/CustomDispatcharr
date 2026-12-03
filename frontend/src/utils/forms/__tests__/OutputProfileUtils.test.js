@@ -1,7 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Mocks ──────────────────────────────────────────────────────────────────────
-
 vi.mock('../../../api', () => ({
   default: {
     addOutputProfile: vi.fn(),
@@ -13,8 +11,6 @@ const mockResolver = vi.fn();
 vi.mock('@hookform/resolvers/yup', () => ({
   yupResolver: vi.fn(() => mockResolver),
 }));
-
-// ── Imports after mocks ────────────────────────────────────────────────────────
 
 import API from '../../../api';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -28,15 +24,11 @@ import {
   getResolver,
 } from '../OutputProfileUtils';
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('OutputProfileUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(yupResolver).mockReturnValue(mockResolver);
   });
-
-  // ── Constants ──────────────────────────────────────────────────────────────
 
   describe('BUILT_IN_COMMANDS', () => {
     it('includes the ffmpeg entry', () => {
@@ -61,15 +53,13 @@ describe('OutputProfileUtils', () => {
     });
   });
 
-  // ── toCommandSelection ─────────────────────────────────────────────────────
-
   describe('toCommandSelection', () => {
     it('returns the command value when it matches a non-custom built-in', () => {
       expect(toCommandSelection('ffmpeg')).toBe('ffmpeg');
     });
 
     it('returns "__custom__" when command is "__custom__"', () => {
-      // __custom__ is in BUILT_IN_COMMANDS but excluded by the o.value !== '__custom__' guard
+
       expect(toCommandSelection('__custom__')).toBe('__custom__');
     });
 
@@ -85,8 +75,6 @@ describe('OutputProfileUtils', () => {
       expect(toCommandSelection(undefined)).toBe('__custom__');
     });
   });
-
-  // ── schema ─────────────────────────────────────────────────────────────────
 
   describe('schema', () => {
     it('validates a fully populated object', async () => {
@@ -134,8 +122,6 @@ describe('OutputProfileUtils', () => {
     });
   });
 
-  // ── addOutputProfile ───────────────────────────────────────────────────────
-
   describe('addOutputProfile', () => {
     it('calls API.addOutputProfile with the provided values', async () => {
       const values = { name: 'New Profile', command: 'ffmpeg', parameters: '' };
@@ -166,8 +152,6 @@ describe('OutputProfileUtils', () => {
     });
   });
 
-  // ── updateOutputProfile ────────────────────────────────────────────────────
-
   describe('updateOutputProfile', () => {
     it('calls API.updateOutputProfile with the provided values', async () => {
       const values = { id: 1, name: 'Updated Profile', command: 'ffmpeg' };
@@ -196,8 +180,6 @@ describe('OutputProfileUtils', () => {
       await expect(updateOutputProfile({})).rejects.toThrow('Update failed');
     });
   });
-
-  // ── getResolver ────────────────────────────────────────────────────────────
 
   describe('getResolver', () => {
     it('returns the result of yupResolver called with schema', () => {

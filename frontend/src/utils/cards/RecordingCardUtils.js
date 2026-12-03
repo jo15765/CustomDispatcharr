@@ -5,15 +5,15 @@ import { formatSeasonEpisode } from '../guideUtils.js';
 import { buildLiveStreamUrl } from '../components/FloatingVideoUtils.js';
 
 export const removeRecording = (id) => {
-  // Optimistically remove immediately from UI
+
   try {
     useChannelsStore.getState().removeRecording(id);
   } catch (error) {
     console.error('Failed to optimistically remove recording', error);
   }
-  // Fire-and-forget server delete; websocket will keep others in sync
+
   API.deleteRecording(id).catch(() => {
-    // On failure, fallback to refetch to restore state
+
     try {
       useChannelsStore.getState().fetchRecordings();
     } catch (error) {
@@ -22,10 +22,6 @@ export const removeRecording = (id) => {
   });
 };
 
-/**
- * Resolve the channel logo cache URL from either a full channel object
- * (has logo.cache_url) or a summary object (has logo_id integer).
- */
 export const getChannelLogoUrl = (channel) => {
   if (!channel) return null;
   let url = channel.logo_id

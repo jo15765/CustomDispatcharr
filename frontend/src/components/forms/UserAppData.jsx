@@ -52,7 +52,7 @@ const UserAppData = ({ userId, username, onClearAllChange }) => {
       const data = await API.getUserAppData(userId);
       setSummary(data || { apps: [], total_bytes: 0, limits: null });
     } catch {
-      // API shows notifications; do not pretend the user has an empty store.
+
       setLoadError(true);
       setSummary(null);
     } finally {
@@ -79,7 +79,7 @@ const UserAppData = ({ userId, username, onClearAllChange }) => {
         setConfirm(null);
         await load();
       } catch {
-        // API shows notifications
+
       } finally {
         setClearing(false);
       }
@@ -219,8 +219,7 @@ const UserAppData = ({ userId, username, onClearAllChange }) => {
     if (!onClearAllChange) {
       return undefined;
     }
-    // An object, not a bare function: the parent stores this with setState,
-    // which would treat a function as an updater and call it immediately.
+
     onClearAllChange(canClearAll ? { clear: () => requestClear(null) } : null);
     return () => onClearAllChange(null);
   }, [canClearAll, onClearAllChange, requestClear]);

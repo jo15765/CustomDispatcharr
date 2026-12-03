@@ -18,9 +18,6 @@ from apps.m3u.models import M3UAccount
 from apps.m3u.tasks import sync_auto_channels
 
 
-# Diverse names: distinct word-prefixes (collision-resistant), with quality
-# tags, brackets, pipes, ampersands, extra whitespace, underscores, dots, CJK,
-# and emoji, to exercise anchors, classes, boundaries, and Unicode handling.
 NAMES = [
     "Alpha Channel 11",
     "Bravo Sports HD",
@@ -36,45 +33,34 @@ NAMES = [
     "Lima.dot.name",
 ]
 
-# (find, replace) pairs spanning common user strategies and edge cases.
 STRATEGIES = [
-    # --- capture groups ---
     (r"(.+) Channel (\d+)", r"$1 #$2"),
     (r"(\w+) (\w+)", r"$2 $1"),
     (r"(.+)", r"$1 - $1"),
     (r"(.+)", r"[$1]"),
     (r"(.+) (\d+)$", r"$2 $1"),
-    # --- strip / delete ---
     (r" (HD|FHD|4K|SD)\b", r""),
     (r"\s+", r" "),
     (r"[\[\(].*?[\]\)]", r""),
     (r"\d+", r""),
     (r"[_.]", r" "),
-    # --- anchors / inserts ---
     (r"^", r"NEW "),
     (r"$", r" LIVE"),
     (r"^(\w+)", r"<$1>"),
-    # --- char classes / Unicode (divergence hunters) ---
     (r"\w+", r"W"),
     (r"\b\w", r"_"),
     (r"[A-Z]", r"*"),
     (r"\s", r"_"),
     (r"[^\x00-\x7F]+", r"?"),
-    # --- non-capturing / lookaround / in-pattern backref ---
     (r"(?:Channel|Movie|News) ", r""),
     (r"(\w)\1", r"$1"),
     (r"\w+(?= )", r"X"),
     (r"(?<=\d)\d", r"#"),
-    # --- literal $ and odd replacements ---
     (r" ", r" $ "),
     (r"o", r"0"),
-    # --- invalid group references (rejected by both engines) ---
     (r"(.+)", r"$2"),
     (r"(.+)", r"$10"),
-    # --- rename that expands past Channel.name's column length ---
     (r"(.+)", r"$1" * 40),
-    # --- regex-module syntax: quantified anchor, JS-style and duplicate
-    #     named groups (these transform; both paths use the regex module) ---
     (r"^*", r"$"),
     (r"(?<season>\d+)", r"S$1"),
     (r"(?P<n>x)(?P<n>y)", r"z"),
@@ -132,7 +118,6 @@ class RenamePreviewParityTests(TestCase):
                 last_seen=timezone.now(),
             )
 
-        # --- live rename via sync ---
         result = self._sync()
         if result.get("status") != "ok":
             return [f"[{find!r} -> {replace!r}] sync status={result.get('status')}"]
@@ -145,7 +130,6 @@ class RenamePreviewParityTests(TestCase):
         ).select_related("channel", "stream")
         sync_map = {row.stream.name: row.channel.name for row in cs_rows}
 
-        # --- preview endpoint ---
         response = self.client_api.get(
             "/api/channels/streams/regex-preview/",
             {
@@ -158,7 +142,6 @@ class RenamePreviewParityTests(TestCase):
         if response.status_code != 200:
             return [f"[{find!r} -> {replace!r}] preview HTTP {response.status_code}"]
         data = response.data
-        # When the preview reports find_error it predicts no rename at all.
         preview_map = {name: name for name in NAMES}
         if "find_error" not in data:
             for m in data.get("find_matches", []):
@@ -195,10 +178,6 @@ class RenamePreviewParityTests(TestCase):
         )
 
     def test_overlong_rename_is_bounded_not_aborting_sync(self):
-        # A rename that expands past Channel.name's column length must not
-        # abort the bulk_create sync. Both sync and preview cap at the column
-        # length so the channel is created (truncated) and the preview shows
-        # the same bounded name.
         max_len = Channel._meta.get_field("name").max_length
         mismatches = self._run_case("OverlongG", r"(.+)", "$1" * 40)
         self.assertEqual(mismatches, [], "\n".join(mismatches))

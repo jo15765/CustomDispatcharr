@@ -9,7 +9,6 @@ import { usePluginStore } from '../../store/plugins';
 import { copyToClipboard } from '../../utils';
 import { USER_LEVELS } from '../../constants';
 
-// Mock stores
 vi.mock('../../store/channels');
 vi.mock('../../store/settings');
 vi.mock('../../store/auth');
@@ -28,8 +27,6 @@ vi.mock('../AboutModal', () => ({
   default: () => null,
 }));
 
-// Mock lucide-react icons: spread actual module so settingsNav icons are available,
-// override specific ones with testid-bearing stubs for assertions.
 vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -71,7 +68,6 @@ vi.mock('lucide-react', async (importOriginal) => {
   };
 });
 
-// Mock UserForm component
 vi.mock('../forms/User', () => ({
   default: ({ isOpen, onClose, user }) =>
     isOpen ? (
@@ -233,7 +229,6 @@ describe('Sidebar', () => {
       expect(screen.getByText('Plugins')).toBeInTheDocument();
       expect(screen.getByText('My Plugins')).toBeInTheDocument();
 
-      // Expand System group to access Users
       const systemButton = screen.getByText('System');
       fireEvent.click(systemButton);
 
@@ -261,7 +256,6 @@ describe('Sidebar', () => {
     it('opens and renders its sections when the Settings row is clicked', async () => {
       renderSidebar();
 
-      // Settings is nested under the System group for admin users.
       fireEvent.click(screen.getByText('System'));
       await waitFor(() => {
         expect(screen.getByText('Settings')).toBeInTheDocument();
@@ -269,8 +263,6 @@ describe('Sidebar', () => {
 
       fireEvent.click(screen.getByText('Settings'));
 
-      // Use a section unique to the sub-panel to avoid colliding with
-      // primary-panel group headings like 'System' or 'DVR'.
       await waitFor(() => {
         expect(screen.getByText('Backup & Restore')).toBeInTheDocument();
       });
@@ -300,7 +292,7 @@ describe('Sidebar', () => {
       expect(screen.getByText('VODs')).toBeInTheDocument();
       expect(screen.getByText('TV Guide')).toBeInTheDocument();
       expect(screen.getByText('Settings')).toBeInTheDocument();
-      // DVR view and VOD default on for standard users with no custom_properties.
+
       expect(screen.getByText('DVR')).toBeInTheDocument();
 
       expect(screen.queryByText('M3U & EPG Manager')).not.toBeInTheDocument();

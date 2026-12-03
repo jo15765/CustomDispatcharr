@@ -85,7 +85,6 @@ class SchedulesDirectSourceMixin:
         reset_at_str = cp.get('sd_changes_reset_at')
         reset_at = parse_datetime(reset_at_str) if reset_at_str else None
 
-        # If we have a reset timestamp and it has passed, clear the lockout
         if changes_remaining == 0 and reset_at:
             if timezone.now() >= reset_at:
                 cp = source.custom_properties or {}
@@ -203,7 +202,6 @@ class SchedulesDirectSourceMixin:
             if not lineup_id:
                 return Response({"error": "lineup field is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Honor a known daily change lockout without calling SD again.
             if self._get_sd_changes_remaining(source) == 0:
                 return Response({
                     "error": "daily_limit_reached",
@@ -260,7 +258,6 @@ class SchedulesDirectSourceMixin:
 
                 resp.raise_for_status()
 
-                # Persist changesRemaining to custom_properties
                 changes_remaining = sd_data.get('changesRemaining')
                 if changes_remaining is not None:
                     self._save_sd_changes_remaining(source, changes_remaining)
@@ -270,7 +267,6 @@ class SchedulesDirectSourceMixin:
                     f"changesRemaining: {changes_remaining}"
                 )
 
-                # Re-fetch stations so the new lineup's stations are available for matching
                 from apps.epg.tasks import fetch_schedules_direct_stations
                 fetch_schedules_direct_stations.delay(source.id)
 
@@ -334,7 +330,6 @@ class SchedulesDirectSourceMixin:
                         }, status=status.HTTP_200_OK)
                 resp.raise_for_status()
                 sd_data = resp.json()
-                # SD returns changesRemaining on deletes — persist it
                 changes_remaining = sd_data.get('changesRemaining')
                 if changes_remaining is not None:
                     self._save_sd_changes_remaining(source, changes_remaining)
@@ -418,9 +413,6 @@ class SchedulesDirectSourceMixin:
                 {"error": f"Failed to search headends: {str(e)}"},
                 status=status.HTTP_502_BAD_GATEWAY
             )
-# ─────────────────────────────
-# 2) Program API (CRUD)
-# ─────────────────────────────
 
 
 class SchedulesDirectPosterMixin:
@@ -448,11 +440,6 @@ class SchedulesDirectPosterMixin:
         if not source or source.source_type != 'schedules_direct':
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        # A stale v means this program's artwork changed. Serving the new image
-        # here would let nginx store it under the old hash (the shared cache
-        # key, see sd_poster_cache_key in docker/nginx.conf), so redirect to
-        # the current URL instead. nginx only stores 200s, so the 302 is not
-        # cached, and it needs no Schedules Direct call.
         requested_v = request.query_params.get('v')
         if requested_v and requested_v != sd_poster_cache_bust(poster_sd_url):
             redirect = HttpResponseRedirect(
@@ -461,7 +448,6 @@ class SchedulesDirectPosterMixin:
             redirect['Cache-Control'] = 'no-store'
             return redirect
 
-        # Persisted lockout (shared across workers) until next midnight UTC.
         limit_active, limit_reason = sd_image_limit_active(source)
         if limit_active:
             self._sd_poster_error_cache[source.id] = {
@@ -477,9 +463,6 @@ class SchedulesDirectPosterMixin:
             sd_auth_lockout_active(source)
         )
         if auth_lockout_active:
-            # Rely on the persisted lockout only. Do not seed the process-local
-            # poster error cache here: that cache outlives credential changes and
-            # cooldown expiry and would keep returning 503 afterward.
             return Response(
                 {'error': auth_lockout_reason},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -499,8 +482,6 @@ class SchedulesDirectPosterMixin:
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if not auth.ok:
-            # Lockout codes are persisted by sd_obtain_token. Other failures
-            # use a short process-local cache so workers do not hammer /token.
             if not auth.lockout:
                 self._sd_poster_error_cache[source.id] = {
                     'until': time.time() + (3600 if auth.code else 300),
@@ -536,7 +517,6 @@ class SchedulesDirectPosterMixin:
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # SD documents 5002/5003 as HTTP 200 + JSON. Also accept 4xx.
             if err_code in SD_IMAGE_LIMIT_CODES:
                 sd_save_image_limit_lockout(source, err_code)
                 self._sd_poster_error_cache[source.id] = {
@@ -547,9 +527,6 @@ class SchedulesDirectPosterMixin:
                 }
                 return Response(status=status.HTTP_429_TOO_MANY_REQUESTS)
 
-            # Only blacklist on explicit IMAGE_NOT_FOUND (5000). Bare HTTP 404 can
-            # be a transient CDN/S3 miss for ephemeral URIs and must not permanently
-            # clear sd_icon (SD docs: code 5000 + HTTP 404).
             if err_code == SD_CODE_IMAGE_NOT_FOUND:
                 sd_mark_icon_missing(program)
                 return Response(status=status.HTTP_404_NOT_FOUND)
@@ -558,15 +535,12 @@ class SchedulesDirectPosterMixin:
                 return Response(status=status.HTTP_404_NOT_FOUND)
 
             if img_resp.status_code in (401, 403):
-                # Clear already happened inside sd_authorized_request; seed a short
-                # process cache only when the fresh-token retry still failed.
                 self._sd_poster_error_cache[source.id] = {
                     'until': time.time() + 3600,
                     'reason': f'SD returned {img_resp.status_code}',
                 }
                 return Response(status=status.HTTP_502_BAD_GATEWAY)
 
-            # JSON error body (even on HTTP 200) is never a valid image.
             if err_data is not None and err_code not in (None, 0):
                 logger.warning(
                     "SD poster proxy: unexpected JSON error code %s for program %s",

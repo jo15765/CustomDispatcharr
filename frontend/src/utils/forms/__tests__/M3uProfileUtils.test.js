@@ -27,7 +27,6 @@ vi.mock('../../../api.js', () => ({
 
 import API from '../../../api.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeM3U = (overrides = {}) => ({
   id: 'm3u-1',
   name: 'My Playlist',
@@ -43,8 +42,6 @@ describe('M3uProfileUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── updateM3UProfile ───────────────────────────────────────────────────────
 
   describe('updateM3UProfile', () => {
     it('calls API.updateM3UProfile with the m3u id and submitValues', async () => {
@@ -112,8 +109,6 @@ describe('M3uProfileUtils', () => {
     });
   });
 
-  // ── addM3UProfile ──────────────────────────────────────────────────────────
-
   describe('addM3UProfile', () => {
     it('calls API.addM3UProfile with the m3u id and submitValues', async () => {
       vi.mocked(API.addM3UProfile).mockResolvedValue(undefined);
@@ -171,8 +166,6 @@ describe('M3uProfileUtils', () => {
       expect(result).toBeUndefined();
     });
   });
-
-  // ── deleteM3UProfile ───────────────────────────────────────────────────────
 
   describe('deleteM3UProfile', () => {
     it('calls API.deleteM3UProfile with the playlist id and profile id', async () => {
@@ -238,8 +231,6 @@ describe('M3uProfileUtils', () => {
     });
   });
 
-  // ── getDetectedMode ───────────────────────────────────────────────────────
-
   describe('getDetectedMode', () => {
     it('returns storedMode when provided', () => {
       expect(getDetectedMode('advanced', null, null)).toBe('advanced');
@@ -269,8 +260,6 @@ describe('M3uProfileUtils', () => {
     });
   });
 
-  // ── applyRegex ───────────────────────────────────────────────────────────
-
   describe('applyRegex', () => {
     it('returns input when pattern is empty', () => {
       expect(applyRegex('hello world', '', 'X')).toBe('hello world');
@@ -293,8 +282,6 @@ describe('M3uProfileUtils', () => {
       expect(applyRegex('foo/bar', '(foo)', 'baz')).toBe('baz/bar');
     });
   });
-
-  // ── buildProfileSchema ─────────────────────────────────────────────────
 
   describe('buildProfileSchema', () => {
     it('requires search_pattern and replace_pattern when not default and not XC', async () => {
@@ -339,8 +326,6 @@ describe('M3uProfileUtils', () => {
     });
   });
 
-  // ── fetchFirstStreamUrl ─────────────────────────────────────────────────
-
   describe('fetchFirstStreamUrl', () => {
     beforeEach(() => vi.clearAllMocks());
 
@@ -368,8 +353,6 @@ describe('M3uProfileUtils', () => {
       expect(url).toBeNull();
     });
   });
-
-  // ── validateXcSimple ─────────────────────────────────────────────────
 
   describe('validateXcSimple', () => {
     it('returns errors when both fields are empty', () => {
@@ -401,8 +384,6 @@ describe('M3uProfileUtils', () => {
       expect(errs.newPassword).toBe('New password is required');
     });
   });
-
-  // ── prepareExpDate ─────────────────────────────────────────────────
 
   describe('prepareExpDate', () => {
     it('returns undefined when isXC is true', () => {
@@ -468,8 +449,6 @@ describe('M3uProfileUtils', () => {
     });
   });
 
-  // ── applyXcSimplePatterns ───────────────────────────────────────────────
-
   describe('applyXcSimplePatterns', () => {
     it('sets search_pattern and replace_pattern from m3u credentials and new credentials', () => {
       const m3u = { username: 'oldUser', password: 'oldPass' };
@@ -497,8 +476,6 @@ describe('M3uProfileUtils', () => {
       expect(result.replace_pattern).toBe('newUser/newPass');
     });
   });
-
-  // ── buildSubmitValues ─────────────────────────────────────────────────
 
   describe('buildSubmitValues', () => {
     const baseValues = {
@@ -568,8 +545,6 @@ describe('M3uProfileUtils', () => {
       expect(result.custom_properties.notes).toBe('');
     });
   });
-
-  // ── splitByPattern ─────────────────────────────────────────────────────────
 
   describe('splitByPattern', () => {
     it('returns null when pattern is empty', () => {
@@ -646,12 +621,12 @@ describe('M3uProfileUtils', () => {
 
     it('handles case-insensitive flag in pattern', () => {
       const result = splitByPattern('Hello World', '(?i)hello');
-      // invalid flag combo — regex throws — should return null
+
       expect(result).toBeNull();
     });
 
     it('does not loop infinitely on zero-length matches', () => {
-      // zero-length match: pattern matches between every character
+
       const result = splitByPattern('abc', 'x*');
       expect(Array.isArray(result)).toBe(true);
     });

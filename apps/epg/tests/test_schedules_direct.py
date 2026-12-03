@@ -36,9 +36,6 @@ from apps.epg.tasks import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Model tests
-# ---------------------------------------------------------------------------
 
 class EPGSourceUsernameFieldTests(TestCase):
     """EPGSource.username must exist, be nullable, and carry help text."""
@@ -66,9 +63,6 @@ class EPGSourceUsernameFieldTests(TestCase):
         self.assertIn('Schedules Direct', field.help_text)
 
 
-# ---------------------------------------------------------------------------
-# Serializer tests
-# ---------------------------------------------------------------------------
 
 class EPGSourceSerializerSDTests(TestCase):
     """EPGSourceSerializer must include the username field."""
@@ -94,9 +88,6 @@ class EPGSourceSerializerSDTests(TestCase):
         self.assertNotIn('password', data)
 
 
-# ---------------------------------------------------------------------------
-# fetch_schedules_direct tests
-# ---------------------------------------------------------------------------
 
 class FetchSchedulesDirectCredentialTests(TestCase):
     """fetch_schedules_direct must reject sources missing credentials."""
@@ -141,7 +132,6 @@ class FetchSchedulesDirectAuthTests(TestCase):
         plaintext = 'mysecretpassword'
         expected_hash = hashlib.sha1(plaintext.encode('utf-8')).hexdigest()
 
-        # Auth succeeds, status check returns empty data, lineups returns empty
         mock_post.return_value = MagicMock(
             status_code=200,
             json=MagicMock(return_value={'code': 0, 'token': 'tok123'}),
@@ -162,7 +152,6 @@ class FetchSchedulesDirectAuthTests(TestCase):
         with patch('apps.epg.sd_tasks.send_epg_update'):
             fetch_schedules_direct(source)
 
-        # Verify the POST was called and the body contained the hash
         self.assertTrue(mock_post.called)
         call_kwargs = mock_post.call_args
         posted_json = call_kwargs[1].get('json') or call_kwargs[0][1]
@@ -370,7 +359,6 @@ class SDAuthCredentialLockoutTests(TestCase):
         source.refresh_from_db()
         self.assertTrue((source.custom_properties or {}).get('sd_auth_lockout'))
 
-        # Second call must not hit /token.
         mock_post.reset_mock()
         token, error = view._sd_authenticate(source)
         self.assertIsNone(token)
@@ -489,7 +477,6 @@ class FetchSchedulesDirectAuthCodeTests(TestCase):
         self.assertEqual(source.status, EPGSource.STATUS_ERROR)
         self.assertIn('not retrying', source.last_message.lower())
 
-        # Changing credentials clears the fingerprint lockout and allows /token.
         source.password = 'newpass'
         source.save(update_fields=['password'])
         mock_post.return_value = MagicMock(
@@ -557,7 +544,7 @@ class FetchSchedulesDirectAuthCodeTests(TestCase):
         )
 
         with patch('apps.epg.sd_tasks.send_epg_update'):
-            fetch_schedules_direct(source)  # Must not raise
+            fetch_schedules_direct(source)
 
         source.refresh_from_db()
         self.assertEqual(source.status, EPGSource.STATUS_ERROR)
@@ -600,7 +587,6 @@ class FetchSchedulesDirectSystemStatusTests(TestCase):
         return source, request, update
 
     def test_blank_and_online_statuses_continue_to_lineups(self):
-        # Includes the observed empty-string shape plus documented objects.
         payloads = [
             {'systemStatus': ['']},
             {'systemStatus': ['Online']},
@@ -709,9 +695,6 @@ class FetchSchedulesDirectStationsOnlyTests(TestCase):
         self.assertEqual(complete_call[1]['channels_count'], 1)
 
 
-# ---------------------------------------------------------------------------
-# Schedule MD5 delta, backfill, and cache tests
-# ---------------------------------------------------------------------------
 
 class SDScheduleMd5DeltaTests(TestCase):
     """Pure-function tests for schedule MD5 comparison."""
@@ -1463,9 +1446,6 @@ class SDScheduleDeltaIntegrationTests(TestCase):
         self.assertEqual(repeat_props.get('categories'), ['Sports', 'Football'])
 
 
-# ---------------------------------------------------------------------------
-# Batch request retry/backoff and failure handling
-# ---------------------------------------------------------------------------
 
 class SDBatchFailureHandlingTests(TestCase):
     """
@@ -1572,7 +1552,7 @@ class SDBatchFailureHandlingTests(TestCase):
         fetch_schedules_direct(source, force=True)
 
         md5_calls = [c for c in mock_post.call_args_list if c[0][0].endswith('/schedules/md5')]
-        self.assertEqual(len(md5_calls), 3)  # retried twice, then gave up
+        self.assertEqual(len(md5_calls), 3)
 
         source.refresh_from_db()
         self.assertEqual(source.status, EPGSource.STATUS_ERROR)
@@ -1804,9 +1784,6 @@ class SDBatchFailureHandlingTests(TestCase):
         )
 
 
-# ---------------------------------------------------------------------------
-# parse_schedules_direct_time tests
-# ---------------------------------------------------------------------------
 
 class ParseSchedulesDirectTimeTests(TestCase):
     """parse_schedules_direct_time must parse SD ISO timestamps to UTC-aware datetimes."""
@@ -1823,7 +1800,6 @@ class ParseSchedulesDirectTimeTests(TestCase):
     def test_result_is_utc_aware(self):
         from apps.epg.tasks import parse_schedules_direct_time
         result = parse_schedules_direct_time('2026-01-01T00:00:00Z')
-        # Should be timezone-aware
         self.assertIsNotNone(result.tzinfo)
 
     def test_raises_on_invalid_format(self):
@@ -1832,9 +1808,6 @@ class ParseSchedulesDirectTimeTests(TestCase):
             parse_schedules_direct_time('not-a-timestamp')
 
 
-# ---------------------------------------------------------------------------
-# dispatch_program_refresh_for_epg_ids tests
-# ---------------------------------------------------------------------------
 
 class SDDispatchProgramRefreshTests(TestCase):
     """Bulk SD assignment should batch guide fetches above the threshold."""
@@ -2061,9 +2034,6 @@ class SDGuideFetchCoordinationTests(TestCase):
         mock_acquire.assert_called_once_with('parse_epg_programs', epg.id)
 
 
-# ---------------------------------------------------------------------------
-# Signal tests
-# ---------------------------------------------------------------------------
 
 class SDSingleEpgFetchTests(TestCase):
     """Per-channel SD guide fetch on map (epg_id_only path)."""
@@ -2249,9 +2219,6 @@ class SDSourceSignalTests(TestCase):
         mock_parse.delay.assert_called_once_with(epg_data.id)
 
 
-# ---------------------------------------------------------------------------
-# Poster selection tests
-# ---------------------------------------------------------------------------
 
 class SDPosterNeedsQueryTests(TestCase):
     """Programs needing artwork must not be dropped by JSON NULL NOT quirks."""
@@ -2472,16 +2439,12 @@ class SDPosterSelectionTests(TestCase):
                 'primary': 'true',
             },
         ]
-        # square_iconic has no 1x1 images; should pick SD primary before portrait iconic fallback
         self.assertEqual(
             _sd_pick_poster_url(images, 'square_iconic'),
             'assets/landscape_primary.jpg',
         )
 
 
-# ---------------------------------------------------------------------------
-# SD helpers and poster proxy error handling
-# ---------------------------------------------------------------------------
 
 class SDUtilsTests(TestCase):
     """Unit tests for apps.epg.sd_utils helpers."""
@@ -2585,7 +2548,6 @@ class SDUtilsTests(TestCase):
         source_id = 4243
         user, password = 'sduser', 'sdpass'
         sd_clear_cached_token(source_id)
-        # Within skew window: set should refuse or get should miss.
         self.assertFalse(
             sd_set_cached_token(
                 source_id, 'tok-soon', time.time() + 30,
@@ -2617,7 +2579,6 @@ class SDUtilsTests(TestCase):
         self.assertIsNone(
             sd_get_cached_token(source_id, 'account-b', 'pass-a')
         )
-        # Mismatch clears the stale entry so account B cannot resurrect it.
         self.assertIsNone(
             sd_get_cached_token(source_id, 'account-a', 'pass-a')
         )
@@ -3196,7 +3157,6 @@ class SDPosterNginxKeyContractTests(SimpleTestCase):
             _NGINX_CONF.read_text(),
         )
         self.assertIsNotNone(match, 'sd_poster_cache_key map not found')
-        # nginx (PCRE) writes named groups as (?<name>...); Python needs (?P<name>...).
         return re.compile(match.group('rx').replace('(?<', '(?P<'))
 
     def test_emitted_query_shares_key_by_hash(self):

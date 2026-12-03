@@ -2,11 +2,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import M3UProfiles from '../M3UProfiles';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/M3uProfileUtils.js', () => ({
   deleteM3UProfile: vi.fn(),
   updateM3UProfile: vi.fn(),
@@ -18,7 +16,6 @@ vi.mock('../../../utils/forms/M3uProfilesUtils.js', () => ({
   profileSortComparator: vi.fn(),
 }));
 
-// ── Sub-component mocks ────────────────────────────────────────────────────────
 vi.mock('../M3UProfile', () => ({
   default: ({ isOpen, onClose, profile }) =>
     isOpen ? (
@@ -63,14 +60,12 @@ vi.mock('../../ConfirmationDialog', () => ({
     ) : null,
 }));
 
-// ── lucide-react mocks ─────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Info: () => <svg data-testid="icon-info" />,
   SquareMinus: () => <svg data-testid="icon-square-minus" />,
   SquarePen: () => <svg data-testid="icon-square-pen" />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -150,15 +145,11 @@ vi.mock('@mantine/core', () => ({
   useMantineTheme: () => ({ tailwind: { yellow: 3, red: 6 } }),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import usePlaylistsStore from '../../../store/playlists';
 import useWarningsStore from '../../../store/warnings';
 import * as M3uProfileUtils from '../../../utils/forms/M3uProfileUtils.js';
 import * as M3uProfilesUtils from '../../../utils/forms/M3uProfilesUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeProfile = (overrides = {}) => ({
   id: 1,
   name: 'Test Profile',
@@ -198,8 +189,6 @@ const setupStores = ({
   return { fetchPlaylist, suppressWarning, isWarningSuppressed };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('M3UProfiles', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -215,8 +204,6 @@ describe('M3UProfiles', () => {
     );
   });
 
-  // ── Guard conditions ───────────────────────────────────────────────────────
-
   describe('guard conditions', () => {
     it('does not render modal when isOpen is false', () => {
       setupStores();
@@ -230,8 +217,6 @@ describe('M3UProfiles', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true with a valid playlist', () => {
@@ -311,8 +296,6 @@ describe('M3UProfiles', () => {
     });
   });
 
-  // ── Close behaviour ────────────────────────────────────────────────────────
-
   describe('close behaviour', () => {
     it('calls onClose when modal X is clicked', () => {
       const onClose = vi.fn();
@@ -322,8 +305,6 @@ describe('M3UProfiles', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Add Profile ────────────────────────────────────────────────────────────
 
   describe('add profile', () => {
     it('opens M3UProfile modal when Add Profile is clicked', () => {
@@ -349,8 +330,6 @@ describe('M3UProfiles', () => {
     });
   });
 
-  // ── Edit Profile ───────────────────────────────────────────────────────────
-
   describe('edit profile', () => {
     it('opens M3UProfile modal with the correct profile when edit is clicked', () => {
       const profiles = { 1: [makeProfile({ id: 42 })] };
@@ -373,8 +352,6 @@ describe('M3UProfiles', () => {
       expect(screen.queryByTestId('m3u-profile-modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Account Info ───────────────────────────────────────────────────────────
 
   describe('account info', () => {
     it('opens AccountInfoModal when info icon is clicked', () => {
@@ -406,8 +383,6 @@ describe('M3UProfiles', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Delete profile ─────────────────────────────────────────────────────────
 
   describe('delete profile', () => {
     it('shows ConfirmationDialog when delete icon is clicked and warning not suppressed', () => {
@@ -500,8 +475,6 @@ describe('M3UProfiles', () => {
     });
   });
 
-  // ── Max streams / Switch ───────────────────────────────────────────────────
-
   describe('profile-level controls', () => {
     it('renders NumberInput for max_streams on a profile card', () => {
       const profiles = { 1: [makeProfile({ max_streams: 3 })] };
@@ -521,8 +494,6 @@ describe('M3UProfiles', () => {
       });
     });
   });
-
-  // ── Expiration / expired styling ───────────────────────────────────────────
 
   describe('expiration display', () => {
     it('applies expired styling when isAccountExpired returns true', () => {
@@ -544,8 +515,6 @@ describe('M3UProfiles', () => {
       expect(badge.dataset.color).toBe('red');
     });
   });
-
-  // ── Warning suppression ────────────────────────────────────────────────────
 
   describe('warning suppression', () => {
     it('calls suppressWarning when user confirms and suppression is selected', async () => {

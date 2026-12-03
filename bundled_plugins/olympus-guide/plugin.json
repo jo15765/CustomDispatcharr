@@ -1,0 +1,337 @@
+{
+  "manifest_version": 2,
+  "name": "Olympus Guide",
+  "version": "1.1.0",
+  "description": "Clean channel and group names, hide provider countries, and fill empty guides from the channel name. Revert puts the provider names back.",
+  "author": "Olympus IPTV",
+  "capabilities": [
+    "background_tasks"
+  ],
+  "fields": [
+    {
+      "id": "intro",
+      "label": "How to use this",
+      "type": "info",
+      "description": "Choose a tab, change that part, then Save. Preview, Apply, and Revert use the saved settings."
+    },
+    {
+      "id": "sec_playlists",
+      "label": "Playlists",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "account_ids",
+      "label": "Playlists to edit",
+      "type": "multiselect",
+      "section": "sec_playlists",
+      "default": [],
+      "options": [],
+      "help_text": "Enable the plugin and reload plugins if this list is empty. Apply only touches channels from the playlists you select."
+    },
+    {
+      "id": "reapply_on_refresh",
+      "label": "Reapply after each playlist refresh",
+      "type": "boolean",
+      "section": "sec_playlists",
+      "default": false,
+      "help_text": "Run the saved rules again when Dispatcharr finishes an M3U refresh, so new channels pick up the same names and groups. Revert turns this off. A refresh after Revert does not put the edits back. Press Apply when you want that again."
+    },
+    {
+      "id": "sec_names",
+      "label": "Channel names",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "names_enabled",
+      "label": "Clean channel names",
+      "type": "boolean",
+      "section": "sec_names",
+      "default": false,
+      "help_text": "Turn this on to use the name options below. Leave it off and those boxes are ignored."
+    },
+    {
+      "id": "auto_clean",
+      "label": "Remove the group prefix, channel number, and quality tag",
+      "type": "boolean",
+      "section": "sec_names",
+      "default": false,
+      "help_text": "Sports | 104: ESPN HD becomes ESPN. The group name has to sit at the front, followed by | or :. HD, FHD, SD, 4K, and UHD are removed from the end."
+    },
+    {
+      "id": "prefixes",
+      "label": "Prefixes to remove",
+      "type": "text",
+      "section": "sec_names",
+      "default": "",
+      "rows": 4,
+      "placeholder": "US:\nPlex:",
+      "help_text": "One prefix per line. Plain words are removed from the front. A prefix that contains | or : is removed wherever it stands on its own."
+    },
+    {
+      "id": "suffixes",
+      "label": "Suffixes to remove",
+      "type": "text",
+      "section": "sec_names",
+      "default": "",
+      "rows": 3,
+      "placeholder": "HD\nBackup",
+      "help_text": "One suffix per line. Plain words are removed from the end of the name."
+    },
+    {
+      "id": "characters",
+      "label": "Separator characters to remove",
+      "type": "string",
+      "section": "sec_names",
+      "default": "",
+      "placeholder": "|:",
+      "help_text": "Characters such as | : - [ ] ( ) are deleted everywhere in the name. Letters typed here are ignored."
+    },
+    {
+      "id": "sanitize_labels",
+      "label": "Remove the sports and US labels",
+      "type": "boolean",
+      "section": "sec_names",
+      "default": false,
+      "help_text": "Removes the Olympus label list, including USA, US:, HD, ESPN+, Plex:, NFL Teams:, NBA, NHL, and the other provider tags from that list."
+    },
+    {
+      "id": "extra_labels",
+      "label": "More labels to remove",
+      "type": "text",
+      "section": "sec_names",
+      "default": "",
+      "rows": 3,
+      "placeholder": "Backup:\nRAW",
+      "help_text": "One label per line. Same matching rules as prefixes."
+    },
+    {
+      "id": "remove_emoji",
+      "label": "Remove emoji from channel names",
+      "type": "boolean",
+      "section": "sec_names",
+      "default": false,
+      "help_text": "Pictures and emoji are removed. A name that is only a picture is left as it is."
+    },
+    {
+      "id": "sec_groups",
+      "label": "Group names",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "strip_usa_groups",
+      "label": "Remove USA | from group names",
+      "type": "boolean",
+      "section": "sec_groups",
+      "default": false,
+      "help_text": "Removes only the leading USA |. USA | Pluto TV becomes Pluto TV, and USA | MLS NEXT PRO stays MLS NEXT PRO, including anything after the first bar. The channel stays in that same group. Find and replace, extra text, and the emoji switch are separate and do not run unless you turn them on. Save, press Apply, then reload the Channels page."
+    },
+    {
+      "id": "remove_group_emoji",
+      "label": "Remove emoji from group names",
+      "type": "boolean",
+      "section": "sec_groups",
+      "default": false,
+      "help_text": "USA | MLS with a soccer ball becomes MLS when the USA switch is also on. A group name that is only a picture is left as it is."
+    },
+    {
+      "id": "group_rules",
+      "label": "Find and replace in every group",
+      "type": "table",
+      "section": "sec_groups",
+      "default": [],
+      "columns": [
+        {
+          "id": "find",
+          "label": "Find",
+          "type": "string"
+        },
+        {
+          "id": "replace",
+          "label": "Replace with",
+          "type": "string"
+        }
+      ],
+      "help_text": "Rules run from top to bottom. Matching ignores case. Leave Replace with blank to delete the text."
+    },
+    {
+      "id": "extra_group_text",
+      "label": "More group text to remove",
+      "type": "text",
+      "section": "sec_groups",
+      "default": "",
+      "rows": 3,
+      "placeholder": "24/7 |",
+      "help_text": "One phrase per line. Each phrase is removed everywhere it appears in the group name."
+    },
+    {
+      "id": "sec_countries",
+      "label": "Countries",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "countries_enabled",
+      "label": "Hide channels by provider country",
+      "type": "boolean",
+      "section": "sec_countries",
+      "default": false,
+      "help_text": "Hidden channels stay in Dispatcharr and drop out of the M3U, Xtream, and guide output. Matching uses the provider group name, so US does not match a group named Music."
+    },
+    {
+      "id": "countries",
+      "label": "Countries or regions to hide",
+      "type": "text",
+      "section": "sec_countries",
+      "default": "",
+      "rows": 4,
+      "placeholder": "US\nUK\nLatin America",
+      "help_text": "One per line. Short codes have to stand on their own, as in US | Sports. Longer names match anywhere in the provider group."
+    },
+    {
+      "id": "sec_guide",
+      "label": "Empty guide",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "guide_enabled",
+      "label": "Fill empty guides from the channel name",
+      "type": "boolean",
+      "section": "sec_guide",
+      "default": false,
+      "help_text": "Channels that already have a guide are skipped. A name such as Lakers vs Celtics @ 7:30 PM ET becomes that programme. A name with no time fills today and tomorrow. Listings are stored on a dummy source named Olympus Guide (plugin). Do not refresh that source by hand; Apply rebuilds it."
+    },
+    {
+      "id": "sec_revert",
+      "label": "Revert",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "revert_scope",
+      "label": "What to put back",
+      "type": "select",
+      "section": "sec_revert",
+      "default": "all",
+      "options": [
+        {
+          "value": "all",
+          "label": "Everything this plugin changed"
+        },
+        {
+          "value": "names",
+          "label": "Channel names only"
+        },
+        {
+          "value": "groups",
+          "label": "Group names only"
+        },
+        {
+          "value": "countries",
+          "label": "Hidden countries only"
+        },
+        {
+          "value": "guide",
+          "label": "Guides filled from names only"
+        }
+      ],
+      "help_text": "Puts back the value from before this plugin changed it. On an auto-synced channel that had no earlier override, that is the provider stream name, group, and guide. A channel you edited after Apply is left as you edited it. Revert covers every recorded change, not only the playlists selected above. After Revert, the next playlist refresh does not apply these rules again."
+    },
+    {
+      "id": "last_result",
+      "label": "Last result",
+      "type": "info",
+      "description": "No preview or apply has been run yet."
+    }
+  ],
+  "actions": [
+    {
+      "id": "preview",
+      "label": "Preview",
+      "description": "Show what the saved rules would change. Nothing is written.",
+      "button_label": "Preview",
+      "button_variant": "outline",
+      "async": true
+    },
+    {
+      "id": "apply",
+      "label": "Apply",
+      "description": "Write the saved rules onto the selected playlists.",
+      "button_label": "Apply",
+      "button_variant": "filled",
+      "button_color": "blue",
+      "async": true,
+      "confirm": {
+        "required": true,
+        "title": "Apply guide edits?",
+        "message": "This updates channel names, groups, hidden countries, and empty guides on the playlists you selected. You can revert afterwards."
+      }
+    },
+    {
+      "id": "revert",
+      "label": "Revert",
+      "description": "Put the selected changes back to the provider stream values.",
+      "button_label": "Revert",
+      "button_variant": "filled",
+      "button_color": "red",
+      "async": true,
+      "confirm": {
+        "required": true,
+        "title": "Restore the original setup?",
+        "message": "This puts back the names, groups, visibility, and guides this plugin changed. Channels you edited after that are left alone."
+      }
+    },
+    {
+      "id": "on_m3u_refresh",
+      "label": "Reapply after playlist refresh",
+      "events": [
+        "m3u_refresh"
+      ]
+    }
+  ],
+  "page": {
+    "title": "Olympus Guide",
+    "layout": "settings",
+    "help": [
+      {
+        "title": "What this page does",
+        "body": "This page cleans up channel names and group names, can hide channels from certain countries, and can fill an empty TV guide from the channel name.\n\nNothing on the channels changes until you press Apply. The switches only describe what you want. Save stores those switches. Preview shows what would change and writes nothing. Apply writes the changes. Revert puts the provider's original names back.\n\nIf you are not sure, use Preview first and read the result before you Apply."
+      },
+      {
+        "title": "The buttons at the top",
+        "body": "Save stores the form. Apply and Revert use the saved copy, and this page saves for you before it runs them. You can still press Save yourself so you know it is stored.\n\nPreview does not change channels. It tells you what the saved rules would do.\n\nApply updates the playlists you selected. It asks you to confirm first.\n\nRevert undoes changes this plugin made. It also asks first. It does not undo a change you typed by hand after Apply.\n\nA blue message that says something started means the work is running in the background. Wait for it to finish, then open Channels and reload that page to see the names."
+      },
+      {
+        "title": "Playlists",
+        "body": "Playlists to edit is the list of M3U accounts this plugin is allowed to touch. If the list is empty, turn the plugin on, then use Reload Plugin on the plugin card and come back.\n\nApply only changes channels from the playlists you tick. Leave a playlist unticked and it is left alone.\n\nReapply after each playlist refresh runs the same saved rules again when Dispatcharr finishes downloading that playlist. New channels then get the same cleanup. Revert turns this off. After a revert, a later refresh does not put the edits back. Press Apply when you want the rules again."
+      },
+      {
+        "title": "Channel names",
+        "body": "Clean channel names is the master switch for this section. If it is off, every box under it is ignored.\n\nRemove the group prefix, channel number, and quality tag turns a name like Sports | 104: ESPN HD into ESPN. The group has to be at the front, then a bar or a colon. HD, FHD, SD, 4K, and UHD are removed from the end.\n\nPrefixes to remove is one prefix per line, such as US: or Plex:. A plain word is removed from the front. A prefix that contains a bar or a colon is removed wherever it stands on its own.\n\nSuffixes to remove is one word per line, removed from the end of the name.\n\nSeparator characters to remove deletes symbols such as | : - [ ] ( ) everywhere in the name. Letters you type here are ignored.\n\nRemove the sports and US labels removes a built-in list of provider tags, including USA, US:, HD, ESPN+, Plex:, and league tags such as NFL and NBA.\n\nMore labels to remove is your own extra list, one per line.\n\nRemove emoji from channel names strips pictures. A name that is only a picture is left as it is, so the channel does not become blank."
+      },
+      {
+        "title": "Group names",
+        "body": "Remove USA | from group names only removes a leading USA and the bar. USA | Pluto TV becomes Pluto TV. Text after the first bar stays, so USA | MLS NEXT PRO becomes MLS NEXT PRO. The channel stays in that group. This does not run the find-and-replace rules or the emoji switch. Those are separate.\n\nRemove emoji from group names strips pictures from the group. Combined with the USA switch, a group that is USA, a bar, and a soccer-ball picture becomes the remaining words. A group that is only a picture is left alone.\n\nFind and replace in every group runs from top to bottom. Matching ignores capital letters. Leave Replace with blank to delete the found text.\n\nMore group text to remove is one phrase per line. Each phrase is deleted everywhere it appears in the group name.\n\nAfter Apply, reload the Channels page. Dispatcharr keeps the old names on screen until you do."
+      },
+      {
+        "title": "Countries",
+        "body": "Hide channels by provider country removes matching channels from the M3U, Xtream, and guide that viewers receive. The channels stay inside Dispatcharr. You can still see them in the admin screens.\n\nTurn the switch on or the country list does nothing.\n\nType one country or region per line, such as US, UK, or Latin America. A short code has to stand on its own, so US matches US | Sports and does not match a group named Music. A longer name matches anywhere in the provider group name."
+      },
+      {
+        "title": "Empty guides",
+        "body": "Fill empty guides from the channel name only touches channels that have no guide yet. A channel that already has listings is skipped.\n\nA name such as Lakers vs Celtics @ 7:30 PM ET becomes that programme. A name with no time is filled for today and tomorrow.\n\nThe listings are stored on a dummy guide source named Olympus Guide (plugin). Do not refresh that source by hand. Apply rebuilds it. Refreshing it yourself can wipe the listings this plugin just wrote."
+      },
+      {
+        "title": "Revert",
+        "body": "What to put back chooses how much to undo.\n\nEverything this plugin changed restores names, groups, hidden countries, and guides this plugin filled.\n\nChannel names only, Group names only, Hidden countries only, and Guides filled from names only each undo one part and leave the rest.\n\nRevert uses the value from before this plugin changed it. On a normal imported channel that is the provider's stream name, group, and guide. A channel you edited yourself after Apply is left as you edited it.\n\nRevert covers every change this plugin recorded, not only the playlists selected above. After Revert, the next playlist refresh does not apply the rules again. Press Apply when you want them back."
+      },
+      {
+        "title": "A safe first run",
+        "body": "1. Tick the playlists you want to clean.\n2. Turn on only the switches you understand. Start with one, such as Remove USA | from group names.\n3. Press Save.\n4. Press Preview and read what it would change.\n5. If that looks right, press Apply and confirm.\n6. Open Channels and reload the page.\n\nIf the names are wrong, set What to put back and press Revert. Then turn the switch off or fix the rule before you Apply again."
+      }
+    ]
+  }
+}

@@ -67,20 +67,15 @@ class M3UAccountProfileSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         m3u_account = self.context.get("m3u_account")
 
-        # Use the m3u_account when creating the profile
         validated_data["m3u_account_id"] = m3u_account.id
 
         return super().create(validated_data)
 
     def validate(self, data):
         """Custom validation to handle default profiles"""
-        # For updates to existing instances
         if self.instance and self.instance.is_default:
-            # For default profiles, search_pattern and replace_pattern are not required
-            # and we don't want to validate them since they shouldn't be changed
             return data
 
-        # For non-default profiles or new profiles, ensure required fields are present
         if not data.get('search_pattern'):
             raise serializers.ValidationError({
                 'search_pattern': ['This field is required for non-default profiles.']
@@ -94,10 +89,8 @@ class M3UAccountProfileSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         if instance.is_default:
-            # For default profiles, only allow updating name, custom_properties, exp_date, and patterns
             allowed_fields = {'name', 'custom_properties', 'exp_date', 'search_pattern', 'replace_pattern'}
 
-            # Remove any fields that aren't allowed for default profiles
             disallowed_fields = set(validated_data.keys()) - allowed_fields
             if disallowed_fields:
                 raise serializers.ValidationError(
@@ -127,7 +120,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
         required=False, allow_null=True, write_only=True,
         help_text="Expiration date for the default profile (write-through)",
     )
-    # Include user_agent as a mandatory field using its primary key.
     user_agent = serializers.PrimaryKeyRelatedField(
         queryset=UserAgent.objects.all(),
         required=False,
@@ -135,7 +127,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
     )
     profiles = M3UAccountProfileSerializer(many=True, read_only=True)
     read_only_fields = ["locked", "created_at", "updated_at"]
-    # channel_groups = serializers.SerializerMethodField()
     channel_groups = ChannelGroupM3UAccountSerializer(
         source="channel_group", many=True, required=False
     )
@@ -149,8 +140,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
     auto_enable_new_groups_live = serializers.BooleanField(required=False, write_only=True)
     auto_enable_new_groups_vod = serializers.BooleanField(required=False, write_only=True)
     auto_enable_new_groups_series = serializers.BooleanField(required=False, write_only=True)
-    # Not a model field - stored under custom_properties["hash_key"]. A
-    # missing key means this account inherits the global M3U Hash Key.
     hash_key = serializers.CharField(
         required=False, allow_null=True, allow_blank=True, write_only=True
     )
@@ -221,11 +210,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
         }
 
     def to_representation(self, instance):
-        # When the list() view pre-aggregates stream counts for all accounts
-        # in a single query, it seeds "stream_counts" into the context before
-        # serialization. Avoid issuing a redundant per-instance COUNT in that
-        # case. The per-instance fallback handles direct serialization (e.g.
-        # retrieve, create) where only one account is in scope.
         if "stream_counts" not in self.context:
             from django.db.models import Count
             from apps.channels.models import Stream
@@ -241,25 +225,19 @@ class M3UAccountSerializer(serializers.ModelSerializer):
 
         data = super().to_representation(instance)
 
-        # write_only strips password for everyone; re-add only for admins so
-        # operator tooling / profile regex helpers still see credentials.
         request = self.context.get("request")
         user = getattr(request, "user", None) if request else None
         if user is not None and getattr(user, "user_level", 0) >= 10:
             data["password"] = instance.password or ""
 
-        # Parse custom_properties to get VOD preference and auto_enable_new_groups settings
         custom_props = instance.custom_properties or {}
 
         data["enable_vod"] = custom_props.get("enable_vod", False)
         data["auto_enable_new_groups_live"] = custom_props.get("auto_enable_new_groups_live", True)
         data["auto_enable_new_groups_vod"] = custom_props.get("auto_enable_new_groups_vod", True)
         data["auto_enable_new_groups_series"] = custom_props.get("auto_enable_new_groups_series", True)
-        # Missing key means this account inherits the global M3U Hash Key.
         data["hash_key"] = custom_props.get("hash_key")
 
-        # Derive cron_expression from the linked PeriodicTask's crontab (single source of truth)
-        # But first check if we have a transient _cron_expression (from create/update before signal runs)
         cron_expr = ""
         if hasattr(instance, '_cron_expression'):
             cron_expr = instance._cron_expression
@@ -268,9 +246,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
             cron_expr = f"{ct.minute} {ct.hour} {ct.day_of_month} {ct.month_of_year} {ct.day_of_week}"
         data["cron_expression"] = cron_expr
 
-        # Surface default profile's exp_date for the form.
-        # Use prefetch cache (obj.profiles.all()) to avoid an extra query per account.
-        # Always emit a Z-suffix UTC string so JS new Date() never misinterprets it as local.
         default_profile = next((p for p in instance.profiles.all() if p.is_default), None)
         exp = default_profile.exp_date if default_profile else None
         if exp:
@@ -282,11 +257,8 @@ class M3UAccountSerializer(serializers.ModelSerializer):
         return data
 
     def update(self, instance, validated_data):
-        # Pop exp_date — it's written to the default profile, not the account
         exp_date = validated_data.pop("exp_date", "__NOT_SET__")
 
-        # Pop cron_expression before it reaches model fields
-        # If not present (partial update), preserve the existing cron from the PeriodicTask
         if "cron_expression" in validated_data:
             cron_expr = validated_data.pop("cron_expression")
         else:
@@ -296,7 +268,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
                 cron_expr = f"{ct.minute} {ct.hour} {ct.day_of_month} {ct.month_of_year} {ct.day_of_week}"
         instance._cron_expression = cron_expr
 
-        # Handle enable_vod preference and auto_enable_new_groups settings
         enable_vod = validated_data.pop("enable_vod", None)
         auto_enable_new_groups_live = validated_data.pop("auto_enable_new_groups_live", None)
         auto_enable_new_groups_vod = validated_data.pop("auto_enable_new_groups_vod", None)
@@ -304,12 +275,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
         _HASH_KEY_NOT_SET = object()
         hash_key = validated_data.pop("hash_key", _HASH_KEY_NOT_SET)
 
-        # Merge client-supplied custom_properties over the existing blob
-        # so unrelated keys persist. The dedicated preference fields below
-        # overwrite their corresponding keys; clients should set those via
-        # the typed top-level fields rather than the custom_properties
-        # payload. Drop hash_key from the incoming blob so a raw write cannot
-        # bypass validation or the lock gate on the typed field.
         incoming_custom = {}
         if "custom_properties" in validated_data:
             incoming_custom = validated_data["custom_properties"] or {}
@@ -332,10 +297,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
         if auto_enable_new_groups_series is not None:
             custom_props["auto_enable_new_groups_series"] = auto_enable_new_groups_series
 
-        # A hash_key override is stored under custom_properties["hash_key"].
-        # An empty/null value means "clear the override" - remove the key
-        # entirely rather than storing a null/empty value, so the account
-        # falls back to the global default.
         if hash_key is not _HASH_KEY_NOT_SET:
             if hash_key:
                 custom_props["hash_key"] = hash_key
@@ -344,15 +305,12 @@ class M3UAccountSerializer(serializers.ModelSerializer):
 
         validated_data["custom_properties"] = custom_props
 
-        # Pop out channel group memberships so we can handle them manually
         channel_group_data = validated_data.pop("channel_group", [])
 
-        # First, update the M3UAccount itself
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
 
-        # Prepare a list of memberships to update
         memberships_to_update = []
         for group_data in channel_group_data:
             group = group_data.get("channel_group")
@@ -367,67 +325,49 @@ class M3UAccountSerializer(serializers.ModelSerializer):
             except ChannelGroupM3UAccount.DoesNotExist:
                 continue
 
-        # Perform the bulk update
         if memberships_to_update:
             ChannelGroupM3UAccount.objects.bulk_update(
                 memberships_to_update, ["enabled"]
             )
 
-        # Write exp_date through to the default profile.
-        # Use a fresh DB query (not the prefetch cache) so we get the profile
-        # object AFTER the post_save signal (create_profile_for_m3u_account)
-        # has already updated max_streams, avoiding a stale-value overwrite.
         if exp_date != "__NOT_SET__":
             default_profile = instance.profiles.filter(is_default=True).first()
             if default_profile:
                 default_profile.exp_date = exp_date
                 default_profile.save(update_fields=['exp_date'])
-            # Invalidate the profiles prefetch cache so to_representation
-            # sees the updated exp_date rather than the pre-request snapshot.
             if '_prefetched_objects_cache' in instance.__dict__:
                 instance._prefetched_objects_cache.pop('profiles', None)
 
         return instance
 
     def create(self, validated_data):
-        # Pop exp_date — it's written to the default profile after creation
         exp_date = validated_data.pop("exp_date", None)
 
-        # Pop cron_expression — it's not a model field
         cron_expr = validated_data.pop("cron_expression", "")
 
-        # Handle enable_vod preference and auto_enable_new_groups settings during creation
         enable_vod = validated_data.pop("enable_vod", False)
         auto_enable_new_groups_live = validated_data.pop("auto_enable_new_groups_live", True)
         auto_enable_new_groups_vod = validated_data.pop("auto_enable_new_groups_vod", True)
         auto_enable_new_groups_series = validated_data.pop("auto_enable_new_groups_series", True)
         hash_key = validated_data.pop("hash_key", None)
 
-        # Parse existing custom_properties or create new. Drop hash_key from
-        # the incoming blob so only the typed field can set the override.
         custom_props = validated_data.get("custom_properties") or {}
         if not isinstance(custom_props, dict):
             custom_props = ensure_custom_properties_dict(custom_props)
         custom_props = {k: v for k, v in custom_props.items() if k != "hash_key"}
 
-        # Set preferences (default to True for auto_enable_new_groups)
         custom_props["enable_vod"] = enable_vod
         custom_props["auto_enable_new_groups_live"] = auto_enable_new_groups_live
         custom_props["auto_enable_new_groups_vod"] = auto_enable_new_groups_vod
         custom_props["auto_enable_new_groups_series"] = auto_enable_new_groups_series
-        # A hash_key override is stored under custom_properties["hash_key"];
-        # a missing key means this account inherits the global default, so
-        # only set it when a non-empty override was supplied.
         if hash_key:
             custom_props["hash_key"] = hash_key
         validated_data["custom_properties"] = custom_props
 
-        # Build instance manually so we can attach transient attr before save triggers signal
         instance = M3UAccount(**validated_data)
         instance._cron_expression = cron_expr
         instance.save()
 
-        # Write exp_date through to the default profile created by post_save signal
         if exp_date is not None:
             default_profile = instance.profiles.filter(is_default=True).first()
             if default_profile:
@@ -437,14 +377,11 @@ class M3UAccountSerializer(serializers.ModelSerializer):
         return instance
 
     def get_filters(self, obj):
-        # Sort over the prefetch cache; .order_by() would fire one SELECT
-        # per account (viewset prefetches "filters").
         filters = sorted(obj.filters.all(), key=lambda f: f.order)
         return M3UFilterSerializer(filters, many=True).data
 
     def get_earliest_expiration(self, obj):
         """Return the soonest exp_date across all active profiles for this account."""
-        # Filter in Python over the prefetch cache to avoid an extra query per account.
         expiring = [p.exp_date for p in obj.profiles.all() if p.is_active and p.exp_date]
         if not expiring:
             return None
@@ -454,7 +391,6 @@ class M3UAccountSerializer(serializers.ModelSerializer):
 
     def get_all_expirations(self, obj):
         """Return exp_date info for every profile that has one (for tooltip)."""
-        # Filter in Python over the prefetch cache to avoid an extra query per account.
         profiles = sorted(
             (p for p in obj.profiles.all() if p.exp_date),
             key=lambda p: p.exp_date,

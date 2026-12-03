@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SeriesRecordingModal from '../SeriesRecordingModal';
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Modal: ({ children, opened, onClose, title }) =>
     opened ? (
@@ -39,12 +38,10 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Store ──────────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels.jsx', () => ({
   default: { getState: vi.fn() },
 }));
 
-// ── Utils ──────────────────────────────────────────────────────────────────────
 vi.mock('../../../utils/cards/RecordingCardUtils.js', () => ({
   deleteSeriesAndRule: vi.fn(),
 }));
@@ -58,7 +55,6 @@ vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── SeriesRuleEditorModal ──────────────────────────────────────────────────────
 vi.mock('../SeriesRuleEditorModal', () => ({
   default: ({ opened, onClose, initialRule, onSaved }) =>
     opened ? (
@@ -76,7 +72,6 @@ vi.mock('../SeriesRuleEditorModal', () => ({
     ) : null,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels.jsx';
 import { deleteSeriesAndRule } from '../../../utils/cards/RecordingCardUtils.js';
 import {
@@ -120,8 +115,6 @@ describe('SeriesRecordingModal', () => {
     setupMocks();
   });
 
-  // ── Visibility ─────────────────────────────────────────────────────────────
-
   describe('visibility', () => {
     it('renders when opened is true', () => {
       render(<SeriesRecordingModal {...defaultProps()} />);
@@ -148,8 +141,6 @@ describe('SeriesRecordingModal', () => {
     });
   });
 
-  // ── Empty state ────────────────────────────────────────────────────────────
-
   describe('empty state', () => {
     it('shows "No series rules configured" when rules is empty', () => {
       render(<SeriesRecordingModal {...defaultProps({ rules: [] })} />);
@@ -172,8 +163,6 @@ describe('SeriesRecordingModal', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Rule rendering ─────────────────────────────────────────────────────────
 
   describe('rule rendering', () => {
     it('renders rule title', () => {
@@ -228,8 +217,6 @@ describe('SeriesRecordingModal', () => {
       expect(screen.getByText('Add rule')).toBeInTheDocument();
     });
   });
-
-  // ── Rule summary ───────────────────────────────────────────────────────────
 
   describe('rule summary', () => {
     it('shows "New episodes" for mode new', () => {
@@ -311,8 +298,6 @@ describe('SeriesRecordingModal', () => {
     });
   });
 
-  // ── Evaluate Now ───────────────────────────────────────────────────────────
-
   describe('Evaluate Now', () => {
     it('calls evaluateSeriesRulesByTvgId with rule tvg_id', async () => {
       render(<SeriesRecordingModal {...defaultProps()} />);
@@ -354,8 +339,6 @@ describe('SeriesRecordingModal', () => {
       });
     });
   });
-
-  // ── Remove series ──────────────────────────────────────────────────────────
 
   describe('Remove series', () => {
     it('calls deleteSeriesAndRule with tvg_id and title', async () => {
@@ -407,8 +390,6 @@ describe('SeriesRecordingModal', () => {
     });
   });
 
-  // ── Add rule / Editor ──────────────────────────────────────────────────────
-
   describe('Add rule', () => {
     it('opens SeriesRuleEditorModal when "Add rule" is clicked', () => {
       render(<SeriesRecordingModal {...defaultProps()} />);
@@ -431,8 +412,6 @@ describe('SeriesRecordingModal', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Edit rule ──────────────────────────────────────────────────────────────
 
   describe('Edit rule', () => {
     it('opens SeriesRuleEditorModal with the selected rule when Edit is clicked', () => {
@@ -460,7 +439,7 @@ describe('SeriesRecordingModal', () => {
       fireEvent.click(screen.getByText('Edit'));
       fireEvent.click(screen.getByTestId('editor-save'));
       await waitFor(() => {
-        // editor is still open (onSaved doesn't auto-close) — just verify no error
+
         expect(fetchRules).toHaveBeenCalled();
       });
     });

@@ -159,7 +159,7 @@ class MockWebSocket {
 
   close() {
     this.readyState = MockWebSocket.CLOSED;
-    // Match browsers: close notifies onclose unless the caller cleared it.
+
     const handler = this.onclose;
     this.onclose = null;
     handler?.({});
@@ -227,8 +227,7 @@ describe('WebsocketProvider reconnect backoff', () => {
     expect(MockWebSocket.instances).toHaveLength(1);
 
     await act(async () => {
-      // Half-jitter floor for attempt 0 is 500ms when random is unlucky;
-      // advance to the full initial window so a retry is guaranteed.
+
       await vi.advanceTimersByTimeAsync(501);
     });
     expect(MockWebSocket.instances.length).toBeGreaterThanOrEqual(2);
@@ -362,7 +361,7 @@ describe('WebsocketProvider reconnect backoff', () => {
     const first = MockWebSocket.instances[0];
     await act(async () => {
       setAuth({ isAuthenticated: false, accessToken: null });
-      // A close event arriving after logout must not schedule another attempt.
+
       first.onclose?.(new CloseEvent('close'));
     });
 

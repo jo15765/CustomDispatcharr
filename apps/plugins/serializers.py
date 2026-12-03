@@ -14,10 +14,9 @@ class PluginActionSerializer(serializers.Serializer):
     events = serializers.ListField(
         child=serializers.CharField(), required=False, allow_empty=True
     )
+    hidden = serializers.BooleanField(required=False, default=False)
 
     def get_fields(self):
-        # "async" is a Python keyword, so it can't be a class attribute above;
-        # add it here where the field name is just a dict key.
         fields = super().get_fields()
         fields["async"] = serializers.BooleanField(required=False, default=False)
         return fields
@@ -51,6 +50,7 @@ class PluginFieldSerializer(serializers.Serializer):
     options = PluginFieldOptionSerializer(many=True, required=False)
     section = serializers.CharField(required=False, allow_blank=True)
     collapsed = serializers.BooleanField(required=False, default=False)
+    visible_when = serializers.JSONField(required=False)
     columns = PluginTableColumnSerializer(many=True, required=False)
     accept = serializers.CharField(required=False, allow_blank=True)
     max_size = serializers.IntegerField(required=False)

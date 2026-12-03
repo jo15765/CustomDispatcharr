@@ -21,7 +21,6 @@ describe('AutoSyncBasicUtils', () => {
     vi.clearAllMocks();
   });
 
-  // ── computeRangeOverlapsFor ───────────────────────────────────────────────
   describe('computeRangeOverlapsFor', () => {
     it('returns [] when the target group has no reservation', () => {
       getGroupReservation.mockReturnValue(null);
@@ -44,8 +43,8 @@ describe('AutoSyncBasicUtils', () => {
       const group = makeGroup({ channel_group: 1 });
       const other = makeGroup({ channel_group: 2, name: 'Other' });
       getGroupReservation
-        .mockReturnValueOnce([100, 200]) // target group
-        .mockReturnValueOnce(null); // other group
+        .mockReturnValueOnce([100, 200])
+        .mockReturnValueOnce(null);
       expect(computeRangeOverlapsFor(group, [other])).toEqual([]);
     });
 
@@ -105,9 +104,9 @@ describe('AutoSyncBasicUtils', () => {
       const other1 = makeGroup({ channel_group: 2, name: 'B' });
       const other2 = makeGroup({ channel_group: 3, name: 'C' });
       getGroupReservation
-        .mockReturnValueOnce([100, 300]) // target
-        .mockReturnValueOnce([150, 200]) // other1 overlaps
-        .mockReturnValueOnce([250, 350]); // other2 overlaps
+        .mockReturnValueOnce([100, 300])
+        .mockReturnValueOnce([150, 200])
+        .mockReturnValueOnce([250, 350]);
       expect(computeRangeOverlapsFor(group, [other1, other2])).toEqual([
         { name: 'B', start: 150, end: 200 },
         { name: 'C', start: 250, end: 350 },
@@ -115,7 +114,6 @@ describe('AutoSyncBasicUtils', () => {
     });
   });
 
-  // ── clampChannelNumber ────────────────────────────────────────────────────
   describe('clampChannelNumber', () => {
     it('returns the value unchanged when within range', () => {
       expect(clampChannelNumber(500)).toBe(500);

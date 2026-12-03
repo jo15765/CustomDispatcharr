@@ -41,9 +41,6 @@ class LoginThrottleSpoofingTests(TestCase):
         )
 
     def test_varying_forwarded_for_prefix_does_not_reset_the_budget(self):
-        # REMOTE_ADDR is the test client's loopback default (the trusted
-        # nginx hop). The rightmost address, 203.0.113.7, is the real peer
-        # nginx appended; everything to its left is attacker-suppliable.
         for i in range(LOGIN_ATTEMPT_LIMIT):
             response = self._post_token(f"{i}.{i}.{i}.{i}, 203.0.113.7")
             self.assertNotEqual(response.status_code, 429)
@@ -56,6 +53,5 @@ class LoginThrottleSpoofingTests(TestCase):
             response = self._post_token(f"noise, 203.0.113.{i}")
             self.assertNotEqual(response.status_code, 429)
 
-        # Another distinct real peer is unaffected by the others.
         response = self._post_token("noise, 203.0.113.42")
         self.assertNotEqual(response.status_code, 429)

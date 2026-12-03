@@ -12,11 +12,8 @@ import threading
 import time
 
 
-# Time the old process gets to flush after stdin closes, before it is killed.
-# Measured drains: ~2 ms (copy), ~90 ms (AAC), ~110-130 ms (x264 veryfast).
 DRAIN_TIMEOUT_SECONDS = 0.25
 
-# Bounds a reader stuck in a slow write. After the kill, pipes hit EOF at once.
 RETIRE_JOIN_SECONDS = 1.0
 
 
@@ -63,7 +60,6 @@ def write_all(process, data: bytes, *, is_running, deadline=None) -> bool:
             return False
         n = process.stdin.write(view[offset:])
         if n is None:
-            # Pipe full (EAGAIN on non-blocking FD); yield cooperatively.
             wait = 1.0
             if deadline is not None:
                 wait = max(0.0, min(wait, deadline - time.monotonic()))
@@ -99,8 +95,6 @@ def replace_piped_process(
     new readers start, so a discontinuity mark is not followed by old output.
     On KEPT, ``flush`` is written to the process that was kept.
     """
-    # Resolved here, not in the signature, so the module constants can be
-    # tuned (or patched in tests) after import.
     if drain_timeout is None:
         drain_timeout = DRAIN_TIMEOUT_SECONDS
     if retire_join is None:
@@ -124,7 +118,6 @@ def replace_piped_process(
             log_error(
                 f"Failed to restart {noun} ({reason}), keeping current process: {e}"
             )
-        # Nothing else will write the pre-boundary bytes, so the kept process gets them.
         if flush:
             try:
                 write_all(current_slot.process, flush, is_running=is_running)
@@ -152,7 +145,7 @@ def replace_piped_process(
                 deadline=deadline,
             )
         except (BrokenPipeError, OSError):
-            pass  # the old process is already gone
+            pass
     try:
         old.process.stdin.close()
     except Exception:
@@ -176,7 +169,6 @@ def replace_piped_process(
                 pass
 
     if not is_running():
-        # stop() ran while we were swapping; it only knows the new process.
         try:
             new_process.kill()
         except Exception:

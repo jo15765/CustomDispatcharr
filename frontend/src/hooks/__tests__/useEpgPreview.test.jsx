@@ -1,18 +1,14 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../api', () => ({
   default: {
     getCurrentProgramForEpg: vi.fn(),
   },
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import API from '../../api';
 import { useEpgPreview } from '../useEpgPreview';
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('useEpgPreview', () => {
   beforeEach(() => {
@@ -23,8 +19,6 @@ describe('useEpgPreview', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-
-  // ── Invalid / empty epgDataId ──────────────────────────────────────────────
 
   describe('invalid epgDataId', () => {
     it.each([null, undefined, '', '0'])(
@@ -44,8 +38,6 @@ describe('useEpgPreview', () => {
     );
   });
 
-  // ── Initial state ──────────────────────────────────────────────────────────
-
   describe('initial state with a valid epgDataId', () => {
     it('sets isLoadingProgram true and hasFetchedProgram false immediately', () => {
       vi.mocked(API.getCurrentProgramForEpg).mockResolvedValue(null);
@@ -56,8 +48,6 @@ describe('useEpgPreview', () => {
       expect(result.current.currentProgram).toBe(null);
     });
   });
-
-  // ── Successful fetch ───────────────────────────────────────────────────────
 
   describe('successful fetch', () => {
     it('calls the API with the provided epgDataId', async () => {
@@ -119,8 +109,6 @@ describe('useEpgPreview', () => {
     });
   });
 
-  // ── Parsing retry ──────────────────────────────────────────────────────────
-
   describe('parsing retry', () => {
     it('retries after a delay when program.parsing is true', async () => {
       const parsingProgram = { id: 1, parsing: true };
@@ -161,7 +149,7 @@ describe('useEpgPreview', () => {
     });
 
     it('resolves to null after all retries are exhausted with parsing: true', async () => {
-      // Always returns parsing: true — the hook will exhaust retries/deadline
+
       vi.mocked(API.getCurrentProgramForEpg).mockResolvedValue({
         id: 1,
         parsing: true,
@@ -178,8 +166,6 @@ describe('useEpgPreview', () => {
       expect(result.current.hasFetchedProgram).toBe(true);
     });
   });
-
-  // ── Error handling ─────────────────────────────────────────────────────────
 
   describe('error handling', () => {
     it('retries after an API error and sets currentProgram on the next success', async () => {
@@ -218,8 +204,6 @@ describe('useEpgPreview', () => {
       expect(result.current.hasFetchedProgram).toBe(true);
     });
   });
-
-  // ── epgDataId changes ──────────────────────────────────────────────────────
 
   describe('epgDataId changes', () => {
     it('resets to defaults when epgDataId changes to null', async () => {
@@ -296,8 +280,6 @@ describe('useEpgPreview', () => {
     });
   });
 
-  // ── Cleanup on unmount ─────────────────────────────────────────────────────
-
   describe('cleanup on unmount', () => {
     it('does not update currentProgram after unmount', async () => {
       let resolveProgram;
@@ -309,16 +291,13 @@ describe('useEpgPreview', () => {
 
       const { result, unmount } = renderHook(() => useEpgPreview('epg-1'));
 
-      // Unmount before the API call resolves
       unmount();
 
-      // Resolve the pending request
       await act(async () => {
         resolveProgram({ id: 1, title: 'Late News' });
         await vi.runAllTimersAsync();
       });
 
-      // currentProgram should remain null — the cancelled flag prevented the update
       expect(result.current.currentProgram).toBe(null);
     });
   });

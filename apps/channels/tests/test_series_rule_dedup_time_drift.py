@@ -263,9 +263,6 @@ class EPGTimeDriftTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(evaluate_series_rules_impl()["scheduled"], 1)
         self.assertEqual(Recording.objects.count(), 1)
 
-        # The original 9:00-9:10 slot drifts to 9:00:45-9:10:45 (its replacement,
-        # close to the recording), and a distinct 9:05-9:15 listing also appears
-        # (same title, no identity, well within the 15-minute tolerance).
         ProgramData.objects.filter(id=prog.id).delete()
         ProgramData.objects.create(
             epg=self.epg, tvg_id="test.channel.1",
@@ -376,9 +373,6 @@ class EPGTimeDriftTests(SeriesRuleDedupBaseTestCase):
         self._create_program(hours_from_now=2)
         self.assertEqual(evaluate_series_rules_impl()["scheduled"], 1)
 
-        # A different programme starting inside the tolerance window. It does not
-        # match the rule, so it must not be scheduled, and equally must not be
-        # confused with the scheduled airing.
         self._create_program(hours_from_now=2, title="Another Show")
 
         result = evaluate_series_rules_impl()
@@ -411,15 +405,12 @@ class EPGTimeDriftTests(SeriesRuleDedupBaseTestCase):
         self.assertEqual(evaluate_series_rules_impl()["scheduled"], 1)
         self.assertEqual(Recording.objects.count(), 1)
 
-        # strip identity from the stored snapshot: this is what a booking made
-        # before the season/episode fields existed looks like
         rec = Recording.objects.first()
         for key in ("season", "episode", "onscreen_episode"):
             rec.custom_properties["program"].pop(key, None)
         rec.custom_properties["program"]["sub_title"] = ""
         rec.save(update_fields=["custom_properties"])
 
-        # the EPG reissues the listing 30s later, now carrying an identity
         self._simulate_epg_refresh([{
             "tvg_id": "test.channel.1",
             "start_time": start + timedelta(seconds=30),

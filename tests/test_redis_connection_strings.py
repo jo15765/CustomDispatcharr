@@ -4,7 +4,7 @@ from core.utils import RedisClient
 from django.test import SimpleTestCase
 from unittest.mock import patch
 
-UNIVERSAL_KWARGS = {"decode_responses" : False, "health_check_interval" : 15} #retry_on_timeout should technically be part of this, but is sometimes mangled by get_connection_kwargs() into a Retry object
+UNIVERSAL_KWARGS = {"decode_responses" : False, "health_check_interval" : 15}
 COMMON_TEST_KWARGS = {"host" : "localhost", "port" : 6379, "db" : 0}
 COMMON_SOCKET_KWARGS = {"socket_timeout" : 60, "socket_connect_timeout" : 5, "socket_keepalive" : True}
 

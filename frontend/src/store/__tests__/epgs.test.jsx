@@ -3,14 +3,12 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import useEPGsStore from '../epgs';
 import api from '../../api';
 
-// Mock the api module
 vi.mock('../../api');
 
 describe('useEPGsStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Reset store state between tests
     useEPGsStore.setState({
       epgs: {},
       tvgs: [],
@@ -75,7 +73,6 @@ describe('useEPGsStore', () => {
         await result.current.fetchEPGs();
       });
 
-      // Check loading state immediately after calling
       await waitFor(() => {
         expect(result.current.isLoading).toBe(true);
       });
@@ -670,9 +667,8 @@ describe('useEPGsStore', () => {
         });
       });
 
-      // EPGs object should be the same reference (not updated)
       expect(result.current.epgs).toBe(epgsBeforeUpdate);
-      // But refreshProgress should be updated
+
       expect(result.current.refreshProgress.source1.progress).toBe(25);
     });
 
@@ -697,7 +693,6 @@ describe('useEPGsStore', () => {
         });
       });
 
-      // EPGs object should be different (updated) because status changed from 'idle' to 'fetching'
       expect(result.current.epgs).not.toBe(epgsBeforeUpdate);
       expect(result.current.epgs.source1.status).toBe('fetching');
     });

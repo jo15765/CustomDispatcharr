@@ -9,8 +9,6 @@ import {
   parseApiError,
 } from '../ConnectionUtils.js';
 
-// ── Module mocks ───────────────────────────────────────────────────────────────
-
 vi.mock('../../../api.js', () => ({
   default: {
     updateConnectIntegration: vi.fn(),
@@ -27,11 +25,7 @@ vi.mock('../../../constants.js', () => ({
   },
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
-
 import API from '../../../api.js';
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
 
 const makeConnection = (overrides = {}) => ({ id: 'conn-1', ...overrides });
 
@@ -44,14 +38,10 @@ const makeValues = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('ConnectionUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── EVENT_OPTIONS ────────────────────────────────────────────────────────────
 
   describe('EVENT_OPTIONS', () => {
     it('maps SUBSCRIPTION_EVENTS entries to { value, label } objects', () => {
@@ -66,8 +56,6 @@ describe('ConnectionUtils', () => {
       expect(EVENT_OPTIONS).toHaveLength(3);
     });
   });
-
-  // ── createConnectIntegration ─────────────────────────────────────────────────
 
   describe('createConnectIntegration', () => {
     it('calls API.createConnectIntegration with the correct payload', async () => {
@@ -104,8 +92,6 @@ describe('ConnectionUtils', () => {
       );
     });
   });
-
-  // ── updateConnectIntegration ─────────────────────────────────────────────────
 
   describe('updateConnectIntegration', () => {
     it('calls API.updateConnectIntegration with connection.id and correct payload', async () => {
@@ -149,8 +135,6 @@ describe('ConnectionUtils', () => {
     });
   });
 
-  // ── setConnectSubscriptions ──────────────────────────────────────────────────
-
   describe('setConnectSubscriptions', () => {
     it('calls API.setConnectSubscriptions with connection.id and subs', async () => {
       const connection = makeConnection();
@@ -173,8 +157,6 @@ describe('ConnectionUtils', () => {
       ).rejects.toThrow('Failed');
     });
   });
-
-  // ── buildConfig ──────────────────────────────────────────────────────────────
 
   describe('buildConfig', () => {
     describe('webhook type', () => {
@@ -266,8 +248,6 @@ describe('ConnectionUtils', () => {
     });
   });
 
-  // ── buildSubscriptions ───────────────────────────────────────────────────────
-
   describe('buildSubscriptions', () => {
     it('returns an entry for every event in SUBSCRIPTION_EVENTS', () => {
       const result = buildSubscriptions([], {});
@@ -306,8 +286,6 @@ describe('ConnectionUtils', () => {
       expect(added.payload_template).toBeNull();
     });
   });
-
-  // ── parseApiError ────────────────────────────────────────────────────────────
 
   describe('parseApiError', () => {
     it('returns message when error has no body', () => {

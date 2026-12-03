@@ -62,14 +62,9 @@ from version import __version__
 
 logger = logging.getLogger(__name__)
 
-# Path to developer notifications JSON file
 NOTIFICATIONS_FILE = Path(__file__).parent / 'fixtures' / 'developer_notifications.json'
 
 
-# ─────────────────────────────
-# Condition Checks
-# ─────────────────────────────
-# Each condition function receives (user) and returns True if the notification should show
 
 def check_network_access_is_default(user, endpoint: str = 'M3U_EPG') -> bool:
     """
@@ -87,19 +82,15 @@ def check_network_access_is_default(user, endpoint: str = 'M3U_EPG') -> bool:
     try:
         network_settings = CoreSettings.get_network_access_settings()
 
-        # Empty settings are secure (defaults to local network only)
         if not network_settings:
             return False
 
-        # Get the specific endpoint's allowed networks (stored as comma-separated string)
         allowed_networks_str = network_settings.get(endpoint, '')
         if not allowed_networks_str:
             return False
 
-        # Parse comma-separated network addresses
         allowed_networks = [net.strip() for net in allowed_networks_str.split(',')]
 
-        # Check if settings allow access from anywhere (insecure)
         if '0.0.0.0/0' in allowed_networks or '::/0' in allowed_networks:
             return True
 
@@ -109,18 +100,11 @@ def check_network_access_is_default(user, endpoint: str = 'M3U_EPG') -> bool:
         return False
 
 
-# Registry of all available condition checks
 CONDITION_CHECKS: dict[str, Callable] = {
     'm3u_epg_network_insecure': lambda user: check_network_access_is_default(user, 'M3U_EPG'),
-    # Add more conditions here as needed
-    # 'transcode_not_configured': check_transcode_not_configured,
-    # 'no_backup_configured': check_no_backup_configured,
 }
 
 
-# ─────────────────────────────
-# Version Utilities
-# ─────────────────────────────
 
 def parse_version(version_str: str | None) -> version.Version | None:
     """Parse a version string, returning None if invalid or empty."""
@@ -140,7 +124,7 @@ def is_version_in_range(
     """Check if current version is within the specified range."""
     current = parse_version(current_version)
     if not current:
-        return True  # If we can't parse version, show notification
+        return True
 
     min_ver = parse_version(min_version)
     max_ver = parse_version(max_version)
@@ -153,9 +137,6 @@ def is_version_in_range(
     return True
 
 
-# ─────────────────────────────
-# Notification Evaluation
-# ─────────────────────────────
 
 def evaluate_conditions(conditions: list[str] | str | None, user) -> bool:
     """
@@ -165,7 +146,6 @@ def evaluate_conditions(conditions: list[str] | str | None, user) -> bool:
     if not conditions:
         return True
 
-    # Normalize to list
     if isinstance(conditions, str):
         conditions = [conditions]
 
@@ -179,7 +159,6 @@ def evaluate_conditions(conditions: list[str] | str | None, user) -> bool:
                 return False
         except Exception as e:
             logger.error(f"Error evaluating condition {condition}: {e}")
-            # On error, skip this condition (fail open)
             continue
 
     return True
@@ -190,7 +169,6 @@ def should_show_notification(notification_data: dict, user) -> bool:
     Determine if a notification should be shown to a specific user.
     Checks version range, user level, and conditions.
     """
-    # Check version range
     if not is_version_in_range(
         __version__,
         notification_data.get('min_version'),
@@ -198,12 +176,10 @@ def should_show_notification(notification_data: dict, user) -> bool:
     ):
         return False
 
-    # Check user level
     user_level = notification_data.get('user_level', 'all')
     if user_level == 'admin' and getattr(user, 'user_level', 0) < 10:
         return False
 
-    # Check conditions
     conditions = notification_data.get('condition', [])
     if not evaluate_conditions(conditions, user):
         return False
@@ -211,9 +187,6 @@ def should_show_notification(notification_data: dict, user) -> bool:
     return True
 
 
-# ─────────────────────────────
-# Sync Service
-# ─────────────────────────────
 
 def load_developer_notifications() -> list[dict]:
     """Load notifications from the JSON file."""
@@ -249,7 +222,7 @@ def sync_developer_notifications() -> dict[str, int]:
 
     notifications = load_developer_notifications()
     json_notification_keys = set()
-    notifications_to_remove = set()  # Track notifications to remove (out of range or expired)
+    notifications_to_remove = set()
 
     for notif_data in notifications:
         notification_id = notif_data.get('id')
@@ -260,7 +233,6 @@ def sync_developer_notifications() -> dict[str, int]:
 
         json_notification_keys.add(notification_id)
 
-        # Check version constraints (only add if current version is in range)
         if not is_version_in_range(
             __version__,
             notif_data.get('min_version'),
@@ -271,14 +243,12 @@ def sync_developer_notifications() -> dict[str, int]:
             notifications_to_remove.add(notification_id)
             continue
 
-        # Parse expires_at if provided
         expires_at = None
         if notif_data.get('expires_at'):
             try:
                 expires_at = datetime.fromisoformat(
                     notif_data['expires_at'].replace('Z', '+00:00')
                 )
-                # Skip if already expired and mark for removal
                 if expires_at < timezone.now():
                     logger.debug(f"Notification {notification_id} has expired, marking for removal")
                     results['skipped'] += 1
@@ -287,7 +257,6 @@ def sync_developer_notifications() -> dict[str, int]:
             except (ValueError, TypeError) as e:
                 logger.warning(f"Invalid expires_at for {notification_id}: {e}")
 
-        # Map notification_type from JSON to model choices
         type_mapping = {
             'version_update': SystemNotification.NotificationType.VERSION_UPDATE,
             'setting_recommendation': SystemNotification.NotificationType.SETTING_RECOMMENDATION,
@@ -300,7 +269,6 @@ def sync_developer_notifications() -> dict[str, int]:
             SystemNotification.NotificationType.INFO
         )
 
-        # Map priority
         priority_mapping = {
             'low': SystemNotification.Priority.LOW,
             'normal': SystemNotification.Priority.NORMAL,
@@ -312,7 +280,6 @@ def sync_developer_notifications() -> dict[str, int]:
             SystemNotification.Priority.NORMAL
         )
 
-        # Prepare action_data
         action_data = {
             'action_url': notif_data.get('action_url'),
             'action_text': notif_data.get('action_text'),
@@ -322,10 +289,8 @@ def sync_developer_notifications() -> dict[str, int]:
             'user_level': notif_data.get('user_level', 'all'),
         }
 
-        # Determine if admin-only based on user_level
         admin_only = notif_data.get('user_level', 'all') == 'admin'
 
-        # Create or update the notification
         notification, created = SystemNotification.objects.update_or_create(
             notification_key=notification_id,
             defaults={
@@ -348,10 +313,6 @@ def sync_developer_notifications() -> dict[str, int]:
             logger.debug(f"Updated developer notification: {notification_id}")
             results['updated'] += 1
 
-    # Remove developer notifications that are:
-    # - No longer in the JSON file, OR
-    # - Out of version range for the current version, OR
-    # - Expired
     removed_count, _ = SystemNotification.objects.filter(
         source=SystemNotification.Source.DEVELOPER
     ).filter(
@@ -369,7 +330,6 @@ def sync_developer_notifications() -> dict[str, int]:
         f"{results['removed']} removed, {results['skipped']} skipped"
     )
 
-    # Send websocket notification to frontend to refresh notifications
     try:
         from core.utils import send_websocket_update
         send_websocket_update('updates', 'update', {
@@ -389,22 +349,18 @@ def get_user_developer_notifications(user) -> list:
     """
     from core.models import SystemNotification
 
-    # Get all active developer notifications
     notifications = SystemNotification.objects.filter(
         source=SystemNotification.Source.DEVELOPER,
         is_active=True
     )
 
-    # Filter by admin_only based on user
     if getattr(user, 'user_level', 0) < 10:
         notifications = notifications.filter(admin_only=False)
 
-    # Filter by conditions
     result = []
     for notification in notifications:
         action_data = notification.action_data or {}
 
-        # Evaluate conditions
         conditions = action_data.get('condition', [])
         if evaluate_conditions(conditions, user):
             result.append(notification)

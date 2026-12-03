@@ -1,4 +1,3 @@
-# Generated manually to update DVR template paths
 
 from django.db import migrations
 from django.utils.text import slugify
@@ -8,7 +7,6 @@ def update_dvr_template_paths(apps, schema_editor):
     """Remove 'Recordings/' prefix from DVR template paths"""
     CoreSettings = apps.get_model("core", "CoreSettings")
 
-    # Define the updates needed
     updates = [
         (slugify("DVR TV Template"), "TV_Shows/{show}/S{season:02d}E{episode:02d}.mkv"),
         (slugify("DVR Movie Template"), "Movies/{title} ({year}).mkv"),
@@ -16,7 +14,6 @@ def update_dvr_template_paths(apps, schema_editor):
         (slugify("DVR Movie Fallback Template"), "Movies/{start}.mkv"),
     ]
 
-    # Update each setting
     for key, new_value in updates:
         try:
             setting = CoreSettings.objects.get(key=key)
@@ -31,7 +28,6 @@ def reverse_dvr_template_paths(apps, schema_editor):
     """Add back 'Recordings/' prefix to DVR template paths"""
     CoreSettings = apps.get_model("core", "CoreSettings")
 
-    # Define the reverse updates (add back Recordings/ prefix)
     updates = [
         (slugify("DVR TV Template"), "Recordings/TV_Shows/{show}/S{season:02d}E{episode:02d}.mkv"),
         (slugify("DVR Movie Template"), "Recordings/Movies/{title} ({year}).mkv"),
@@ -39,7 +35,6 @@ def reverse_dvr_template_paths(apps, schema_editor):
         (slugify("DVR Movie Fallback Template"), "Recordings/Movies/{start}.mkv"),
     ]
 
-    # Update each setting back to original
     for key, original_value in updates:
         try:
             setting = CoreSettings.objects.get(key=key)

@@ -112,7 +112,7 @@ def _pkt(pid, cc=0):
     p[0] = 0x47
     p[1] = (pid >> 8) & 0x1F
     p[2] = pid & 0xFF
-    p[3] = 0x10 | (cc & 0x0F)  # payload only
+    p[3] = 0x10 | (cc & 0x0F)
     return bytes(p)
 
 
@@ -125,34 +125,30 @@ class MarkDiscontinuityTests(TestCase):
 
     def test_flush_then_stamp_first_new_packets(self):
         buf, redis = self._buffer()
-        # Under-sized write buffer of old-source packets (3 packets).
         old = _pkt(0, 0) + _pkt(256, 0) + _pkt(256, 1)
         buf._write_buffer = bytearray(old)
 
         disc_index = buf.mark_discontinuity()
-        self.assertEqual(disc_index, 2)  # after flushed old chunk 1
+        self.assertEqual(disc_index, 2)
         self.assertEqual(buf.index, 1)
         self.assertIn("2", redis.zsets[buf.discontinuities_key])
-        # Old flush must NOT be stamped (stamp arms after flush).
         old_chunk = redis.kv[f"{buf.buffer_prefix}1"]
         self.assertFalse(packet_has_discontinuity_indicator(old_chunk[0:188]))
 
-        # New source: first packet per PID gets the indicator.
         new = _pkt(0, 5) + _pkt(4096, 0) + _pkt(256, 7) + _pkt(256, 8)
         buf.add_chunk(new)
         self.assertEqual(buf.index, 2)
         new_chunk = redis.kv[f"{buf.buffer_prefix}2"]
-        self.assertTrue(packet_has_discontinuity_indicator(new_chunk[0:188]))     # PAT
-        self.assertTrue(packet_has_discontinuity_indicator(new_chunk[188:376]))   # PMT
-        self.assertTrue(packet_has_discontinuity_indicator(new_chunk[376:564]))   # video first
-        self.assertFalse(packet_has_discontinuity_indicator(new_chunk[564:752]))  # video second
+        self.assertTrue(packet_has_discontinuity_indicator(new_chunk[0:188]))
+        self.assertTrue(packet_has_discontinuity_indicator(new_chunk[188:376]))
+        self.assertTrue(packet_has_discontinuity_indicator(new_chunk[376:564]))
+        self.assertFalse(packet_has_discontinuity_indicator(new_chunk[564:752]))
         self.assertEqual(buf.discontinuities_in_range(0, 2), [2])
-        # After the first post-mark chunk, stamping is done.
         self.assertFalse(buf._disc_stamp_active)
 
     def test_discontinuities_in_range_bounds(self):
         buf, redis = self._buffer()
-        buf.mark_discontinuity()  # empty buffer: records index 1
+        buf.mark_discontinuity()
         self.assertEqual(buf.discontinuities_in_range(0, 1), [1])
         self.assertEqual(buf.discontinuities_in_range(1, 5), [])
 
@@ -164,7 +160,6 @@ class MarkDiscontinuityTests(TestCase):
         self.assertTrue(ok)
         self.assertEqual(buf.index, 1)
 
-        # Next write: pipeline.execute raises after nothing durable happened.
         real_pipeline = redis.pipeline
 
         class BoomPipeline:
@@ -219,15 +214,12 @@ class IndexedClientDataTests(TestCase):
         return buf
 
     def test_primary_batch_new_index_covers_holes(self):
-        # Hole at 3: hits are 1,2,4,5. new_index must still land at 5 so 3 is not re-read.
         buf = self._buffer_with_chunks([1, 2, 4, 5], head=5)
         indexed, new_index = buf.get_optimized_client_data_indexed(0)
         self.assertEqual([i for i, _ in indexed], [1, 2, 4, 5])
         self.assertEqual(new_index, 5)
 
     def test_small_chunks_keep_reading_until_the_target(self):
-        # 20KB * 20 = 400KB, under the 1MB target, so reading continues.
-        # Three batches is 1.2MB and the fourth batch must stay unread.
         buf = self._buffer_with_chunks(list(range(1, 81)), head=80, size=20 * 1024)
         indexed, new_index = buf.get_optimized_client_data_indexed(0)
         self.assertEqual([i for i, _ in indexed], list(range(1, 61)))
@@ -237,15 +229,12 @@ class IndexedClientDataTests(TestCase):
         self.assertEqual(plain_index, 60)
 
     def test_batch_already_over_target_does_not_read_further(self):
-        # 60KB * 20 = 1.2MB. The extra-read path must not run, which is the
-        # steady state for the default ~1MB buffer chunks.
         buf = self._buffer_with_chunks(list(range(1, 41)), head=40, size=60 * 1024)
         indexed, new_index = buf.get_optimized_client_data_indexed(0)
         self.assertEqual([i for i, _ in indexed], list(range(1, 21)))
         self.assertEqual(new_index, 20)
 
     def test_additional_batch_over_the_size_cap_is_left_unread(self):
-        # 40KB * 20 = 800KB, then 100KB * 20 would push the read past 2MB.
         small = 40 * 1024
         large = 100 * 1024
         buf = self._buffer_with_chunks(
@@ -257,7 +246,6 @@ class IndexedClientDataTests(TestCase):
         indexed, new_index = buf.get_optimized_client_data_indexed(0)
         self.assertEqual([i for i, _ in indexed], list(range(1, 21)))
         self.assertEqual(new_index, 20)
-        # The next read takes the large chunks as its first batch.
         indexed, new_index = buf.get_optimized_client_data_indexed(new_index)
         self.assertEqual([i for i, _ in indexed], list(range(21, 41)))
         self.assertEqual(new_index, 40)
@@ -294,8 +282,6 @@ class IndexedClientDataTests(TestCase):
         self.assertEqual(new_index, 40)
 
     def test_failed_first_read_does_not_skip_ahead(self):
-        # A small backlog used to advance past unread chunks when Redis failed,
-        # because the empty-list path only held the index when way behind.
         buf = self._buffer_with_chunks([1, 2, 3, 4, 5], head=5)
         buf._get_chunks_exact_indexed = lambda *_a, **_k: None
         indexed, new_index = buf.get_optimized_client_data_indexed(0)
@@ -308,8 +294,6 @@ class IndexedClientDataTests(TestCase):
         self.assertEqual(new_index, 5)
 
     def test_tiny_chunks_stop_at_the_per_call_ceiling(self):
-        # 188-byte chunks never reach 1MB. Reading must still stop after 100
-        # chunks rather than issue a Redis round-trip per 20 until the head.
         buf = self._buffer_with_chunks(list(range(1, 501)), head=500)
         calls = []
         real = buf._get_chunks_exact_indexed
@@ -322,4 +306,4 @@ class IndexedClientDataTests(TestCase):
         indexed, new_index = buf.get_optimized_client_data_indexed(0)
         self.assertEqual([i for i, _ in indexed], list(range(1, 101)))
         self.assertEqual(new_index, 100)
-        self.assertEqual(len(calls), 5)  # 5 batches of 20
+        self.assertEqual(len(calls), 5)

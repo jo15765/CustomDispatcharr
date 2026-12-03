@@ -60,7 +60,6 @@ import {
 } from '../RecordingUtils.js';
 
 describe('RecordingUtils', () => {
-  // ─── asDate ───────────────────────────────────────────────────────────────────
 
   describe('asDate', () => {
     it('returns null for falsy input', () => {
@@ -85,8 +84,6 @@ describe('RecordingUtils', () => {
     });
   });
 
-  // ─── toIsoIfDate ──────────────────────────────────────────────────────────────
-
   describe('toIsoIfDate', () => {
     it('returns ISO string for a valid Date', () => {
       const d = new Date('2024-06-15T00:00:00Z');
@@ -106,8 +103,6 @@ describe('RecordingUtils', () => {
       expect(toIsoIfDate(null)).toBeNull();
     });
   });
-
-  // ─── toDateString ─────────────────────────────────────────────────────────────
 
   describe('toDateString', () => {
     it('formats a Date to YYYY-MM-DD', () => {
@@ -129,8 +124,6 @@ describe('RecordingUtils', () => {
     });
   });
 
-  // ─── createRoundedDate ────────────────────────────────────────────────────────
-
   describe('createRoundedDate', () => {
     it('returns a Date', () => {
       expect(createRoundedDate()).toBeInstanceOf(Date);
@@ -140,8 +133,6 @@ describe('RecordingUtils', () => {
       expect(createRoundedDate(60)).toBeInstanceOf(Date);
     });
   });
-
-  // ─── timeChange ───────────────────────────────────────────────────────────────
 
   describe('timeChange', () => {
     it('calls setter with string directly', () => {
@@ -162,8 +153,6 @@ describe('RecordingUtils', () => {
       expect(setter).not.toHaveBeenCalled();
     });
   });
-
-  // ─── API wrappers ─────────────────────────────────────────────────────────────
 
   describe('getChannelsSummary', () => {
     it('calls API.getChannelsSummary', () => {
@@ -197,8 +186,6 @@ describe('RecordingUtils', () => {
     });
   });
 
-  // ─── sortedChannelOptions ─────────────────────────────────────────────────────
-
   describe('sortedChannelOptions', () => {
     const channels = [
       { id: 3, name: 'CNN', channel_number: 20 },
@@ -208,7 +195,7 @@ describe('RecordingUtils', () => {
 
     it('sorts channels by channel_number ascending', () => {
       const result = sortedChannelOptions(channels);
-      // ESPN(5) < HBO(10) < CNN(20) → ids 1, 2, 3
+
       expect(result.map((o) => o.value)).toEqual(['1', '2', '3']);
     });
 
@@ -266,12 +253,10 @@ describe('RecordingUtils', () => {
         { id: 2, name: 'B', channel_number: null },
       ];
       const result = sortedChannelOptions(input);
-      // null → 0, so it sorts before 5
+
       expect(result[0].value).toBe('2');
     });
   });
-
-  // ─── numberedChannelLabel ─────────────────────────────────────────────────────
 
   describe('numberedChannelLabel', () => {
     it('returns "number - name" when both are present', () => {
@@ -296,8 +281,6 @@ describe('RecordingUtils', () => {
       expect(numberedChannelLabel({ id: 7 })).toBe('Channel 7');
     });
   });
-
-  // ─── getSingleFormDefaults ────────────────────────────────────────────────────
 
   describe('getSingleFormDefaults', () => {
     it('returns defaults with no arguments', () => {
@@ -325,8 +308,6 @@ describe('RecordingUtils', () => {
     });
   });
 
-  // ─── getRecurringFormDefaults ─────────────────────────────────────────────────
-
   describe('getRecurringFormDefaults', () => {
     it('returns defaults with no arguments', () => {
       const result = getRecurringFormDefaults();
@@ -346,8 +327,6 @@ describe('RecordingUtils', () => {
     });
   });
 
-  // ─── buildSinglePayload ───────────────────────────────────────────────────────
-
   describe('buildSinglePayload', () => {
     it('builds payload from values', () => {
       const values = {
@@ -361,8 +340,6 @@ describe('RecordingUtils', () => {
       expect(result.end_time).toContain('2024-06-15');
     });
   });
-
-  // ─── buildRecurringPayload ────────────────────────────────────────────────────
 
   describe('buildRecurringPayload', () => {
     it('builds payload from values', () => {
@@ -401,8 +378,6 @@ describe('RecordingUtils', () => {
     });
   });
 
-  // ─── singleFormValidators ─────────────────────────────────────────────────────
-
   describe('singleFormValidators', () => {
     describe('end_time', () => {
       it('returns error when end time is missing', () => {
@@ -435,8 +410,6 @@ describe('RecordingUtils', () => {
       });
     });
   });
-
-  // ─── recurringFormValidators ──────────────────────────────────────────────────
 
   describe('recurringFormValidators', () => {
     describe('days_of_week', () => {

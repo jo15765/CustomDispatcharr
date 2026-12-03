@@ -34,7 +34,7 @@ logger = get_logger()
 class ProxyServer:
     """Manages TS proxy server instance with worker coordination"""
     _instance = None
-    _INITIALIZING = object()  # sentinel for gevent-safe singleton
+    _INITIALIZING = object()
 
     @classmethod
     def get_instance(cls):
@@ -49,9 +49,8 @@ class ProxyServer:
                 cls._instance = real_instance
                 return real_instance
             except Exception:
-                cls._instance = None  # Reset so next call can retry
+                cls._instance = None
                 raise
-        # Another greenlet is initializing — wait for completion
         while True:
             inst = cls._instance
             if inst is not None and inst is not cls._INITIALIZING:
@@ -63,45 +62,38 @@ class ProxyServer:
         self.stream_managers = {}
         self.stream_buffers = {}
         self.client_managers = {}
-        self.output_managers = {}  # {channel_id: {fmt: manager}}
-        self.profile_managers = {}  # {channel_id: {profile_id: OutputProfileManager}}
-        self.profile_buffers = {}   # {channel_id: {profile_id: StreamBuffer}}
+        self.output_managers = {}
+        self.profile_managers = {}
+        self.profile_buffers = {}
         self._channel_names = {}
-        self._stopping_channels = set()  # channels with an active stop_channel call in progress
-        self._stopping_since = {}  # channel_id -> time.time() when stop_channel began
+        self._stopping_channels = set()
+        self._stopping_since = {}
         self._local_stop_locks = {}
-        self._channel_init_locks = {}  # short critical sections for setup claims
-        self._channels_setting_up = set()  # same-worker in-progress setup claims
-        # Managers kept until the stream OS thread exits (may outlive stream_managers dict)
+        self._channel_init_locks = {}
+        self._channels_setting_up = set()
         self._live_stream_managers = {}
 
-        # Generate a unique worker ID
         pid = os.getpid()
         hostname = socket.gethostname()
         self.worker_id = f"{hostname}:{pid}"
 
-        # Connect to Redis - use dedicated client for proxy
         self.redis_client = None
         self.redis_connection_attempts = 0
         self.redis_max_retries = 3
-        self.redis_retry_interval = 5  # seconds
+        self.redis_retry_interval = 5
 
         try:
-            # Use dedicated Redis client for proxy
             self.redis_client = RedisClient.get_client()
             if self.redis_client is not None:
                 logger.debug("Using dedicated Redis client for proxy server")
                 logger.debug(f"Worker ID: {self.worker_id}")
             else:
-                # Fall back to direct connection with retry
                 self._setup_redis_connection()
 
         except Exception as e:
             logger.error(f"Failed to initialize Redis: {e}")
             self.redis_client = None
 
-        # Full runtime (cleanup + pubsub) only in stream-serving workers.
-        # Celery/Daphne use client-only mode for Redis coordination (stop events).
         from .runtime import should_run_live_proxy_runtime
         from dispatcharr.db.process_label import get_process_role
 
@@ -118,7 +110,6 @@ class ProxyServer:
 
     def _setup_redis_connection(self):
         """Setup Redis connection with retry logic"""
-        # Try to use get_redis_client utility instead of direct connection
         self.redis_client = RedisClient.get_client(max_retries=self.redis_max_retries,
                                             retry_interval=self.redis_retry_interval)
         if self.redis_client:
@@ -137,11 +128,9 @@ class ProxyServer:
         except (ConnectionError, TimeoutError) as e:
             logger.warning(f"Redis connection lost: {e}. Attempting to reconnect...")
             try:
-                # Try to reconnect
                 self.redis_connection_attempts = 0
                 self._setup_redis_connection()
                 if self.redis_client:
-                    # Retry the command once
                     return command_func(*args, **kwargs)
             except Exception as reconnect_error:
                 logger.error(f"Failed to reconnect to Redis: {reconnect_error}")
@@ -175,24 +164,19 @@ class ProxyServer:
 
             while True:
                 try:
-                    # Use dedicated PubSub client for event listener
                     pubsub_client = RedisClient.get_pubsub_client(retry_interval = 1, max_retry_interval =  30)
                     if pubsub_client:
                         logger.debug("Using dedicated Redis PubSub client for event listener")
                     else:
-                        # Fall back to creating a dedicated client if utility fails
                         logger.warning("Utility function for PubSub client failed, creating direct connection")
                         pubsub_client = RedisClient.get_client(disable_persistence=False)
                         logger.info("Created fallback Redis client for event listener")
 
-                    # Test connection before subscribing
                     pubsub_client.ping()
 
-                    # Create a pubsub instance from the client
                     pubsub = pubsub_client.pubsub()
                     pubsub.psubscribe("live:events:*")
 
-                    # A restart after a failure is news; the first start is not.
                     (logger.info if started else logger.debug)(
                         "Started Redis event listener for client activity"
                     )
@@ -209,20 +193,15 @@ class ProxyServer:
                             channel_id = data.get("channel_id")
 
                             if channel_id and event_type:
-                                # Any worker may be holding a cold-start playlist
-                                # request for this channel. Wake them as soon as
-                                # the segmenter publishes, not on the next poll.
                                 if event_type == EventType.HLS_PLAYLIST_READY:
                                     notify_playlist_ready(
                                         channel_id, data.get("fmt") or "hls"
                                     )
                                     continue
 
-                                # For owner, update client status immediately
                                 if self.am_i_owner(channel_id):
                                     if event_type == EventType.CLIENT_CONNECTED:
                                         logger.debug(f"Owner received {EventType.CLIENT_CONNECTED} event for channel {channel_id}")
-                                        # Reset any disconnect timer
                                         disconnect_key = RedisKeys.last_client_disconnect(channel_id)
                                         self.redis_client.delete(disconnect_key)
 
@@ -230,14 +209,11 @@ class ProxyServer:
                                         client_id = data.get("client_id")
                                         worker_id = data.get("worker_id")
                                         logger.debug(f"Owner received {EventType.CLIENT_DISCONNECTED} event for channel {channel_id}, client {client_id} from worker {worker_id}")
-                                        # Spawn to avoid blocking the pubsub listener thread
-                                        # during the full shutdown path (thread joins, Redis cleanup).
                                         gevent.spawn(self.handle_client_disconnect, channel_id)
 
 
                                     elif event_type == EventType.STREAM_SWITCH:
                                         logger.info(f"Owner received {EventType.STREAM_SWITCH} request for channel {channel_id}")
-                                        # Handle stream switch request
                                         new_url = data.get("url")
                                         user_agent = data.get("user_agent")
                                         event_stream_id = data.get("stream_id")
@@ -245,7 +221,6 @@ class ProxyServer:
                                         event_stream_name = data.get("stream_name")
 
                                         if new_url and channel_id in self.stream_managers:
-                                            # Mark the switch as in-progress in Redis so other workers know to wait
                                             status_key = RedisKeys.switch_status(channel_id)
                                             if self.redis_client:
                                                 self.redis_client.setex(status_key, 60, "switching")
@@ -253,7 +228,6 @@ class ProxyServer:
                                             stream_manager = self.stream_managers[channel_id]
                                             url_changed = new_url != stream_manager.url
                                             if not url_changed:
-                                                # update_url() returns False for same URL; still success so metadata refreshes
                                                 logger.info(f"Channel {channel_id} already using requested URL, refreshing metadata only")
                                                 success = True
                                             else:
@@ -275,9 +249,8 @@ class ProxyServer:
                                                     except Exception as e:
                                                         logger.error(f"Error updating switch metadata for channel {channel_id}: {e}", exc_info=True)
 
-                                                # Publish confirmation
                                                 switch_result = {
-                                                    "event": EventType.STREAM_SWITCHED,  # Use constant instead of string
+                                                    "event": EventType.STREAM_SWITCHED,
                                                     "channel_id": channel_id,
                                                     "success": True,
                                                     "url": new_url,
@@ -293,15 +266,10 @@ class ProxyServer:
                                             else:
                                                 logger.error(f"Failed to switch stream for channel {channel_id}")
 
-                                                # Roll back the URL in metadata to what the manager will
-                                                # actually reconnect to. The non-owner may have pre-written
-                                                # the desired URL; use stream_manager.url (the ground truth)
-                                                # so Redis is consistent with the live stream.
                                                 if self.redis_client:
                                                     metadata_key = RedisKeys.channel_metadata(channel_id)
                                                     self.redis_client.hset(metadata_key, "url", stream_manager.url)
 
-                                                # Publish failure
                                                 switch_result = {
                                                     "event": EventType.STREAM_SWITCHED,
                                                     "channel_id": channel_id,
@@ -323,7 +291,6 @@ class ProxyServer:
                                             f"from worker {requester_worker_id}"
                                         )
 
-                                        # Initiating worker already runs local stop_channel()
                                         if requester_worker_id and requester_worker_id == self.worker_id:
                                             logger.debug(
                                                 f"Ignoring {EventType.CHANNEL_STOP} for {channel_id}; "
@@ -348,7 +315,6 @@ class ProxyServer:
                                             )
                                             self._cleanup_local_resources(channel_id)
 
-                                        # Acknowledge stop by publishing a response
                                         stop_response = {
                                             "event": EventType.CHANNEL_STOPPED,
                                             "channel_id": channel_id,
@@ -364,17 +330,15 @@ class ProxyServer:
                                         if client_id and channel_id:
                                             logger.info(f"Received request to stop client {client_id} on channel {channel_id}")
 
-                                            # Both remove from client manager AND set a key for the generator to detect
                                             if channel_id in self.client_managers:
                                                 client_manager = self.client_managers[channel_id]
                                                 if client_id in client_manager.clients:
                                                     client_manager.remove_client(client_id)
                                                     logger.info(f"Removed client {client_id} from client manager")
 
-                                            # Set a Redis key for the generator to detect
                                             if self.redis_client:
                                                 stop_key = RedisKeys.client_stop(channel_id, client_id)
-                                                self.redis_client.setex(stop_key, 30, "true")  # 30 second TTL
+                                                self.redis_client.setex(stop_key, 30, "true")
                                                 logger.info(f"Set stop key for client {client_id}")
 
                                     elif event_type == EventType.ENSURE_OUTPUT_FORMAT:
@@ -394,11 +358,9 @@ class ProxyServer:
 
                 except Exception as e:
                     logger.error(f"Error in event listener: {e}")
-                    # Add a short delay to prevent rapid retries on persistent errors
                     gevent.sleep(5)
 
                 finally:
-                    # Always clean up PubSub connections in all error paths
                     try:
                         if pubsub:
                             pubsub.close()
@@ -446,20 +408,17 @@ class ProxyServer:
     def try_acquire_ownership(self, channel_id, ttl=30):
         """Try to become the owner of this channel using proper locking"""
         if not self.redis_client:
-            return True  # If no Redis, always become owner
+            return True
 
         try:
-            # Create a lock key with proper namespace
             lock_key = RedisKeys.channel_owner(channel_id)
 
-            # Use atomic SET NX EX for locking with error handling
-            # None means Redis failed; a held lock gives False.
             acquired = self._execute_redis_command(
                 lambda: self.redis_client.set(lock_key, self.worker_id, nx=True, ex=ttl)
                 or False
             )
 
-            if acquired is None:  # Redis command failed
+            if acquired is None:
                 logger.warning("Redis command failed during ownership acquisition - assuming ownership")
                 return True
 
@@ -467,19 +426,16 @@ class ProxyServer:
                 logger.info(f"Worker {self.worker_id} acquired ownership of channel {channel_id}")
                 return True
 
-            # If not acquired, check if we already own it (might be a retry)
             current_owner = self._execute_redis_command(
                 lambda: self.redis_client.get(lock_key)
             )
             if current_owner and current_owner == self.worker_id:
-                # Refresh TTL
                 self._execute_redis_command(
                     lambda: self.redis_client.expire(lock_key, ttl)
                 )
                 logger.info(f"Worker {self.worker_id} refreshed ownership of channel {channel_id}")
                 return True
 
-            # Someone else owns it
             return False
 
         except Exception as e:
@@ -498,14 +454,12 @@ class ProxyServer:
         try:
             lock_key = RedisKeys.channel_owner(channel_id)
 
-            # Only delete if we're the current owner to prevent race conditions
             current = self.redis_client.get(lock_key)
             if current and current == self.worker_id:
                 self.redis_client.delete(lock_key)
                 logger.info(f"Released ownership of channel {channel_id}")
 
                 if signal_stopping:
-                    # Also ensure channel stopping key is set to signal clients
                     stop_key = RedisKeys.channel_stopping(channel_id)
                     self.redis_client.setex(stop_key, 30, "true")
                     logger.info(f"Set stopping signal for channel {channel_id} clients")
@@ -523,8 +477,6 @@ class ProxyServer:
             current = self.redis_client.get(lock_key)
 
             if current is None:
-                # Key expired, re-acquire if we still run local upstream, but never
-                # during coordinated teardown (multi-worker reconnect-during-stop race).
                 if channel_id in self.stream_managers or channel_id in self._live_stream_managers:
                     if self._channel_unavailable_for_new_clients(channel_id):
                         logger.info(
@@ -564,8 +516,6 @@ class ProxyServer:
     ):
         """Initialize a channel without redundant active key"""
         try:
-            # Setup on this worker has not written the URL yet. Return before
-            # creating buffers or stopping upstream for that request.
             if not url and channel_id in self._channels_setting_up:
                 logger.info(
                     f"No URL yet for channel {channel_id}; setup in progress on "
@@ -596,7 +546,6 @@ class ProxyServer:
                                         ChannelState.WAITING_FOR_CLIENTS, ChannelState.ACTIVE, ChannelState.BUFFERING]
                         if state in active_states:
                             logger.info(f"Channel {channel_id} already being initialized with state {state}")
-                            # Create buffer and client manager only if we don't have them
                             if channel_id not in self.stream_buffers:
                                 self.stream_buffers[channel_id] = StreamBuffer(channel_id, redis_client=RedisClient.get_buffer())
                             if channel_id not in self.client_managers:
@@ -607,7 +556,6 @@ class ProxyServer:
                                 )
                             return True
 
-            # Create buffer and client manager instances (or reuse if they exist)
             if channel_id not in self.stream_buffers:
                 buffer = StreamBuffer(channel_id, redis_client=RedisClient.get_buffer())
                 self.stream_buffers[channel_id] = buffer
@@ -620,21 +568,16 @@ class ProxyServer:
                 )
                 self.client_managers[channel_id] = client_manager
 
-            # Get channel URL from Redis if available. Do not write initializing
-            # metadata yet: that must wait until ownership is acquired so a failed
-            # init cannot leave immortal ownerless sessions behind.
             channel_url = url
             channel_user_agent = user_agent
-            channel_stream_id = stream_id  # Store the stream ID
+            channel_stream_id = stream_id
 
-            # First check if channel metadata already exists
             existing_metadata = None
             metadata_key = RedisKeys.channel_metadata(channel_id)
 
             if self.redis_client:
                 existing_metadata = self.redis_client.hgetall(metadata_key)
 
-                # If no url was passed, try to get from Redis
                 if not url and existing_metadata:
                     url_bytes = existing_metadata.get('url')
                     if url_bytes:
@@ -644,7 +587,6 @@ class ProxyServer:
                     if ua_bytes:
                         channel_user_agent = ua_bytes
 
-                # Get stream ID from metadata if not provided
                 if not channel_stream_id and existing_metadata and 'stream_id' in existing_metadata:
                     try:
                         channel_stream_id = int(existing_metadata['stream_id'])
@@ -652,28 +594,22 @@ class ProxyServer:
                     except (ValueError, TypeError) as e:
                         logger.debug(f"Could not parse stream_id from metadata: {e}")
 
-            # Check if channel is already owned
             current_owner = self.get_channel_owner(channel_id)
 
-            # Exit early if another worker owns the channel
             if current_owner and current_owner != self.worker_id:
                 logger.info(f"Channel {channel_id} already owned by worker {current_owner}")
                 logger.info(f"This worker ({self.worker_id}) will read from Redis buffer only")
 
-                # Create buffer but not stream manager (only if not already exists)
                 if channel_id not in self.stream_buffers:
                     buffer = StreamBuffer(channel_id=channel_id, redis_client=RedisClient.get_buffer())
                     self.stream_buffers[channel_id] = buffer
 
-                # Create client manager with channel_id and redis_client (only if not already exists)
                 if channel_id not in self.client_managers:
                     client_manager = ClientManager(channel_id=channel_id, redis_client=self.redis_client, worker_id=self.worker_id)
                     self.client_managers[channel_id] = client_manager
 
                 return True
 
-            # Only continue with full initialization if URL is provided
-            # or we can get it from Redis
             if not channel_url:
                 logger.error(f"No URL available for channel {channel_id}")
                 self._cleanup_failed_init(
@@ -681,27 +617,21 @@ class ProxyServer:
                 )
                 return False
 
-            # Try to acquire ownership with Redis locking
             if not self.try_acquire_ownership(channel_id):
-                # Another worker just acquired ownership
                 logger.info(f"Another worker just acquired ownership of channel {channel_id}")
 
-                # Create buffer but not stream manager (only if not already exists)
                 if channel_id not in self.stream_buffers:
                     buffer = StreamBuffer(channel_id=channel_id, redis_client=RedisClient.get_buffer())
                     self.stream_buffers[channel_id] = buffer
 
-                # Create client manager with channel_id and redis_client (only if not already exists)
                 if channel_id not in self.client_managers:
                     client_manager = ClientManager(channel_id=channel_id, redis_client=self.redis_client, worker_id=self.worker_id)
                     self.client_managers[channel_id] = client_manager
 
                 return True
 
-            # Ownership acquired: only now write initializing metadata
             logger.info(f"Worker {self.worker_id} is now the owner of channel {channel_id}")
 
-            # Prefer caller-supplied names (no ORM). Fall back to Redis, then UUID string.
             if not channel_name and self.redis_client:
                 try:
                     raw_name = self.redis_client.hget(
@@ -729,63 +659,53 @@ class ProxyServer:
                     pass
 
             if self.redis_client:
-                # Write initializing metadata only after ownership is held
                 metadata = {
                     "url": channel_url,
                     "init_time": str(time.time()),
                     "last_active": str(time.time()),
                     "owner": self.worker_id,
-                    "state": ChannelState.INITIALIZING  # Use constant instead of string literal
+                    "state": ChannelState.INITIALIZING
                 }
                 if channel_user_agent:
                     metadata["user_agent"] = channel_user_agent
 
-                # Make sure stream_id is always set in metadata and properly logged
                 if channel_stream_id:
                     metadata["stream_id"] = str(channel_stream_id)
                     logger.info(f"Storing stream_id {channel_stream_id} in metadata for channel {channel_id}")
                 else:
                     logger.warning(f"No stream_id provided for channel {channel_id} during initialization")
 
-                # Persist display names early so other workers/stats skip ORM
                 if channel_name and channel_name != str(channel_id):
                     metadata[ChannelMetadataField.CHANNEL_NAME] = channel_name
                 if stream_name:
                     metadata[ChannelMetadataField.STREAM_NAME] = stream_name
 
-                # Set channel metadata BEFORE creating the StreamManager
                 self.redis_client.hset(metadata_key, mapping=metadata)
-                # Always set a TTL so a missed failure path cannot leave immortal
-                # metadata. Active channels keep refreshing this via the registry.
                 self.redis_client.expire(metadata_key, REDIS_TTL_DEFAULT)
 
-                # Verify the stream_id was set correctly in Redis
                 stream_id_value = self.redis_client.hget(metadata_key, "stream_id")
                 if stream_id_value:
                     logger.info(f"Verified stream_id {stream_id_value} is set in Redis for channel {channel_id}")
                 else:
                     logger.warning(f"Failed to set stream_id in Redis for channel {channel_id}")
 
-            # Create stream buffer
             buffer = StreamBuffer(channel_id=channel_id, redis_client=RedisClient.get_buffer())
             logger.debug(f"Created StreamBuffer for channel {channel_id}")
             self.stream_buffers[channel_id] = buffer
 
-            # Only the owner worker creates the actual stream manager
             stream_manager = StreamManager(
                 channel_id,
                 channel_url,
                 buffer,
                 user_agent=channel_user_agent,
                 transcode=transcode,
-                stream_id=channel_stream_id,  # Pass stream ID to the manager
-                worker_id=self.worker_id,  # Pass worker_id explicitly to eliminate circular dependency
+                stream_id=channel_stream_id,
+                worker_id=self.worker_id,
                 channel_name=channel_name,
             )
             logger.info(f"Created StreamManager for channel {channel_id} with stream ID {channel_stream_id}")
             self.stream_managers[channel_id] = stream_manager
 
-            # Log channel start event (names already resolved without ORM)
             try:
                 log_system_event(
                     'channel_start',
@@ -797,7 +717,6 @@ class ProxyServer:
             except Exception as e:
                 logger.error(f"Could not log channel start event: {e}")
 
-            # Create client manager with channel_id, redis_client AND worker_id (only if not already exists)
             if channel_id not in self.client_managers:
                 client_manager = ClientManager(
                     channel_id=channel_id,
@@ -806,20 +725,17 @@ class ProxyServer:
                 )
                 self.client_managers[channel_id] = client_manager
 
-            # If we're the owner, we need to set the channel state rather than starting a grace period immediately
             if self.am_i_owner(channel_id):
                 self.update_channel_state(channel_id, ChannelState.CONNECTING, {
                     "init_time": str(time.time()),
                     "owner": self.worker_id
                 })
 
-                # Set connection attempt start time
                 attempt_key = RedisKeys.connection_attempt(channel_id)
                 self.redis_client.setex(attempt_key, 60, str(time.time()))
 
                 logger.info(f"Channel {channel_id} in {ChannelState.CONNECTING} state - waiting for buffer to fill")
 
-            # After CONNECTING so a failed thread cannot be overwritten by that write.
             self._live_stream_managers[channel_id] = stream_manager
             thread = threading.Thread(target=stream_manager.run, daemon=True)
             thread.name = f"stream-{channel_id}"
@@ -830,13 +746,9 @@ class ProxyServer:
 
         except Exception as e:
             logger.error(f"Error initializing channel {channel_id}: {e}", exc_info=True)
-            # Drop ownership and Redis/local leftovers immediately so the next
-            # play request starts clean (no dead error tombstone left behind).
             self._cleanup_failed_init(channel_id, f"Initialization failed: {e}")
             return False
         finally:
-            # StreamManager.__init__ and channel_start logging check out ORM on this
-            # greenlet; return the slot on every exit (success, early return, error).
             close_old_connections()
 
     def check_if_channel_exists(self, channel_id):
@@ -844,77 +756,56 @@ class ProxyServer:
         Check if a channel exists and is in a valid state.
         Enhanced to detect zombie channels after server restarts.
         """
-        # Check local memory first
         if channel_id in self.stream_managers or channel_id in self.stream_buffers:
             return True
 
-        # Check Redis using the standard key pattern
         if self.redis_client:
-            # Primary check - look for channel metadata
             metadata_key = RedisKeys.channel_metadata(channel_id)
 
-            # If metadata exists, validate it's in a healthy state
             if self.redis_client.exists(metadata_key):
                 metadata = self.redis_client.hgetall(metadata_key)
 
-                # Get channel state and owner
                 state = metadata.get('state', 'unknown')
                 owner = metadata.get('owner', '')
 
-                # States that indicate the channel is running properly or shutting down
                 valid_states = [ChannelState.ACTIVE, ChannelState.WAITING_FOR_CLIENTS,
                                 ChannelState.CONNECTING, ChannelState.BUFFERING, ChannelState.INITIALIZING,
                                 ChannelState.STOPPING]
 
-                # If the channel is in a valid state, check if the owner is still active
                 if state in valid_states:
-                    # Check if owner still exists by checking heartbeat
                     owner_heartbeat_key = f"live:worker:{owner}:heartbeat"
                     owner_alive = self.redis_client.exists(owner_heartbeat_key)
 
                     if owner_alive:
                         return True
                     else:
-                        # This is a zombie channel - owner is gone but metadata still exists
                         logger.warning(f"Detected zombie channel {channel_id} - owner {owner} is no longer active")
 
-                        # Check if there are any clients connected
                         client_set_key = RedisKeys.clients(channel_id)
                         client_count = self.redis_client.scard(client_set_key) or 0
 
                         if client_count > 0:
                             logger.warning(f"Zombie channel {channel_id} has {client_count} clients - attempting ownership takeover")
-                            # Could potentially take ownership here in the future
-                            # For now, just clean it up to be safe
                         else:
                             logger.warning(f"Zombie channel {channel_id} has no clients - cleaning up")
 
                         self._clean_zombie_channel(channel_id, metadata)
                         return False
                 elif state in [ChannelState.STOPPED, ChannelState.ERROR]:
-                    # These terminal states indicate the channel should be cleaned up and reinitialized
                     logger.info(f"Channel {channel_id} in terminal state {state} - returning False to trigger cleanup")
                     return False
                 else:
-                    # Unknown or initializing state, check how long it's been in this state
                     if 'state_changed_at' in metadata:
                         state_changed_at = float(metadata['state_changed_at'])
                         state_age = time.time() - state_changed_at
 
-                        # If in initializing state for too long, consider it stale
-                        if state_age > 60:  # 60 seconds threshold
+                        if state_age > 60:
                             logger.warning(f"Channel {channel_id} stuck in {state} state for {state_age:.1f}s - treating as zombie")
                             self._clean_zombie_channel(channel_id, metadata)
                             return False
 
-                    # Otherwise assume it's still in progress
                     return True
 
-            # No metadata yet. An owner lock held by a live worker means that worker
-            # claimed the channel and may still be fetching a URL before it writes
-            # initializing metadata, so the lock must not be treated as an orphan.
-            # A lock whose owner has no heartbeat (crashed or recycled worker) is
-            # stale and is cleaned up so the next request can take over immediately.
             additional_keys = [
                 RedisKeys.clients(channel_id),
                 RedisKeys.buffer_index(channel_id),
@@ -931,7 +822,6 @@ class ProxyServer:
 
             for key in additional_keys:
                 if self.redis_client.exists(key):
-                    # Found orphaned keys without metadata - clean them up
                     logger.warning(f"Found orphaned keys for channel {channel_id} without metadata - cleaning up")
                     try:
                         self._clean_redis_keys(channel_id)
@@ -975,7 +865,6 @@ class ProxyServer:
             self._stop_local_stream_activity(channel_id)
             self.release_ownership(channel_id, signal_stopping=False)
 
-            # Drop local setup leftovers from the failed attempt
             self.stream_managers.pop(channel_id, None)
             self._live_stream_managers.pop(channel_id, None)
             self.stream_buffers.pop(channel_id, None)
@@ -997,7 +886,6 @@ class ProxyServer:
         try:
             logger.info(f"Cleaning up zombie channel {channel_id}")
 
-            # If we have metadata, log details for debugging
             if metadata:
                 state = metadata.get('state', 'unknown')
                 owner = metadata.get('owner', 'unknown')
@@ -1147,9 +1035,6 @@ class ProxyServer:
         Handle client disconnect event - check if channel should shut down and
         whether any output profile managers can be stopped.
         """
-        # We may have no local client_manager (the owner can run the stream/profile
-        # for clients connected to *other* workers). Only bail if we have nothing
-        # to manage for this channel at all.
         if (channel_id not in self.client_managers
                 and channel_id not in self.stream_managers
                 and channel_id not in self._live_stream_managers
@@ -1163,10 +1048,6 @@ class ProxyServer:
             total = self.redis_client.scard(client_set_key) or 0
 
             if total:
-                # Drop set entries whose metadata hash has expired. Pull-based
-                # clients (HLS) never report a disconnect; when one stops
-                # polling, its hash lapses, and the stale set entry must not
-                # keep the channel or an output manager alive.
                 if ClientManager.remove_ghost_clients(self.redis_client, channel_id):
                     total = self.redis_client.scard(client_set_key) or 0
 
@@ -1176,7 +1057,6 @@ class ProxyServer:
                 f"output_managers={list(self.output_managers.get(channel_id, {}).keys())}"
             )
 
-            # Check which output formats/profiles still have active clients
             if self.output_managers.get(channel_id) or self.profile_managers.get(channel_id):
                 if total > 0:
                     remaining_ids = self.redis_client.smembers(client_set_key)
@@ -1255,10 +1135,6 @@ class ProxyServer:
                         str(time.time()),
                     )
 
-                # Coordinated stop runs local teardown + Redis cleanup once.
-                # Do not call _stop_upstream_before_redis_cleanup here — it races
-                # with stop_channel and can leave stop_channel blocked on stderr join
-                # before _clean_redis_keys ever runs (orphaned buffer:index keys).
                 self._coordinated_stop_channel(channel_id)
         except Exception as e:
             logger.error(f"Error handling client disconnect for channel {channel_id}: {e}")
@@ -1287,9 +1163,6 @@ class ProxyServer:
             logger.warning(f"Force-cleared {removed} client(s) from channel {channel_id}")
         return removed
 
-    # ------------------------------------------------------------------
-    # Output format lifecycle
-    # ------------------------------------------------------------------
 
     def get_buffer(self, channel_id, profile=None):
         """
@@ -1314,11 +1187,6 @@ class ProxyServer:
         """
         existing = self.output_managers.get(channel_id, {}).get(fmt)
         if existing is not None:
-            # fMP4 owns a subprocess, but it is spawned only once a chunk's
-            # PMT chooses the command. output_process_healthy treats that
-            # wait as alive. A remux that stopped, or whose process has
-            # exited, would keep clients on a silent output until the channel
-            # restarted. HLS has no such method and is left alone.
             healthy = getattr(existing, "output_process_healthy", None)
             if healthy is None or healthy():
                 return True
@@ -1336,15 +1204,12 @@ class ProxyServer:
             if owner_val and owner_val != self.worker_id:
                 logger.info(f"[output:{fmt}] Channel {channel_id}: manager active on another worker")
                 return True
-            # State says active but we have no local manager - stale state from a dead manager.
-            # Fall through to restart if we can.
             logger.warning(
                 f"[output:{fmt}] Channel {channel_id}: stale active state detected "
                 f"(owner={owner_val}), restarting manager"
             )
 
         if not self.am_i_owner(channel_id):
-            # Ask the TS-owning worker to start the manager, then poll until active.
             logger.info(f"[output:{fmt}] Channel {channel_id}: requesting owner to start manager")
             self.redis_client.publish(
                 f"live:events:{channel_id}",
@@ -1427,9 +1292,6 @@ class ProxyServer:
         for fmt in list(self.output_managers.get(channel_id, {}).keys()):
             self.stop_output_format(channel_id, fmt)
 
-    # ------------------------------------------------------------------
-    # Output profile lifecycle
-    # ------------------------------------------------------------------
 
     def ensure_output_profile(self, channel_id, profile_id, command) -> bool:
         """
@@ -1449,7 +1311,6 @@ class ProxyServer:
         if profile_id in channel_profiles:
             existing = self.profile_managers.get(channel_id, {}).get(profile_id)
             if existing is not None:
-                # Owner: verify the FFmpeg process is still running.
                 if existing._process is not None and existing._process.poll() is None:
                     return True
                 logger.warning(
@@ -1464,7 +1325,6 @@ class ProxyServer:
                     self.profile_buffers.pop(channel_id, None)
                 existing.stop()
             else:
-                # Non-owner reader buffer: verify the owner's state is still active.
                 if not self.redis_client:
                     return True
                 state = self.redis_client.get(
@@ -1483,17 +1343,14 @@ class ProxyServer:
         if not self.redis_client:
             return False
 
-        # Check if another worker already owns the transcode
         state = self.redis_client.get(RedisKeys.output_state(channel_id, f"mpegts:p{profile_id}"))
         if state == PROFILE_STATE_ACTIVE:
             owner_val = self.redis_client.get(RedisKeys.output_owner(channel_id, f"mpegts:p{profile_id}"))
             if owner_val and owner_val != self.worker_id:
-                # Non-owner: create a reader buffer pointing at the same Redis keys
                 manager = OutputProfileManager(
                     channel_id, profile_id, command,
                     self.stream_buffers.get(channel_id), self.worker_id
                 )
-                # start() will fail to acquire lock, but sets manager.output_buffer
                 manager.start()
                 self.profile_buffers.setdefault(channel_id, {})[profile_id] = manager.output_buffer
                 logger.info(
@@ -1501,7 +1358,6 @@ class ProxyServer:
                     "Using transcode buffer from owning worker"
                 )
                 return True
-            # State is active but we own it (or owner missing) with no local manager - stale.
             logger.warning(
                 f"[Profile:{profile_id}:{channel_id[:8]}] "
                 f"Stale active state detected (owner={owner_val}), restarting transcode"
@@ -1528,7 +1384,6 @@ class ProxyServer:
                 gevent.sleep(0.1)
                 state = self.redis_client.get(state_key)
                 if state == PROFILE_STATE_ACTIVE:
-                    # Non-owner: wire up a reader buffer pointing at the same Redis keys.
                     manager = OutputProfileManager(
                         channel_id, profile_id, command,
                         self.stream_buffers.get(channel_id), self.worker_id
@@ -1860,12 +1715,8 @@ class ProxyServer:
                 )
                 stop_event_data = self._collect_channel_stop_event_data(channel_id)
 
-            # Stop new chunk writes before Redis cleanup; do not block on ffmpeg join yet.
             self._signal_upstream_shutdown(channel_id)
 
-            # Release profile slots and delete Redis keys before any blocking local stop.
-            # A concurrent disconnect + cleanup-thread stop used to wedge here behind a
-            # 2s stderr join, never reaching scan/delete (bare buffer:index with TTL -1).
             self._clean_redis_keys(channel_id)
             redis_cleaned = True
 
@@ -1904,7 +1755,6 @@ class ProxyServer:
 
     def _cleanup_channel(self, channel_id: str) -> None:
         """Remove channel resources"""
-        # Removed reference to non-existent fetch_threads collection
         for collection in [self.stream_managers, self.stream_buffers, self.client_managers]:
             collection.pop(channel_id, None)
 
@@ -1919,48 +1769,37 @@ class ProxyServer:
             while True:
                 try:
                     close_old_connections()
-                    # Send worker heartbeat first
                     if self.redis_client:
                         worker_heartbeat_key = f"live:worker:{self.worker_id}:heartbeat"
                         self._execute_redis_command(
                             lambda: self.redis_client.setex(worker_heartbeat_key, 30, str(time.time()))
                         )
 
-                    # Refresh channel registry
                     self.refresh_channel_registry()
 
-                    # Recover channels whose stop_channel call never returned
                     self._recover_stuck_channel_stops()
 
-                    # Create a unified list of all channels we have locally
                     all_local_channels = (
                         set(self.stream_managers.keys())
                         | set(self.client_managers.keys())
                         | set(self._live_stream_managers.keys())
                     )
 
-                    # Single loop through all channels - process each exactly once
                     for channel_id in list(all_local_channels):
                         if self.am_i_owner(channel_id):
-                            # === OWNER CHANNEL HANDLING ===
-                            # Extend ownership lease
                             self.extend_ownership(channel_id)
 
-                            # Get channel state from metadata hash
                             channel_state = "unknown"
                             if self.redis_client:
                                 metadata_key = RedisKeys.channel_metadata(channel_id)
                                 metadata = self.redis_client.hgetall(metadata_key)
                                 channel_state = self._monitor_channel_state(metadata)
 
-                            # Check if channel has any clients left
                             total_clients = 0
                             if channel_id in self.client_managers:
                                 client_manager = self.client_managers[channel_id]
                                 total_clients = client_manager.get_total_client_count()
                             else:
-                                # This can happen during reconnection attempts or crashes
-                                # Check Redis directly for any connected clients
                                 if self.redis_client:
                                     client_set_key = RedisKeys.clients(channel_id)
                                     total_clients = self.redis_client.scard(client_set_key) or 0
@@ -1968,19 +1807,16 @@ class ProxyServer:
                                     if total_clients == 0:
                                         logger.warning(f"Channel {channel_id} is missing client_manager but we're the owner with 0 clients - will trigger cleanup")
 
-                            # Log client count periodically
-                            if time.time() % 30 < 1:  # Every ~30 seconds
+                            if time.time() % 30 < 1:
                                 logger.info(f"Channel {channel_id} has {total_clients} clients, state: {channel_state}")
 
                             if channel_state in ChannelState.STARTUP:
-                                # Check if channel is already stopping
                                 if self.redis_client:
                                     stop_key = RedisKeys.channel_stopping(channel_id)
                                     if self.redis_client.exists(stop_key):
                                         logger.debug(f"Channel {channel_id} is already stopping - skipping monitor shutdown")
                                         continue
 
-                                # Get connection_ready_time from metadata (indicates if channel reached ready state)
                                 connection_ready_time = None
                                 if metadata and 'connection_ready_time' in metadata:
                                     try:
@@ -1989,7 +1825,6 @@ class ProxyServer:
                                         pass
 
                                 if total_clients == 0:
-                                    # Check if we have a connection_attempt timestamp (set when CONNECTING starts)
                                     connection_attempt_time = None
                                     attempt_key = RedisKeys.connection_attempt(channel_id)
                                     if self.redis_client:
@@ -2000,7 +1835,6 @@ class ProxyServer:
                                             except (ValueError, TypeError):
                                                 pass
 
-                                    # Use whichever timestamp we have (prefer connection_attempt as it's more recent)
                                     start_time = self._pre_active_start_time(metadata, connection_attempt_time)
 
                                     if start_time:
@@ -2033,14 +1867,12 @@ class ProxyServer:
 
                                     ChannelService.promote_channel_when_buffer_ready(channel_id)
                             elif channel_state not in ChannelState.STARTUP and total_clients == 0:
-                                # Check if channel is already stopping
                                 if self.redis_client:
                                     stop_key = RedisKeys.channel_stopping(channel_id)
                                     if self.redis_client.exists(stop_key):
                                         logger.debug(f"Channel {channel_id} is already stopping - skipping monitor shutdown")
                                         continue
 
-                                # Check if there's a pending no-clients timeout
                                 disconnect_key = RedisKeys.last_client_disconnect(channel_id)
                                 disconnect_time = None
 
@@ -2055,7 +1887,6 @@ class ProxyServer:
                                 current_time = time.time()
 
                                 if not disconnect_time:
-                                    # First time seeing zero clients, set timestamp
                                     if self.redis_client:
                                         self.redis_client.setex(
                                             disconnect_key,
@@ -2064,29 +1895,21 @@ class ProxyServer:
                                         )
                                     logger.warning(f"No clients detected for channel {channel_id}, starting shutdown timer")
                                 elif current_time - disconnect_time > ConfigHelper.channel_shutdown_delay():
-                                    # We've had no clients for the shutdown delay period
                                     logger.warning(f"No clients for {current_time - disconnect_time:.1f}s, stopping channel {channel_id}")
                                     self._coordinated_stop_channel(channel_id)
                                 else:
-                                    # Still in shutdown delay period
                                     logger.debug(f"Channel {channel_id} shutdown timer: "
                                                 f"{current_time - disconnect_time:.1f}s of "
                                                 f"{ConfigHelper.channel_shutdown_delay()}s elapsed")
                             else:
-                                # There are clients or we're still connecting - clear any disconnect timestamp
                                 if self.redis_client:
                                     self.redis_client.delete(
                                         RedisKeys.last_client_disconnect(channel_id)
                                     )
 
                         else:
-                            # === NON-OWNER CHANNEL HANDLING ===
-                            # Safety: if we have a stream_manager, we ARE the real owner
-                            # but the Redis key may have expired. Try to re-acquire.
                             if (channel_id in self.stream_managers
                                     or channel_id in self._live_stream_managers):
-                                # Ownership was explicitly released by an active stop_channel call -
-                                # don't fight the shutdown by trying to re-acquire.
                                 if channel_id in self._stopping_channels:
                                     continue
 
@@ -2107,9 +1930,6 @@ class ProxyServer:
                                     logger.info(f"Successfully re-acquired ownership for {channel_id}")
                                     continue
                                 else:
-                                    # Defer cleanup if we still have active clients — give the
-                                    # new owner time to spin up its own stream before we tear
-                                    # ours down, so viewers don't get disconnected.
                                     has_clients = (
                                         channel_id in self.client_managers
                                         and self.client_managers[channel_id].get_client_count() > 0
@@ -2122,44 +1942,36 @@ class ProxyServer:
                                         continue
                                     logger.error(f"Failed to re-acquire ownership for {channel_id}, will clean up")
 
-                            # For channels we don't own, check if they've been stopped/cleaned up in Redis
                             if self.redis_client:
-                                # Method 1: Check for stopping key
                                 stop_key = RedisKeys.channel_stopping(channel_id)
                                 if self.redis_client.exists(stop_key):
                                     logger.debug(f"Non-owner cleanup: Channel {channel_id} has stopping flag in Redis, cleaning up local resources")
                                     self._cleanup_local_resources(channel_id)
                                     continue
 
-                                # Method 2: Check if owner still exists
                                 owner_key = RedisKeys.channel_owner(channel_id)
                                 if not self.redis_client.exists(owner_key):
                                     logger.debug(f"Non-owner cleanup: Channel {channel_id} has no owner in Redis, cleaning up local resources")
                                     self._cleanup_local_resources(channel_id)
                                     continue
 
-                                # Method 3: Check if metadata still exists
                                 metadata_key = RedisKeys.channel_metadata(channel_id)
                                 if not self.redis_client.exists(metadata_key):
                                     logger.debug(f"Non-owner cleanup: Channel {channel_id} has no metadata in Redis, cleaning up local resources")
                                     self._cleanup_local_resources(channel_id)
                                     continue
 
-                            # Check for local client count - if zero, clean up our local resources
                             if channel_id in self.client_managers:
                                 if self.client_managers[channel_id].get_client_count() == 0:
-                                    # We're not the owner, and we have no local clients - clean up our resources
                                     logger.debug(f"Non-owner cleanup: Channel {channel_id} has no local clients, cleaning up local resources")
                                     self._cleanup_local_resources(channel_id)
                             else:
-                                # This shouldn't happen, but clean up anyway
                                 logger.warning(f"Non-owner cleanup: Channel {channel_id} has no client_manager entry, cleaning up local resources")
                                 self._cleanup_local_resources(channel_id)
 
                 except Exception as e:
                     logger.error(f"Error in cleanup thread: {e}", exc_info=True)
 
-                # Periodically check for orphaned channels (every 30 seconds)
                 if hasattr(self, '_last_orphan_check'):
                     if time.time() - self._last_orphan_check > 30:
                         try:
@@ -2170,10 +1982,6 @@ class ProxyServer:
                 else:
                     self._last_orphan_check = time.time()
 
-                # Fallback sweep: stop profile managers with no active clients.
-                # Only runs every 30s - the primary path (handle_client_disconnect)
-                # handles normal disconnects within milliseconds. This only fires if
-                # a pubsub event was dropped or the listener was restarting.
                 now = time.time()
                 if self.profile_managers and self.redis_client and (
                     now - getattr(self, '_last_profile_sweep', 0) >= 30
@@ -2227,7 +2035,6 @@ class ProxyServer:
             return
 
         try:
-            # Get all active channel keys
             channel_pattern = "live:channel:*:metadata"
             channel_keys = self.redis_client.keys(channel_pattern)
 
@@ -2237,19 +2044,15 @@ class ProxyServer:
                     if not channel_id:
                         continue
 
-                    # Check if this channel has an owner
                     owner = self.get_channel_owner(channel_id)
 
                     if not owner:
-                        # Check if there are any clients
                         client_set_key = RedisKeys.clients(channel_id)
                         client_count = self.redis_client.scard(client_set_key) or 0
 
                         if client_count > 0:
-                            # Orphaned channel with clients - we could take ownership
                             logger.info(f"Found orphaned channel {channel_id} with {client_count} clients")
                         else:
-                            # Orphaned channel with no clients - clean it up
                             logger.info(f"Cleaning up orphaned channel {channel_id}")
 
                             self._stop_upstream_before_redis_cleanup(channel_id)
@@ -2269,7 +2072,6 @@ class ProxyServer:
             return
 
         try:
-            # Get all channel metadata keys
             channel_pattern = "live:channel:*:metadata"
             channel_keys = self.redis_client.keys(channel_pattern)
 
@@ -2279,25 +2081,17 @@ class ProxyServer:
                     if not channel_id:
                         continue
 
-                    # Get metadata first
                     metadata = self.redis_client.hgetall(key)
                     if not metadata:
-                        # Empty metadata - clean it up
                         logger.warning(f"Found empty metadata for channel {channel_id} - cleaning up")
                         self._stop_upstream_before_redis_cleanup(channel_id)
                         self._clean_redis_keys(channel_id)
                         continue
 
-                    # Get owner
                     owner = metadata.get('owner', '') if 'owner' in metadata else ''
                     if not owner:
-                        # Initial metadata ({stream_id, temp_init}) is written before
-                        # its owner field, so a channel mid-initialization has no owner
-                        # here. The ownership lock is taken first and is authoritative.
                         owner = self.get_channel_owner(channel_id) or ''
 
-                    # Check if owner is still alive (a worker never treats its own
-                    # in-flight channel as stale, as in check_if_channel_exists)
                     owner_alive = False
                     if owner:
                         owner_alive = (
@@ -2305,11 +2099,9 @@ class ProxyServer:
                             or self.redis_client.exists(RedisKeys.worker_heartbeat(owner))
                         )
 
-                    # Check client count
                     client_set_key = RedisKeys.clients(channel_id)
                     client_count = self.redis_client.scard(client_set_key) or 0
 
-                    # If no owner and no clients, clean it up
                     if not owner_alive and client_count == 0:
                         state = metadata.get('state', 'unknown')
                         logger.warning(f"Found orphaned metadata for channel {channel_id} (state: {state}, owner: {owner}, clients: {client_count}) - cleaning up")
@@ -2317,14 +2109,11 @@ class ProxyServer:
                         self._stop_upstream_before_redis_cleanup(channel_id)
                         self._clean_redis_keys(channel_id)
                     elif not owner_alive and client_count > 0:
-                        # SCARD may include ghost entries from a dead worker's
-                        # expired metadata hashes. Validate before deciding.
                         stale_ids = ClientManager.remove_ghost_clients(
                             self.redis_client, channel_id
                         )
                         real_count = max(0, client_count - len(stale_ids))
                         if real_count <= 0:
-                            # No real clients remain — safe to clean up.
                             state = metadata.get('state', 'unknown')
                             logger.warning(
                                 f"Orphaned channel {channel_id} (state: {state}, "
@@ -2422,14 +2211,11 @@ class ProxyServer:
             pass
 
         if is_channel_uuid:
-            # Channel workers own bare stream_profile / channel_stream keys.
             if meta_channel_id:
                 self.redis_client.delete(f"channel_stream:{meta_channel_id}")
             if stream_id is not None:
                 self.redis_client.delete(f"stream_profile:{stream_id}")
         elif stream_id is not None:
-            # Stream preview workers own :preview or :p{id} keys only. Never
-            # delete a live channel's bare stream_profile assignment.
             _stream_key, scoped_profile_id = parse_preview_worker_id(channel_id)
             if scoped_profile_id is not None:
                 self.redis_client.delete(
@@ -2478,9 +2264,6 @@ class ProxyServer:
         total_deleted = 0
 
         try:
-            # Release the M3U profile slot while channel_stream / metadata still exist.
-            # Scanning live:channel keys first deletes metadata and breaks release
-            # fallbacks, leaving profile_connections counters stuck.
             self._release_stream_resources(channel_id)
 
             if self.redis_client:
@@ -2514,8 +2297,6 @@ class ProxyServer:
         if not self.redis_client:
             return
 
-        # Refresh registry entries for channels we own and are actively serving.
-        # Skip channels mid-shutdown. Refreshing their TTL keeps zombie metadata alive.
         for channel_id in list(self.stream_buffers.keys()):
             if channel_id in self._stopping_channels:
                 continue
@@ -2525,9 +2306,8 @@ class ProxyServer:
 
             metadata_key = RedisKeys.channel_metadata(channel_id)
 
-            # Update activity timestamp in metadata only
             self.redis_client.hset(metadata_key, "last_active", str(time.time()))
-            self.redis_client.expire(metadata_key, 30)  # Reset TTL on metadata hash
+            self.redis_client.expire(metadata_key, 30)
             logger.debug(f"Refreshed metadata TTL for channel {channel_id}")
 
     def update_channel_state(self, channel_id, new_state, additional_fields=None):
@@ -2538,31 +2318,25 @@ class ProxyServer:
         try:
             metadata_key = RedisKeys.channel_metadata(channel_id)
 
-            # Get current state for logging
             current_state = None
             metadata = self.redis_client.hgetall(metadata_key)
             if metadata and 'state' in metadata:
                 current_state = metadata['state']
 
-            # Only update if state is actually changing
             if current_state == new_state:
                 logger.debug(f"Channel {channel_id} state unchanged: {current_state}")
                 return True
 
-            # Prepare update data
             update_data = {
                 "state": new_state,
                 "state_changed_at": str(time.time())
             }
 
-            # Add optional additional fields
             if additional_fields:
                 update_data.update(additional_fields)
 
-            # Update the metadata
             self.redis_client.hset(metadata_key, mapping=update_data)
 
-            # Log the transition
             logger.info(f"Channel {channel_id} state transition: {current_state or 'None'} -> {new_state}")
             return True
         except Exception as e:
@@ -2602,9 +2376,6 @@ class ProxyServer:
                     client_manager.stop()
                 logger.info(f"Non-owner cleanup: Removed client manager for channel {channel_id}")
 
-            # Stop profile managers owned by this worker, but only for profiles
-            # that no global client still needs. Other workers may read from this
-            # worker's FFmpeg output buffer, so we must check Redis before stopping.
             if channel_id in self.profile_managers:
                 active_profiles = set()
                 if self.redis_client:

@@ -75,16 +75,13 @@ class KeepaliveDurationCapTests(TestCase):
             MockConfig.KEEPALIVE_INTERVAL = 0
             MockConfig.MAX_KEEPALIVE_DURATION = 30
 
-            # First call: keepalive_start_time not yet set (returns current)
-            # Second call: inside the cap check — simulate time elapsed > 30s
             mock_time.time.side_effect = [
-                1000.0,  # keepalive_start_time assignment
-                1031.0,  # cap check: 31s elapsed > 30s limit
+                1000.0,
+                1031.0,
             ]
 
             packets = list(gen._stream_data_generator())
 
-        # No packets should be yielded — cap fires before yield
         self.assertEqual(len(packets), 0)
 
     def test_cap_does_not_fire_before_max_duration(self):
@@ -96,10 +93,9 @@ class KeepaliveDurationCapTests(TestCase):
         def time_side_effect():
             nonlocal call_count
             call_count += 1
-            # keepalive_start_time set at t=1000; cap checks always see <30s elapsed
             if call_count == 1:
-                return 1000.0  # keepalive_start_time
-            return 1010.0  # always 10s elapsed — under the 30s cap
+                return 1000.0
+            return 1010.0
 
         with patch.object(gen, '_check_resources', side_effect=[True, True, False]), \
              patch.object(gen, '_should_send_keepalive', return_value=True), \
@@ -118,7 +114,6 @@ class KeepaliveDurationCapTests(TestCase):
 
             packets = list(gen._stream_data_generator())
 
-        # Two iterations with _check_resources=True should yield two keepalive packets
         self.assertGreater(len(packets), 0)
 
     def test_timer_resets_when_real_data_resumes(self):
@@ -129,11 +124,10 @@ class KeepaliveDurationCapTests(TestCase):
         real_chunks = ([chunk], gen.local_index + 1)
         no_chunks = ([], gen.local_index)
 
-        # Sequence: no data (keepalive), then real data, then stop
         gen.buffer.get_optimized_client_data.side_effect = [
-            no_chunks,    # iteration 1: keepalive
-            real_chunks,  # iteration 2: real data — should reset timer
-            no_chunks,    # iteration 3: keepalive again — timer restarts fresh
+            no_chunks,
+            real_chunks,
+            no_chunks,
         ]
 
         captured_start_times = []
@@ -158,9 +152,6 @@ class KeepaliveDurationCapTests(TestCase):
 
             list(gen._stream_data_generator())
 
-        # Test passes if no exception and generator completes normally —
-        # if the timer were NOT reset, the second keepalive block would
-        # carry over the old start time rather than starting fresh.
 
     def test_cap_uses_config_value(self):
         """Cap threshold reads MAX_KEEPALIVE_DURATION from Config, not a hardcoded value."""
@@ -178,18 +169,15 @@ class KeepaliveDurationCapTests(TestCase):
 
             MockPS.get_instance.return_value = None
             MockConfig.KEEPALIVE_INTERVAL = 0
-            # Set a custom cap of 60s
             MockConfig.MAX_KEEPALIVE_DURATION = 60
 
             mock_time.time.side_effect = [
-                1000.0,   # keepalive_start_time
-                1050.0,   # cap check: 50s elapsed — under 60s, should NOT fire
-                1000.0,   # last_yield_time update
-                1070.0,   # cap check on next iteration: 70s elapsed — fires
+                1000.0,
+                1050.0,
+                1000.0,
+                1070.0,
             ]
 
             packets = list(gen._stream_data_generator())
 
-        # First iteration: 50s < 60s cap — one keepalive yielded
-        # Second iteration: 70s > 60s cap — generator exits
         self.assertEqual(len(packets), 1)

@@ -19,15 +19,8 @@ import { SUBSCRIPTION_EVENTS } from '../constants.js';
 
 dayjs.extend(relativeTime);
 
-// Filter box only earns its keep once there's enough to filter: some
-// plugins expose 10+ actions, most expose one or two. No scroll cap here:
-// the page itself scrolls once the list is long, rather than boxing the
-// list in its own scrollbar.
 const SEARCH_THRESHOLD = 6;
 
-// Shared box/group shell for one row in the Actions or Tasks list: both are
-// a bordered box with a left content column and a right-aligned action
-// element (a Run button, or a status/progress footer).
 const PluginListRow = ({ left, right, footer }) => (
   <Box
     style={{
@@ -38,8 +31,7 @@ const PluginListRow = ({ left, right, footer }) => (
   >
     <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
       <Box style={{ minWidth: 0, flex: '1 1 200px' }}>{left}</Box>
-      {/* Its own flex item (not a fixed-width table cell) so a long
-          custom button_label can't get clipped or blow out a column. */}
+      {}
       {right && <Box style={{ flexShrink: 0 }}>{right}</Box>}
     </Group>
     {footer}
@@ -73,8 +65,7 @@ const PluginActionRow = ({ action, enabled, runningActionId, handlePluginRun }) 
               </Tooltip>
             )}
           </Group>
-          {/* Full text, wraps rather than truncating; these can be long
-              and cutting them off hides the point of having one. */}
+          {}
           {action.description && (
             <Text size="xs" c="dimmed" style={{ whiteSpace: 'normal' }}>
               {action.description}
@@ -83,16 +74,18 @@ const PluginActionRow = ({ action, enabled, runningActionId, handlePluginRun }) 
         </>
       }
       right={
-        <Button
-          loading={running}
-          disabled={!enabled || running}
-          onClick={() => handlePluginRun(action)}
-          size="xs"
-          variant={action.button_variant || 'filled'}
-          color={action.button_color}
-        >
-          {running ? 'Running…' : action.button_label || 'Run'}
-        </Button>
+        (action.button_label || events.length === 0) && (
+          <Button
+            loading={running}
+            disabled={!enabled || running}
+            onClick={() => handlePluginRun(action)}
+            size="xs"
+            variant={action.button_variant || 'filled'}
+            color={action.button_color}
+          >
+            {running ? 'Running…' : action.button_label || 'Run'}
+          </Button>
+        )
       }
     />
   );
@@ -105,17 +98,17 @@ export const PluginActionList = ({
   handlePluginRun,
 }) => {
   const [query, setQuery] = useState('');
-  const actions = plugin.actions || [];
+  const actions = (plugin.actions || []).filter((action) => !action.hidden);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return plugin.actions || [];
-    return (plugin.actions || []).filter(
+    if (!q) return actions;
+    return actions.filter(
       (a) =>
         a.label?.toLowerCase().includes(q) ||
         a.description?.toLowerCase().includes(q)
     );
-  }, [plugin.actions, query]);
+  }, [actions, query]);
 
   const rows = (
     <Stack gap="xs">
@@ -177,20 +170,12 @@ export const PluginActionStatus = ({ running, lastResult }) => {
 
 const TASK_STATUS_COLOR = { running: 'blue', ok: 'green', partial: 'yellow', error: 'red' };
 
-// Relative for anything recent, absolute HH:mm beyond a day (a bare "3d ago"
-// on a stale row isn't much more useful than the badge already showing it's
-// done), hover always shows the full local date/time via the tooltip.
 const formatRelativeOrAbsolute = (ms) => {
   const d = dayjs(ms);
   const diffHours = dayjs().diff(d, 'hour');
   return diffHours < 24 ? d.fromNow() : d.format('MMM D, HH:mm');
 };
 
-// A single compact "Started 2m ago" / "Finished 1m ago" line, whichever
-// moment is most relevant right now, rather than showing both start and
-// finish side by side, which reads as noise once a run is done and was
-// prone to wrapping mid-phrase in the narrow group row. Hover for the exact
-// start (and finish, once done) timestamps.
 const PluginTaskTimestamp = ({ task }) => {
   const isDone = task.status !== 'running';
   const ms = isDone ? (task.updatedAt ?? task.startedAt) : task.startedAt;
@@ -207,7 +192,6 @@ const PluginTaskTimestamp = ({ task }) => {
   );
 };
 
-// One individual run, shown inside PluginTaskGroupModal's history list.
 const PluginTaskRunRow = ({ task }) => {
   const isDone = task.status !== 'running';
   const resultMessage = task.result?.message;
@@ -275,9 +259,6 @@ const PluginTaskRunRow = ({ task }) => {
   );
 };
 
-// Groups tasks by action (actionId when known, falling back to actionLabel)
-// so concurrent/historical runs of the same action stack into one row
-// instead of piling up as separate unlabeled rows. Newest run first.
 const groupPluginTasks = (tasks) => {
   const groups = {};
   for (const [taskId, task] of Object.entries(tasks || {})) {
@@ -313,9 +294,6 @@ const PluginTaskGroupModal = ({ group, opened, onClose }) => (
   </Modal>
 );
 
-// One row per action, regardless of run count: status/timestamp at a
-// glance, full history (every run, its own progress/timestamps/message)
-// a click away behind the single "View history" button.
 const PluginTaskGroupRow = ({ group }) => {
   const [modalOpened, setModalOpened] = useState(false);
   const { latest, runningCount, runningRun } = group;

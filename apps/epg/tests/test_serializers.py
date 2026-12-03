@@ -359,8 +359,6 @@ class ExtractSeasonEpisodeHelperTests(TestCase):
 
     def test_description_fills_gap_after_partial_onscreen(self):
         """If onscreen provides only season, description can fill episode."""
-        # onscreen_episode "S5" doesn't match the S/E pattern, so no values from onscreen
-        # description provides both
         season, episode = extract_season_episode(
             {"season": 5}, description="S5 E10 Title"
         )

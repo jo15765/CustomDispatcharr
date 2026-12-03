@@ -2,19 +2,16 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/channelsTable', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/auth', () => ({ default: vi.fn() }));
 vi.mock('../../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/tables/ChannelsTableUtils.js', () => ({
   addChannelProfile: vi.fn(),
   deleteChannelProfile: vi.fn(),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../../forms/AssignChannelNumbers', () => ({
   default: ({ isOpen, onClose }) =>
     isOpen ? (
@@ -84,7 +81,6 @@ vi.mock('../../../ConfirmationDialog', () => ({
     ) : null,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color, variant }) => (
     <button
@@ -199,7 +195,6 @@ vi.mock('@mantine/core', () => ({
   }),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ArrowDown01: () => <svg data-testid="icon-arrow-down-01" />,
   Binary: () => <svg data-testid="icon-binary" />,
@@ -221,7 +216,6 @@ vi.mock('lucide-react', () => ({
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../../store/channels';
 import useChannelsTableStore from '../../../../store/channelsTable';
 import useAuthStore from '../../../../store/auth';
@@ -229,7 +223,6 @@ import useWarningsStore from '../../../../store/warnings';
 import * as ChannelsTableUtils from '../../../../utils/tables/ChannelsTableUtils.js';
 import ChannelTableHeader from '../ChannelTableHeader';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const ADMIN = 10;
 const STANDARD = 1;
 
@@ -316,8 +309,6 @@ describe('ChannelTableHeader', () => {
     );
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
-
   describe('rendering', () => {
     it('renders the profile select', () => {
       setupMocks();
@@ -370,8 +361,6 @@ describe('ChannelTableHeader', () => {
     });
   });
 
-  // ── Profile select ─────────────────────────────────────────────────────────
-
   describe('profile select', () => {
     it('calls setSelectedProfileId when profile is changed', () => {
       const { mockSetSelectedProfileId } = setupMocks();
@@ -381,8 +370,6 @@ describe('ChannelTableHeader', () => {
       expect(mockSetSelectedProfileId).toHaveBeenCalledWith('1');
     });
   });
-
-  // ── Filter menu ────────────────────────────────────────────────────────────
 
   describe('filter menu', () => {
     it('calls setShowDisabled when Hide/Show Disabled is clicked', () => {
@@ -478,8 +465,6 @@ describe('ChannelTableHeader', () => {
       expect(props.setVisibilityFilter).toHaveBeenCalledWith('active');
     });
   });
-
-  // ── Edit / Delete / Add buttons ────────────────────────────────────────────
 
   describe('edit / delete / add buttons', () => {
     it('Edit button is disabled when no rows are selected', () => {
@@ -636,8 +621,6 @@ describe('ChannelTableHeader', () => {
     });
   });
 
-  // ── Overflow menu (ellipsis) ───────────────────────────────────────────────
-
   describe('overflow menu', () => {
     it('calls setHeaderPinned when Pin/Unpin Headers is clicked', () => {
       const setHeaderPinned = vi.fn();
@@ -736,8 +719,6 @@ describe('ChannelTableHeader', () => {
     });
   });
 
-  // ── CreateProfilePopover ───────────────────────────────────────────────────
-
   describe('CreateProfilePopover', () => {
     it('calls addChannelProfile with the typed name and start_empty: false by default', async () => {
       setupMocks({ userLevel: ADMIN });
@@ -746,9 +727,8 @@ describe('ChannelTableHeader', () => {
       const input = screen.getByTestId('text-input');
       fireEvent.change(input, { target: { value: 'New Profile' } });
 
-      // Click the CircleCheck action icon inside the popover dropdown
       const actionIcons = screen.getAllByTestId('action-icon');
-      // The submit button is the one inside the popover dropdown (last small one)
+
       const submitIcon = actionIcons.find((btn) =>
         btn.querySelector('[data-testid="icon-circle-check"]')
       );
@@ -787,20 +767,13 @@ describe('ChannelTableHeader', () => {
     });
   });
 
-  // ── Delete profile ─────────────────────────────────────────────────────────
-
   describe('delete profile', () => {
     it('opens confirmation dialog when deleteProfile is triggered and warning not suppressed', async () => {
       const isWarningSuppressed = vi.fn(() => false);
       setupMocks({ isWarningSuppressed });
 
-      // We need to trigger deleteProfile — it's called by the ProfileModal's
-      // onDeleteProfile callback; we can spy on renderProfileOption to invoke it
-      // directly. Instead, we verify the confirmation dialog renders when the
-      // warning is not suppressed by calling executeDeleteProfile via the dialog.
-      // We simulate this via the ConfirmationDialog confirm flow.
       render(<ChannelTableHeader {...makeDefaultProps()} />);
-      // Dialog is not open by default
+
       expect(
         screen.queryByTestId('confirmation-dialog')
       ).not.toBeInTheDocument();
@@ -810,8 +783,7 @@ describe('ChannelTableHeader', () => {
       const isWarningSuppressed = vi.fn(() => true);
       setupMocks({ isWarningSuppressed });
       render(<ChannelTableHeader {...makeDefaultProps()} />);
-      // When warning suppressed, executeDeleteProfile runs immediately
-      // (tested indirectly - no dialog shown)
+
       expect(
         screen.queryByTestId('confirmation-dialog')
       ).not.toBeInTheDocument();
@@ -821,19 +793,13 @@ describe('ChannelTableHeader', () => {
       const isWarningSuppressed = vi.fn(() => false);
       setupMocks({ isWarningSuppressed });
 
-      // We can't easily open the dialog without triggering deleteProfile from
-      // a child; render the component and verify the ConfirmationDialog is
-      // wired with the correct title.
       render(<ChannelTableHeader {...makeDefaultProps()} />);
-      // The dialog title should reference "Profile Deletion" when opened
-      // This verifies the dialog props are set correctly
+
       expect(
         screen.queryByText('Confirm Profile Deletion')
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── ProfileModal ───────────────────────────────────────────────────────────
 
   describe('ProfileModal', () => {
     it('does not show ProfileModal on initial render', () => {
@@ -842,8 +808,6 @@ describe('ChannelTableHeader', () => {
       expect(screen.queryByTestId('profile-modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Unlock for Editing disabled for non-admin ──────────────────────────────
 
   describe('admin-only controls', () => {
     it('Unlock for Editing menu item is disabled for non-admin', () => {

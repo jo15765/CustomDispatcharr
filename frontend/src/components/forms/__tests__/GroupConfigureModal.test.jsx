@@ -1,12 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
-// Contract test for the per-group Configure modal. Covers the footer
-// affordances added so users have an unambiguous bottom-of-modal action:
-// Done keeps in-memory edits, Cancel triggers the parent's revert path.
-// The corner X is gone; Esc / click-outside route the modal's onClose
-// to onCancel.
-
 vi.mock('@mantine/core', () => ({
   Modal: ({ opened, onClose, withCloseButton, children, title }) =>
     opened ? (

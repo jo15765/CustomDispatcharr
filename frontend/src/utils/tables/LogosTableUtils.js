@@ -1,7 +1,7 @@
 import API from '../../api.js';
 
 export const getFilteredLogos = (logos, debouncedNameFilter, filtersUsed) => {
-  // Apply filters
+
   let filteredLogos = Object.values(logos || {});
 
   if (debouncedNameFilter) {
@@ -29,7 +29,6 @@ export const cleanupUnusedLogos = (deleteFiles) => {
   return API.cleanupUnusedLogos(deleteFiles);
 };
 
-// Generate smart label based on usage
 const categorizeUsage = (names) => {
   const types = { channels: 0, movies: 0, series: 0 };
 
@@ -42,21 +41,20 @@ const categorizeUsage = (names) => {
   return types;
 };
 
-// Analyze channel_names to categorize types
 export const generateUsageLabel = (channelNames, channelCount) => {
   const types = categorizeUsage(channelNames);
   const typeCount = Object.values(types).filter(
     (count) => count > 0
   ).length;
   if (typeCount === 1) {
-    // Only one type - be specific
+
     if (types.channels > 0)
       return `${types.channels} ${types.channels !== 1 ? 'channels' : 'channel'}`;
     if (types.movies > 0)
       return `${types.movies} ${types.movies !== 1 ? 'movies' : 'movie'}`;
     if (types.series > 0) return `${types.series} series`;
   } else {
-    // Multiple types - use generic "items"
+
     return `${channelCount} ${channelCount !== 1 ? 'items' : 'item'}`;
   }
 };

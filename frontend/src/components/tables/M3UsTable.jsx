@@ -120,7 +120,6 @@ const RowActions = ({
   );
 };
 
-
 const M3UTable = () => {
   const [playlist, setPlaylist] = useState(null);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
@@ -128,8 +127,7 @@ const M3UTable = () => {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [playlistToDelete, setPlaylistToDelete] = useState(null);
-  // Auto-created channel preview shown in the delete confirmation so the
-  // user sees what cascades along with the account.
+
   const [autoChannelsInfo, setAutoChannelsInfo] = useState({
     count: 0,
     sample_names: [],
@@ -145,16 +143,15 @@ const M3UTable = () => {
   const editPlaylistId = usePlaylistsStore((s) => s.editPlaylistId);
   const setEditPlaylistId = usePlaylistsStore((s) => s.setEditPlaylistId);
 
-  // Memoize data to prevent unnecessary re-renders during progress updates
   const processedData = useMemo(() => {
     return playlists
       .filter((playlist) => playlist.locked === false)
       .sort((a, b) => {
-        // First sort by active status (active items first)
+
         if (a.is_active !== b.is_active) {
           return a.is_active ? -1 : 1;
         }
-        // Then sort by name (case-insensitive)
+
         return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
       });
   }, [playlists]);
@@ -211,8 +208,8 @@ const M3UTable = () => {
       case 'error':
         return (
           <StatusBox>
-            <Text size="xs" fw={500} color="red">Error:</Text>
-            <Text size="xs" color="red" style={{ lineHeight: 1.3 }}>
+            <Text size="xs" fw={500} c="red">Error:</Text>
+            <Text size="xs" c="red" style={{ lineHeight: 1.3 }}>
               {content.error || 'Unknown error occurred'}
             </Text>
           </StatusBox>
@@ -228,7 +225,7 @@ const M3UTable = () => {
   };
 
   const handleRefreshPlaylist = async (id) => {
-    // Provide immediate visual feedback before the API call
+
     setRefreshProgress(id, {
       action: 'initializing',
       progress: 0,
@@ -238,9 +235,9 @@ const M3UTable = () => {
 
     try {
       await refreshPlaylist(id);
-      // No need to set again since WebSocket will update us once the task starts
+
     } catch {
-      // If the API call fails, show an error state
+
       setRefreshProgress(id, {
         action: 'error',
         progress: 0,
@@ -253,15 +250,11 @@ const M3UTable = () => {
   };
 
   const handleDeletePlaylist = async (id) => {
-    // Get playlist details for the confirmation dialog
+
     const playlist = playlists.find((p) => p.id === id);
     setPlaylistToDelete(playlist);
     setDeleteTarget(id);
 
-    // Fetch how many auto-created channels this playlist owns. Populates the
-    // confirmation message so the user can decide whether to also delete
-    // them. On failure, surface "unknown" so the user is not misled into
-    // thinking there are zero auto-created channels.
     let info;
     try {
       const result = await getPlaylistAutoCreatedChannelsCount(id);
@@ -275,10 +268,6 @@ const M3UTable = () => {
     }
     setAutoChannelsInfo(info);
 
-    // Skip the warning when it has been suppressed AND the account has
-    // no auto-created channels. When the account did create channels (or
-    // the count could not be resolved), the dialog still opens so the
-    // user sees and confirms what cascades.
     if (
       isWarningSuppressed('delete-m3u') &&
       info.count === 0 &&
@@ -307,14 +296,14 @@ const M3UTable = () => {
 
   const toggleActive = async (playlist) => {
     try {
-      // Send only the is_active field to trigger our special handling
+
       await updatePlaylist(
         {
           is_active: !playlist.is_active,
         },
         playlist,
         true
-      ); // Add a new parameter to indicate this is just a toggle
+      );
     } catch (error) {
       console.error('Error toggling active state:', error);
     }
@@ -368,7 +357,6 @@ const M3UTable = () => {
           const value = cell.getValue();
           if (!value) return null;
 
-          // Match EPG table styling with Text component - always use xs size
           return (
             <Text size="xs" c={getStatusColor(value)}>
               {formatStatusText(value)}
@@ -385,22 +373,20 @@ const M3UTable = () => {
           const value = cell.getValue();
           const data = row.original;
 
-          // Get account id to check for refresh progress
           const accountId = data.id;
           const progressData = refreshProgress[accountId];
 
-          // If we have active progress data for this account, show that instead
           if (progressData && progressData.progress < 100) {
             return (
               <Box
                 style={{
-                  // Use full height of the cell with proper spacing
+
                   height: '100%',
                   width: '100%',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'flex-start',
-                  // Add some padding to give content room to breathe
+
                   padding: '4px 0',
                 }}
               >
@@ -409,10 +395,8 @@ const M3UTable = () => {
             );
           }
 
-          // No progress data, display normal status message
           if (!value) return null;
 
-          // Show error message with red styling for errors
           if (data.status === 'error') {
             return (
               <Tooltip label={value} multiline width={300}>
@@ -428,7 +412,6 @@ const M3UTable = () => {
             );
           }
 
-          // Show success message with green styling for success
           if (data.status === 'success') {
             return (
               <Tooltip label={value} multiline width={300}>
@@ -449,7 +432,6 @@ const M3UTable = () => {
             );
           }
 
-          // For all other status values, just use dimmed text
           return (
             <Tooltip label={value} multiline width={300}>
               <Text
@@ -597,7 +579,6 @@ const M3UTable = () => {
     ]
   );
 
-  //optionally access the underlying virtualizer instance
   const rowVirtualizerInstanceRef = useRef(null);
 
   const [_isLoading, setIsLoading] = useState(true);
@@ -614,7 +595,7 @@ const M3UTable = () => {
   };
 
   useEffect(() => {
-    //scroll to the top of the table when the sorting changes
+
     try {
       rowVirtualizerInstanceRef.current?.scrollToIndex?.(0);
     } catch (error) {
@@ -622,7 +603,6 @@ const M3UTable = () => {
     }
   }, [sorting]);
 
-  // Listen for edit playlist requests from notifications
   useEffect(() => {
     setData(processedData);
 
@@ -630,7 +610,7 @@ const M3UTable = () => {
       const playlistToEdit = playlists.find((p) => p.id === editPlaylistId);
       if (playlistToEdit) {
         editPlaylist(playlistToEdit);
-        // Reset the ID after handling
+
         setEditPlaylistId(null);
       }
     }
@@ -657,8 +637,6 @@ const M3UTable = () => {
     }
   }, []);
 
-  // Mirrors the Type column's own STD-vs-XC display logic so the filter labels
-  // and the rendered values can't drift apart.
   const filteredData = useMemo(
     () =>
       data.filter((p) =>
@@ -679,7 +657,7 @@ const M3UTable = () => {
 
   const table = useTable({
     columns,
-    // Sort data before passing to table: active first, then by name
+
     data: filteredData,
     allRowIds: filteredData.map((playlist) => playlist.id),
     enablePagination: false,
@@ -688,8 +666,8 @@ const M3UTable = () => {
     renderTopToolbar: false,
     sorting,
     manualSorting: true,
-    rowVirtualizerInstanceRef, //optional
-    rowVirtualizerOptions: { overscan: 5 }, //optionally customize the row virtualizer
+    rowVirtualizerInstanceRef,
+    rowVirtualizerOptions: { overscan: 5 },
     bodyCellRenderFns: {
       actions: renderBodyCell,
     },
@@ -709,7 +687,7 @@ const M3UTable = () => {
       ...TableHelper.defaultProperties.mantineTableProps,
       className: `table-size-${tableSize}`,
     },
-    // Add custom cell styles to match CustomTable's sizing
+
     tableCellProps: ({ cell }) => {
       return {
         fontSize:
@@ -719,7 +697,7 @@ const M3UTable = () => {
         padding: tableSize === 'compact' ? '2px 8px' : '4px 10px',
       };
     },
-    // Additional text styling to match ChannelsTable
+
     tableBodyProps: () => ({
       fontSize:
         tableSize === 'compact'
@@ -750,7 +728,7 @@ const M3UTable = () => {
             fontSize: '20px',
             lineHeight: 1,
             letterSpacing: '-0.3px',
-            color: 'gray.6', // Adjust this to match MUI's theme.palette.text.secondary
+            color: 'gray.6',
             marginBottom: 0,
           }}
         >
@@ -835,7 +813,7 @@ const M3UTable = () => {
           borderRadius: 2,
         }}
       >
-        {/* Top toolbar with Remove, Assign, Auto-match, and Add buttons */}
+        {}
         <Box
           style={{
             display: 'flex',
@@ -847,8 +825,7 @@ const M3UTable = () => {
 
       <Box
         style={{
-          // Fill whatever space the page layout gives this table and scroll
-          // internally, instead of sizing to content and pushing the page taller.
+
           flex: '1 1 auto',
           minHeight: 0,
           overflowX: 'auto',

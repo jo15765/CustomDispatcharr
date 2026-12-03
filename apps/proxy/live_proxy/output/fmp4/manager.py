@@ -62,15 +62,10 @@ from ...utils import get_logger
 
 logger = get_logger()
 
-# fMP4 remux states stored in Redis
 FMP4_STATE_INITIALIZING = "initializing"
 FMP4_STATE_ACTIVE = "active"
 FMP4_STATE_STOPPED = "stopped"
 
-# Types FFmpeg numbers as audio from the type alone. A type missing here
-# shifts every later -bsf:a index. Private PES counts only with an audio
-# descriptor. Blu-ray types are left out: FFmpeg applies them only for an
-# HDMV registration, which this fingerprint does not carry.
 _AUDIO_STREAM_TYPES = frozenset({
     STREAM_TYPE_MPEG1_AUDIO,
     STREAM_TYPE_MPEG2_AUDIO,
@@ -97,13 +92,6 @@ _PRIVATE_AUDIO_REGISTRATIONS = frozenset({
     REGISTRATION_DTS3,
 })
 
-# Container copy. FFmpeg does not add aac_adtstoasc for an MPEG-TS input, and
-# a global -bsf:a exits when the program also carries AC-3. A mixed program
-# names the filter per ADTS AAC audio index instead. DVB subtitles, DVB
-# teletext, and unknown data streams are left unmapped: copying one fails
-# while this muxer writes its header, and the output is empty. Captions
-# inside the video bitstream are copied with the video. The '?' selectors
-# still open an audio-only or video-only program.
 _REMUX_INPUT_ARGS = [
     "ffmpeg",
     "-loglevel", "error",
@@ -112,7 +100,6 @@ _REMUX_INPUT_ARGS = [
     "-c", "copy",
     "-map", "0:v?",
     "-map", "0:a?",
-    # An empty mapped PID holds the muxer for FFmpeg's default 10s.
     "-max_interleave_delta", "100K",
 ]
 _REMUX_OUTPUT_ARGS = [
@@ -129,19 +116,13 @@ FFMPEG_REMUX_CMD = [
 ]
 FFMPEG_REMUX_CMD_NO_BSF = [*_REMUX_INPUT_ARGS, *_REMUX_OUTPUT_ARGS]
 
-# Timeout waiting for init segment before giving up (seconds)
 INIT_SEGMENT_TIMEOUT = 15
 
-# MP4 box type for the first media fragment
 MOOF_BOX_TYPE = b"moof"
 
-# Redis TTL for init segment and buffer state keys (orphan backstop).
-# Refreshed while the remux is alive; deleted on graceful stop.
 FMP4_KEY_TTL = 3600
 FMP4_TTL_REFRESH_INTERVAL = 60
 
-# Chunks kept while no program map is known for the current source. Past this,
-# the oldest are dropped so a source that never sends a map cannot grow without bound.
 _PRE_PMT_BYTE_LIMIT = 8 * 1024 * 1024
 
 
@@ -215,17 +196,13 @@ class FMP4RemuxManager:
         self.worker_id = worker_id
         self.fmt = fmt
         self.running = False
-        # Always the live process: swapped only after a replacement spawns.
         self._process = None
         self._slot = None
         self._writer_thread = None
         self._command = list(FFMPEG_REMUX_CMD)
         self._bsf_retry = False
-        # aac_adtstoasc was refused for this layout, so the PMT cannot turn it back on.
         self._filter_rejected = False
-        # Discontinuity waiting on the new source's PMT before the process is replaced.
         self._restart_pending = None
-        # Chunks read while no program map is known. Written once that map selects the command.
         self._held_chunks = []
         self._held_bytes = 0
         self._held_trimmed = False
@@ -237,9 +214,6 @@ class FMP4RemuxManager:
         self._redis = RedisClient.get_client()
         self._last_ttl_refresh = 0.0
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def start(self):
         """Take the owner lock and start the writer. The process spawns once a chunk carries a program map."""
@@ -300,7 +274,6 @@ class FMP4RemuxManager:
         return False
 
     def _spawn_process(self):
-        # Imported here so the spawn can be replaced in tests.
         from ...utils import posix_spawn_proc
         return posix_spawn_proc(self._command)
 
@@ -363,9 +336,6 @@ class FMP4RemuxManager:
         except Exception:
             pass
 
-    # ------------------------------------------------------------------
-    # Internal loops
-    # ------------------------------------------------------------------
 
     def _start_slot_threads(self, slot):
         short_id = self.channel_id[:8]
@@ -408,7 +378,6 @@ class FMP4RemuxManager:
             self._process.stdin.flush()
         except (BrokenPipeError, OSError) as e:
             logger.warning(f"[fMP4Remux:{self.channel_id}] FFmpeg stdin error: {e}")
-            # Leave running set. Stderr may still ask for a retry without the filter.
             return False
         return True
 
@@ -453,19 +422,15 @@ class FMP4RemuxManager:
         def restart(reason, flush=b""):
             self._filter_rejected = False
             if self._process is None:
-                # Nothing has spawned yet, so there is no output era to mark.
                 self._restart_pending = None
                 if watcher.fingerprint is not None:
                     self._command = remux_command_for_layout(watcher.fingerprint)
                     self._bsf_retry = False
                 return RestartOutcome.REPLACED
             if self._restart_pending is not None:
-                # These bytes belong to the layout this PMT replaces. The
-                # default command is AAC, which is wrong when they are not.
                 prefix = watcher.fingerprint_before_change
                 if self._apply_pending_restart(prefix) == RestartOutcome.STOP:
                     return RestartOutcome.STOP
-                # Chunks held from before this map belong ahead of its prefix.
                 if not self._write_held():
                     return RestartOutcome.STOP
             if watcher.fingerprint is not None:
@@ -510,15 +475,12 @@ class FMP4RemuxManager:
         label = f"[fMP4Remux:{self.channel_id}]"
 
         def on_discontinuity(reason):
-            # Defer the spawn until the next write has seen the new PMT.
-            # Chunks held from the previous source belong to its map.
             self._held_chunks = []
             self._held_bytes = 0
             self._restart_pending = reason
             return RestartOutcome.REPLACED
 
         def before_poll(local_index, watcher_arg):
-            # Respawn without the filter and reread so the new process sees the PAT/PMT.
             if not self._bsf_retry:
                 return None
             self._bsf_retry = False
@@ -589,7 +551,6 @@ class FMP4RemuxManager:
         if self._slot is None:
             return RestartOutcome.STOP
         if self._slot.process.poll() is not None:
-            # A dead fMP4 process has not stopped the output buffer, so replace it.
             return self._replace_dead_process(reason)
 
         channel = self.channel_id
@@ -715,8 +676,6 @@ class FMP4RemuxManager:
                         break
                     continue
 
-                # FileIO.read returns None on EAGAIN. It does not raise. b"" is EOF.
-                # Treating None as EOF would drop the output on a stale select.
                 data = process.stdout.read(read_size)
                 if data is None:
                     continue
@@ -763,7 +722,6 @@ class FMP4RemuxManager:
         finally:
             if frag_buf and init_stored and not slot.abandoned.is_set():
                 self.fmp4_buffer.put_chunk(self._clock.patch(bytes(frag_buf)))
-            # Leave running set. The writer replaces a dead process, and clearing it here would race that.
             logger.info(f"[fMP4Remux:{self.channel_id}] Reader loop exited")
 
     def _stderr_loop(self, slot):
@@ -795,18 +753,11 @@ class FMP4RemuxManager:
                         and "bitstream filter" in line
                         and "-bsf:a" in self._command
                     ):
-                        # Only a global -bsf:a has a fallback. A per-stream refusal
-                        # means the audio index was wrong, and "-bsf:a" in the
-                        # command list does not match "-bsf:a:N". The writer
-                        # restarts so stdin stays on one thread.
                         self._bsf_retry = True
                         return
         except Exception:
             pass
 
-    # ------------------------------------------------------------------
-    # Redis helpers
-    # ------------------------------------------------------------------
 
     def _acquire_owner_lock(self) -> bool:
         if not self._redis:

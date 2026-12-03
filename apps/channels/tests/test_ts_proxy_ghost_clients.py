@@ -16,9 +16,6 @@ from apps.proxy.live_proxy.constants import ChannelMetadataField, ChannelState
 from apps.proxy.live_proxy.redis_keys import RedisKeys
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 CHANNEL_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -44,9 +41,6 @@ def _metadata_for_channel(state="active"):
     }
 
 
-# ---------------------------------------------------------------------------
-# Unit tests for ClientManager.remove_ghost_clients()
-# ---------------------------------------------------------------------------
 
 class RemoveGhostClientsTests(TestCase):
     """Directly exercises the static method that all callers rely on."""
@@ -58,7 +52,7 @@ class RemoveGhostClientsTests(TestCase):
 
         pipe = MagicMock()
         redis.pipeline.return_value = pipe
-        pipe.execute.return_value = [False]  # EXISTS → False
+        pipe.execute.return_value = [False]
 
         result = ClientManager.remove_ghost_clients(redis, CHANNEL_ID)
 
@@ -72,7 +66,7 @@ class RemoveGhostClientsTests(TestCase):
 
         pipe = MagicMock()
         redis.pipeline.return_value = pipe
-        pipe.execute.return_value = [True]  # EXISTS → True
+        pipe.execute.return_value = [True]
 
         result = ClientManager.remove_ghost_clients(redis, CHANNEL_ID)
 
@@ -86,8 +80,6 @@ class RemoveGhostClientsTests(TestCase):
 
         pipe = MagicMock()
         redis.pipeline.return_value = pipe
-        # Order matches list(smembers), which is non-deterministic —
-        # map both IDs so the test is stable regardless of iteration order.
         client_id_list = list(redis.smembers.return_value)
 
         def exists_results():
@@ -96,9 +88,8 @@ class RemoveGhostClientsTests(TestCase):
                 for cid in client_id_list
             ]
 
-        # Simpler: mock based on key content
         def pipe_exists(key):
-            pass  # just enqueued; results come from execute()
+            pass
 
         pipe.exists.side_effect = pipe_exists
         pipe.execute.return_value = [
@@ -137,9 +128,6 @@ class RemoveGhostClientsTests(TestCase):
         self.assertEqual(len(result), 1)
 
 
-# ---------------------------------------------------------------------------
-# Detailed stats path: exercises get_detailed_channel_info()
-# ---------------------------------------------------------------------------
 
 @patch("apps.proxy.live_proxy.channel_status.ProxyServer")
 class DetailedStatsGhostClientTests(TestCase):
@@ -154,7 +142,6 @@ class DetailedStatsGhostClientTests(TestCase):
 
         redis.hgetall.side_effect = hgetall_side_effect
         redis.smembers.return_value = client_ids
-        # buffer_index, ttl, exists all need safe defaults
         redis.get.return_value = b"10"
         redis.ttl.return_value = 300
         redis.exists.return_value = True
@@ -166,7 +153,7 @@ class DetailedStatsGhostClientTests(TestCase):
 
         def hgetall_side_effect(key):
             if "clients:" in key:
-                return {}  # ghost — metadata expired
+                return {}
             return _metadata_for_channel()
 
         redis = self._setup_redis(
@@ -227,9 +214,6 @@ class DetailedStatsGhostClientTests(TestCase):
         redis.srem.assert_called_once()
 
 
-# ---------------------------------------------------------------------------
-# Basic stats path: exercises get_basic_channel_info()
-# ---------------------------------------------------------------------------
 
 @patch("apps.proxy.live_proxy.channel_status.ProxyServer")
 class BasicStatsGhostClientTests(TestCase):
@@ -243,10 +227,10 @@ class BasicStatsGhostClientTests(TestCase):
         mock_proxy_cls.get_instance.return_value = server
 
         redis.hgetall.return_value = _metadata_for_channel()
-        redis.get.return_value = b"10"  # buffer_index
+        redis.get.return_value = b"10"
         redis.scard.return_value = len(client_ids)
         redis.smembers.return_value = client_ids
-        redis.hget.return_value = None  # individual field lookups
+        redis.hget.return_value = None
         redis.hmget.return_value = [
             b'VLC/3.0',
             b'127.0.0.1',
@@ -256,7 +240,6 @@ class BasicStatsGhostClientTests(TestCase):
             None,
         ]
 
-        # Pipeline for remove_ghost_clients
         pipe = MagicMock()
         redis.pipeline.return_value = pipe
         client_id_list = list(client_ids)
@@ -299,9 +282,6 @@ class BasicStatsGhostClientTests(TestCase):
         redis.srem.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# Orphaned channel cleanup: exercises _check_orphaned_metadata()
-# ---------------------------------------------------------------------------
 
 @patch("apps.proxy.live_proxy.channel_status.ProxyServer")
 class OrphanedChannelGhostValidationTests(TestCase):
@@ -320,17 +300,14 @@ class OrphanedChannelGhostValidationTests(TestCase):
         metadata = _metadata_for_channel()
         metadata[ChannelMetadataField.OWNER.encode()] = owner.encode()
 
-        # scan returns the one channel metadata key
         redis.scan.return_value = (0, [metadata_key.encode()])
         redis.hgetall.return_value = metadata
         redis.scard.return_value = len(client_ids)
         redis.smembers.return_value = client_ids
-        # Owner heartbeat is dead
         redis.exists.side_effect = lambda key: (
             False if "heartbeat" in key else True
         )
 
-        # Pipeline for remove_ghost_clients
         pipe = MagicMock()
         redis.pipeline.return_value = pipe
         client_id_list = list(client_ids)
@@ -351,11 +328,6 @@ class OrphanedChannelGhostValidationTests(TestCase):
             ghost_ids={b"ghost_001", b"ghost_002"},
         )
 
-        # Call the real method on a real-ish ProxyServer
-        # The method lives on the server instance, so invoke it directly.
-        # We need to call _check_orphaned_metadata on the actual server mock,
-        # but it's a MagicMock. Instead, test via remove_ghost_clients directly
-        # and verify the cleanup decision logic.
         stale_ids = ClientManager.remove_ghost_clients(redis, channel_id)
         real_count = max(0, len({b"ghost_001", b"ghost_002"}) - len(stale_ids))
 

@@ -1,21 +1,4 @@
 #!/bin/bash
-#
-# Fix TLS client key permissions and ownership for PostgreSQL.
-# libpq requires the client key to be 0600 or stricter.
-#
-# Triggers on:
-#   - Permissions too open (Docker Desktop mounts files as 0777)
-#   - Wrong ownership (Kubernetes secrets / Docker volumes mount as root;
-#     the application user can't read a root-owned 0600 key)
-#   - Read-only source (volume mounted :ro — can't chmod in place)
-#
-# Usage: source this script with FIXED_KEY_PATH set to the destination.
-#   FIXED_KEY_PATH="/data/.pg-client.key"
-#   . /app/docker/init/00-fix-pg-ssl-key.sh
-#
-# After sourcing, POSTGRES_SSL_KEY is updated to the fixed path if a copy
-# was needed. The caller is responsible for propagating the new value to
-# /etc/environment or profile.d if required.
 
 : "${FIXED_KEY_PATH:?FIXED_KEY_PATH must be set before sourcing fix-pg-ssl-key.sh}"
 

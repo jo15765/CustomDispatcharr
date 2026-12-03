@@ -1,7 +1,7 @@
-/* frontend/src/index.css */
+
 :root {
   --separator-border: transparent !important;
-  /* Override Allotment's default border */
+
   --sash-hover-size: 3px !important;
 }
 
@@ -13,7 +13,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: #18181b;
-  /* Ensure the global background is dark */
+
   color: #ffffff;
 }
 
@@ -22,7 +22,6 @@ code {
     source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
 }
 
-/* Example scrollbars - optional, to match a dark theme. */
 ::-webkit-scrollbar {
   width: 8px;
 }
@@ -61,21 +60,18 @@ table.mrt-table
   font-size: 14px;
 }
 
-/* Ensure Allotment uses its default layout */
 .split-view {
   width: 100%;
   height: 100%;
 }
 
-/* Styling for the sash (splitter) */
 .sash.sash-vertical {
   position: relative;
   width: 4px;
-  /* Thin invisible divider */
+
   background: transparent;
 }
 
-/* Create a short vertical bar */
 .sash.sash-vertical::before {
   content: '';
   position: absolute;
@@ -83,37 +79,32 @@ table.mrt-table
   left: 50%;
   transform: translate(-50%, -50%);
   width: 6px;
-  /* Width of the short bar */
+
   height: 50px;
-  /* Short bar length */
+
   background: rgba(255, 255, 255, 0.2);
-  /* Light color similar to your screenshot */
+
   border-radius: 4px;
 }
 
-/* Optional: Highlight when hovering */
 .sash.sash-vertical:hover::before {
   background: rgba(255, 255, 255, 0.4);
 }
 
-/* Tables should fill available space */
 .split-view-view {
   width: 100%;
   height: 100%;
   overflow: auto;
 }
 
-/* Fix for "will-change memory consumption is too high" error */
 * {
   will-change: auto !important;
 }
 
-/* For elements that specifically need transforms (like draggable elements) */
 [data-draggable='true'] {
   transform: translate3d(0, 0, 0) !important;
 }
 
-/* styles.css */
 .custom-multiselect-input {
   display: flex;
   flex-wrap: wrap;
@@ -127,9 +118,6 @@ html.plugin-page-scrollbar-gutter {
   scrollbar-gutter: stable;
 }
 
-/* Plugin pages reserve scrollbar space before a modal opens. Mantine's
-   scroll lock also adds that space as a body margin, which double-compensates
-   and shifts the page content horizontally. */
 html.plugin-page-scrollbar-gutter body[data-scroll-locked] {
   margin-right: 0 !important;
 }

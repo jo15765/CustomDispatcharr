@@ -36,10 +36,6 @@ class M3UAccountDestroyTests(TestCase):
         self.user.save()
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
-        # Patching the proxy stop here keeps the Redis-backed call out
-        # of the test path. The endpoint loops over every auto-created
-        # channel before the DB transaction; the real implementation is
-        # exercised by integration tests, not unit tests.
         self._stop_patch = patch(
             "apps.proxy.live_proxy.services.channel_service."
             "ChannelService.stop_channel"
@@ -68,7 +64,6 @@ class M3UAccountDestroyTests(TestCase):
         )
 
     def test_cascade_deletes_auto_created_channels(self):
-        # Two auto-created channels under the account being deleted.
         for n in (101.0, 102.0):
             ch = Channel.objects.create(
                 channel_number=n,
@@ -94,9 +89,6 @@ class M3UAccountDestroyTests(TestCase):
         )
 
     def test_manual_channel_survives_with_other_provider_streams(self):
-        # Manual channel with one stream from each account. The provider
-        # account's stream goes away with the account; the other
-        # account's stream stays, and the channel survives.
         manual = Channel.objects.create(
             channel_number=200.0,
             name="Manual",
@@ -119,8 +111,6 @@ class M3UAccountDestroyTests(TestCase):
         self.assertEqual(remaining, [other_stream.id])
 
     def test_legacy_cleanup_channels_param_is_ignored(self):
-        # Behavior must be identical with or without the deprecated
-        # ``cleanup_channels`` query parameter.
         ch = Channel.objects.create(
             channel_number=300.0,
             name="Auto",
@@ -143,8 +133,6 @@ class M3UAccountDestroyTests(TestCase):
         self.assertEqual(response.data["deleted_channels"], 0)
 
     def test_locked_account_cannot_be_deleted(self):
-        # The system custom account is locked and must survive API deletes
-        # so later migrations and custom-stream paths can resolve it.
         locked = M3UAccount.get_custom_account()
 
         response = self.client.delete(f"/api/m3u/accounts/{locked.id}/")

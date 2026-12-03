@@ -18,7 +18,6 @@ from django.utils import timezone as django_timezone
 
 logger = logging.getLogger(__name__)
 
-# Humorous descriptions for channels with no EPG assigned. Values use {channel}.
 _STANDARD_DUMMY_TIME_DESCRIPTIONS: dict[tuple[int, int], list[str]] = {
     (0, 4): [
         "Late Night with {channel} - Where insomniacs unite!",
@@ -561,8 +560,6 @@ def _generate_no_time_programs(
     description_template,
     max_programs=None,
 ):
-    # Titles and metadata depend only on the matched groups, so resolve them once
-    # instead of per programme block.
     title = (
         _format_template(title_template, all_groups)
         if title_template

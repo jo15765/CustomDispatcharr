@@ -72,7 +72,6 @@ class ConfTests(SimpleTestCase):
         self.assertTrue(conf["persist"])
 
     def test_boot_zone_comes_from_the_entrypoint_environment(self):
-        # `su -` strips TZ and /etc/localtime is UTC: the env is all a pre-conf line has.
         with mock.patch.dict(
             os.environ, {"DISPATCHARR_TIME_ZONE": "Pacific/Auckland"}
         ):
@@ -118,7 +117,6 @@ class RedactionImportTests(SimpleTestCase):
             "sorted(sys.modules)\n"
             "print(module.redact_text('GET /live/portaluser/portalpass/1.ts'))\n"
         )
-        # -I keeps PYTHONPATH and the cwd off sys.path: nothing but the file.
         result = subprocess.run(
             [sys.executable, "-I", "-c", script, log_redaction.__file__],
             capture_output=True,
@@ -138,7 +136,7 @@ class CollectorTests(SimpleTestCase):
         )
         self.addCleanup(self._close_forward)
         self.collector = Collector(self.log_dir, out_fd=self.forward_fd)
-        self.collector._reload = False  # tests configure conf directly
+        self.collector._reload = False
         self.addCleanup(self.collector._close_fd)
 
     def _close_forward(self):
@@ -153,7 +151,7 @@ class CollectorTests(SimpleTestCase):
 
     def feed(self, *lines):
         self.collector.reader(io.BytesIO(b"".join(lines)))
-        self.collector._stop = False  # tests simulate a still-open stream
+        self.collector._stop = False
 
     def read_log(self, name=log_collector.LIVE_NAME):
         try:
@@ -164,7 +162,6 @@ class CollectorTests(SimpleTestCase):
 
     @staticmethod
     def strip_stamps(text):
-        # Case-insensitive so a re-stamped line still strips the arrival tokens.
         return re.sub(
             r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}(?: [+-]\d{4})? (?:INFO stdout )?",
             "",
@@ -285,7 +282,6 @@ class CollectorTests(SimpleTestCase):
         self.assertEqual(self.read_forward(), self.read_log())
 
     def test_persist_off_writes_no_file_at_all(self):
-        # The boot archive shift promotes even an empty log, replacing archives with stubs.
         log_collector.write_conf(self.log_dir, False, 10, 5)
         self.collector._apply_conf()
         self.feed(b"2026-08-18 01:00:00,000 INFO core.tasks tick\n")
@@ -293,7 +289,6 @@ class CollectorTests(SimpleTestCase):
         self.assertFalse(os.path.exists(self.collector.live_path))
 
     def test_shutdown_drains_the_whole_buffer(self):
-        # Anything left behind at stop vanishes without even a dropped-lines marker.
         for i in range(20000):
             self.collector._enqueue(
                 f"2026-08-18 01:00:00,000 INFO core.tasks line {i}".encode() + b"\n"
@@ -319,7 +314,6 @@ class CollectorTests(SimpleTestCase):
         self.assertIn("x" * 200, forward)
 
     def straddle(self, secret_line, offset):
-        # Pads so the read boundary falls *offset* bytes into secret_line.
         size = log_collector._MAX_LINE_BYTES - offset
         pad = (b"w " * (size // 2 + 1))[-size:]
         self.feed(pad + secret_line + b" and the rest\n")
@@ -345,7 +339,6 @@ class CollectorTests(SimpleTestCase):
         self.assertEqual(self.strip_stamps(self.read_forward()).encode(), line)
 
     def test_a_final_oversize_line_without_a_newline_arrives_byte_for_byte(self):
-        # The carried tail is flushed at EOF, with no newline to end the read.
         line = b"a b&c " * (log_collector._MAX_LINE_BYTES // 5)
         self.feed(line)
         self.assertEqual(self.strip_stamps(self.read_forward()).encode(), line)
@@ -358,7 +351,6 @@ class CollectorTests(SimpleTestCase):
         self.assertIn('"password": "[password]"', out)
 
     def test_oversize_record_is_capped_in_the_file_and_whole_on_stdout(self):
-        # The file rotates so it takes the cap; docker logs has to stay complete.
         big = b"2026-08-18 01:00:00,100 ERROR postgres [1] STATEMENT:  " + b"y" * 60000
         self.feed(big + b"\n")
         self.collector._drain()
@@ -378,14 +370,13 @@ class CollectorTests(SimpleTestCase):
         self.assertNotIn("truncated this record at", filed)
 
     def test_the_cap_never_cuts_through_a_codepoint(self):
-        # The tail is served as charset=utf-8, so a cut mid-sequence malforms the file.
         body = "e" * 20000
         big = "2026-08-18 01:00:00,100 ERROR postgres [1] STATEMENT:  " + body
         self.feed(big.encode() + b"\n")
         self.collector._drain()
         with open(self.collector.live_path, "rb") as f:
             raw = f.read()
-        raw.decode("utf-8")  # raises if the cap split a sequence
+        raw.decode("utf-8")
 
     def test_record_after_an_oversize_one_survives(self):
         self.feed(
@@ -428,7 +419,6 @@ class CollectorTests(SimpleTestCase):
         self.collector._drain()
         self.assertIn("dispatcharr.log_collector started", self.read_log())
         self.assertEqual(self.collector._conf_stat(), self.collector._conf_stamp)
-        # A different length, so the stamp differs whatever the clock resolution.
         log_collector.write_conf(self.log_dir, True, 10, 50)
         self.assertNotEqual(self.collector._conf_stat(), self.collector._conf_stamp)
         self.collector._apply_conf()
@@ -520,7 +510,6 @@ class NormalizationTests(SimpleTestCase):
             )
 
     def test_postgres_trailers_inherit_their_record_severity(self):
-        # Postgres repeats its prefix on DETAIL/STATEMENT, so they arrive stamped.
         self.norm(b"2026-08-18 01:00:00.359 UTC [214] ERROR:  duplicate key\n")
         for trailer in (b"DETAIL:  Key (id)=(1) exists.", b"STATEMENT:  INSERT INTO t"):
             out = self.norm(b"2026-08-18 01:00:00.359 UTC [214] " + trailer + b"\n")
@@ -576,7 +565,6 @@ class NormalizationTests(SimpleTestCase):
         )
 
     def test_uwsgi_request_shape_uses_container_zone(self):
-        # uwsgi's log-format mimics the Python shape but stamps localtime.
         self.collector._container_zone = ZoneInfo("Pacific/Auckland")
         out = self.norm(
             b"2026-08-18 13:00:00,000 DEBUG uwsgi.requests Worker ID: 3 GET 200 / 4ms\n"
@@ -587,7 +575,6 @@ class NormalizationTests(SimpleTestCase):
         )
 
     def test_postgres_zone_token_is_honoured_over_the_container_zone(self):
-        # Postgres carries its own log_timezone; reading an NZST row as UTC dates it +12h.
         self.collector._container_zone = timezone.utc
         out = self.norm(b"2026-08-21 21:35:01.033 NZST [176] LOG:  listening\n")
         self.assertEqual(
@@ -604,7 +591,6 @@ class NormalizationTests(SimpleTestCase):
         )
 
     def test_postgres_zone_token_matches_the_env_declared_zone(self):
-        # Postgres names its own zone, so the instant survives a UTC display.
         self.collector._display_zone = timezone.utc
         self.collector._container_zone = timezone.utc
         self.collector._pid1_zone = ZoneInfo("Pacific/Auckland")
@@ -684,7 +670,6 @@ class ApplySettingsTests(SimpleTestCase):
         self.assertFalse(log_collector.read_conf(self.log_dir)["persist"])
 
     def test_a_missing_redact_setting_keeps_masking_on(self):
-        # Settings saved before the switch existed carry no log_redact key.
         log_collector.write_conf(self.log_dir, True, 10, 5, redact=False)
         log_collector.apply_settings(self.log_dir, {"log_persist": False})
         self.assertIs(log_collector.read_conf(self.log_dir)["redact"], True)
@@ -698,7 +683,6 @@ class ApplySettingsTests(SimpleTestCase):
 
     def test_collector_running_needs_a_live_collector_process(self):
         self.assertFalse(log_collector.collector_running(self.log_dir))
-        # A pidfile naming this process, which is not a collector.
         path = log_collector.pid_path(self.log_dir)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
@@ -706,7 +690,6 @@ class ApplySettingsTests(SimpleTestCase):
         self.assertFalse(log_collector.collector_running(self.log_dir))
 
     def test_a_save_that_reaches_nobody_says_so(self):
-        # The conf still lands: it is read whenever a collector next starts.
         with self.assertLogs("dispatcharr.log_collector", level="WARNING") as caught:
             log_collector.apply_settings(
                 self.log_dir, {"log_max_mb": 12}, warn_if_absent=True
@@ -790,7 +773,6 @@ class RoleTests(SimpleTestCase):
             importlib.reload(log_collector)
             self.assertEqual(log_collector.LIVE_NAME, "dispatcharr.log-celery")
             self.assertEqual(log_collector.PID_NAME, "collector-celery.pid")
-            # Shared on purpose: one save configures every collector on this volume.
             self.assertEqual(log_collector.CONF_NAME, "collector.conf")
         importlib.reload(log_collector)
         self.assertEqual(log_collector.LIVE_NAME, "dispatcharr.log")

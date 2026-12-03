@@ -19,22 +19,14 @@ Postgres; production and CI should use the default Postgres test database.
 """
 import os
 
-from dispatcharr.settings import *  # noqa: F401,F403
+from dispatcharr.settings import *
 
 TEST_RUNNER = "dispatcharr.test_runner.DispatcharrDiscoverRunner"
 
-# Signals PluginManager not to spawn its leader-election background thread --
-# unit tests construct bare PluginManager() instances liberally (bypassing
-# the process singleton for isolation), and a real daemon thread per
-# instantiation would leak across the suite for no test benefit.
 TESTING = True
 
-# Fast password hashing for tests.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
-# Do NOT run Celery tasks inline during tests. post_save signals on M3UAccount and
-# EPGSource call .delay(); eager mode runs them inside TestCase transactions and
-# closes/poisons the DB connection for subsequent queries in the same test.
 CELERY_TASK_ALWAYS_EAGER = False
 CELERY_TASK_EAGER_PROPAGATES = False
 
@@ -48,8 +40,6 @@ if _use_sqlite:
         }
     }
 else:
-    # Default: PostgreSQL with Django-managed test_dispatcharr (matches production).
-    # Uses the standard backend (not geventpool) so TestCase transactions isolate.
     _pg_name = os.environ.get("POSTGRES_DB", "dispatcharr")
     DATABASES = {
         "default": {
@@ -61,13 +51,10 @@ else:
             "PORT": int(os.environ.get("POSTGRES_PORT", 5432)),
             "TEST": {
                 "NAME": "test_" + _pg_name,
-                # Match production UTF-8 so JSON programme indexes and EPG text
-                # with non-ASCII characters can be stored in tests.
                 "CHARSET": "UTF8",
                 "TEMPLATE": "template0",
             },
         }
     }
 
-# Tests must never reconfigure or signal a live collector on the host.
 LOG_FILE_DIR = None

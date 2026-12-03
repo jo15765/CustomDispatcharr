@@ -1,10 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Module-level form state ────────────────────────────────────────────────────
 const __form = { values: {}, resetSpy: null };
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/OutputProfileUtils', () => ({
   BUILT_IN_COMMANDS: [
     { value: 'ffmpeg', label: 'FFmpeg' },
@@ -21,7 +19,6 @@ vi.mock('../../../utils/forms/OutputProfileUtils', () => ({
   ),
 }));
 
-// ── react-hook-form ────────────────────────────────────────────────────────────
 vi.mock('react-hook-form', async () => {
   const React = await import('react');
   return {
@@ -56,7 +53,7 @@ vi.mock('react-hook-form', async () => {
         const vals = newValues || defaultValues || {};
         Object.assign(__form.values, vals);
         setFormValues({ ...vals });
-      }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      }, []);
 
       const resetRef = React.useRef(null);
       if (!resetRef.current) {
@@ -76,7 +73,6 @@ vi.mock('react-hook-form', async () => {
   };
 });
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Button: ({ children, type, disabled }) => (
     <button type={type} disabled={disabled}>
@@ -173,11 +169,9 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import OutputProfile from '../OutputProfile';
 import * as OutputProfileUtils from '../../../utils/forms/OutputProfileUtils';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeProfile = (overrides = {}) => ({
   id: 1,
   name: 'HD Transcode',
@@ -195,8 +189,6 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('OutputProfile', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -211,8 +203,6 @@ describe('OutputProfile', () => {
       (cmd) => (cmd === 'ffmpeg' ? 'ffmpeg' : '__custom__')
     );
   });
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders the modal when isOpen is true', () => {
@@ -239,8 +229,6 @@ describe('OutputProfile', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Form fields ────────────────────────────────────────────────────────────
 
   describe('form fields', () => {
     it('renders the Name input', () => {
@@ -282,8 +270,6 @@ describe('OutputProfile', () => {
     });
   });
 
-  // ── Default values ─────────────────────────────────────────────────────────
-
   describe('default values', () => {
     it('name field is empty for a new profile', () => {
       render(<OutputProfile {...defaultProps()} />);
@@ -305,8 +291,6 @@ describe('OutputProfile', () => {
       expect(screen.getByTestId('textarea-parameters')).toHaveValue('');
     });
   });
-
-  // ── Profile pre-fill ───────────────────────────────────────────────────────
 
   describe('profile pre-fill', () => {
     it('pre-fills the name from the profile', () => {
@@ -349,8 +333,6 @@ describe('OutputProfile', () => {
       expect(screen.getByTestId('input-custom-command')).toBeInTheDocument();
     });
   });
-
-  // ── Locked profile ─────────────────────────────────────────────────────────
 
   describe('locked profile', () => {
     it('disables the Name input when profile is locked', () => {
@@ -401,8 +383,6 @@ describe('OutputProfile', () => {
     });
   });
 
-  // ── Command selection ──────────────────────────────────────────────────────
-
   describe('command selection', () => {
     it('shows Custom Command input when Custom… is selected', () => {
       render(<OutputProfile {...defaultProps()} />);
@@ -449,8 +429,6 @@ describe('OutputProfile', () => {
     });
   });
 
-  // ── Is Active checkbox ─────────────────────────────────────────────────────
-
   describe('Is Active checkbox', () => {
     it('toggles is_active to false when unchecked', () => {
       render(<OutputProfile {...defaultProps({ profile: makeProfile() })} />);
@@ -468,8 +446,6 @@ describe('OutputProfile', () => {
       expect(__form.values.is_active).toBe(true);
     });
   });
-
-  // ── Form submission ────────────────────────────────────────────────────────
 
   describe('form submission', () => {
     it('calls addOutputProfile when submitting a new profile', async () => {
@@ -532,7 +508,7 @@ describe('OutputProfile', () => {
 
     it('passes is_active value to addOutputProfile', async () => {
       render(<OutputProfile {...defaultProps()} />);
-      fireEvent.click(screen.getByTestId('checkbox-is-active')); // uncheck → false
+      fireEvent.click(screen.getByTestId('checkbox-is-active'));
       fireEvent.click(screen.getByText('Save'));
       await waitFor(() => {
         expect(OutputProfileUtils.addOutputProfile).toHaveBeenCalledWith(

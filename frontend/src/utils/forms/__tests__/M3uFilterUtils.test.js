@@ -5,7 +5,6 @@ import {
   deleteM3UFilter,
 } from '../M3uFilterUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     addM3UFilter: vi.fn(),
@@ -16,7 +15,6 @@ vi.mock('../../../api.js', () => ({
 
 import API from '../../../api.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeM3U = (overrides = {}) => ({
   id: 'm3u-1',
   name: 'My Playlist',
@@ -37,8 +35,6 @@ describe('M3uFilterUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── addM3UFilter ───────────────────────────────────────────────────────────
 
   describe('addM3UFilter', () => {
     it('calls API.addM3UFilter with the m3u id and values', async () => {
@@ -94,8 +90,6 @@ describe('M3uFilterUtils', () => {
       expect(result).toBeUndefined();
     });
   });
-
-  // ── updateM3UFilter ────────────────────────────────────────────────────────
 
   describe('updateM3UFilter', () => {
     it('calls API.updateM3UFilter with the m3u id, filter id, and values', () => {
@@ -166,8 +160,6 @@ describe('M3uFilterUtils', () => {
       );
     });
   });
-
-  // ── deleteM3UFilter ────────────────────────────────────────────────────────
 
   describe('deleteM3UFilter', () => {
     it('calls API.deleteM3UFilter with the playlist id and filter id', async () => {

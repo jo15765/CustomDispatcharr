@@ -2,7 +2,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ProgramPreview from '../ProgramPreview';
 
-// Mock Mantine components as lightweight stubs
 vi.mock('@mantine/core', () => {
   return {
     ActionIcon: ({ children, onClick, ...props }) => (
@@ -95,25 +94,19 @@ describe('ProgramPreview', () => {
     };
     render(<ProgramPreview loading={false} fetched={true} program={program} />);
 
-    // Description not visible initially
     expect(screen.queryByText('A detailed description')).toBeNull();
 
-    // Click chevron to expand
     const expandButton = screen.getByTestId('chevron-right').closest('button');
     fireEvent.click(expandButton);
 
-    // Description should now be visible
     expect(screen.getByText('A detailed description')).toBeTruthy();
 
-    // Time info visible
     expect(screen.getByText(/elapsed/)).toBeTruthy();
     expect(screen.getByText(/remaining/)).toBeTruthy();
 
-    // Click again to collapse
     const collapseButton = screen.getByTestId('chevron-down').closest('button');
     fireEvent.click(collapseButton);
 
-    // Description and time should be hidden again
     expect(screen.queryByText('A detailed description')).toBeNull();
     expect(screen.queryByText(/elapsed/)).toBeNull();
   });
@@ -131,11 +124,9 @@ describe('ProgramPreview', () => {
     };
     render(<ProgramPreview loading={false} fetched={true} program={program} />);
 
-    // Expand
     const expandButton = screen.getByTestId('chevron-right').closest('button');
     fireEvent.click(expandButton);
 
-    // Time info should be visible, but no italic description block
     expect(screen.getByText(/elapsed/)).toBeTruthy();
     expect(screen.queryByText('null')).toBeNull();
   });
@@ -171,8 +162,7 @@ describe('ProgramPreview', () => {
 });
 
 describe('formatProgramTime', () => {
-  // We need to test the exported helper; import it via the module
-  // Since it's not exported, we test it indirectly through rendered output
+
   it('formats time with hours correctly', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T12:00:00.000Z'));
@@ -181,16 +171,14 @@ describe('formatProgramTime', () => {
     const program = {
       title: 'Long Show',
       description: 'desc',
-      start_time: new Date(now - 2 * 3600000 - 30 * 60000).toISOString(), // 2h30m ago
-      end_time: new Date(now + 30 * 60000).toISOString(), // 30m from now
+      start_time: new Date(now - 2 * 3600000 - 30 * 60000).toISOString(),
+      end_time: new Date(now + 30 * 60000).toISOString(),
     };
     render(<ProgramPreview loading={false} fetched={true} program={program} />);
 
-    // Expand to see time
     const expandButton = screen.getByTestId('chevron-right').closest('button');
     fireEvent.click(expandButton);
 
-    // Elapsed should show ~2:30:xx format (with hours)
     const elapsedEl = screen.getByText(/elapsed/);
     expect(elapsedEl.textContent).toMatch(/2:30:\d{2} elapsed/);
   });
@@ -203,19 +191,17 @@ describe('formatProgramTime', () => {
     const program = {
       title: 'Short Show',
       description: 'desc',
-      start_time: new Date(now - 5 * 60000).toISOString(), // 5m ago
-      end_time: new Date(now + 25 * 60000).toISOString(), // 25m from now
+      start_time: new Date(now - 5 * 60000).toISOString(),
+      end_time: new Date(now + 25 * 60000).toISOString(),
     };
     render(<ProgramPreview loading={false} fetched={true} program={program} />);
 
     const expandButton = screen.getByTestId('chevron-right').closest('button');
     fireEvent.click(expandButton);
 
-    // Elapsed should show ~5:xx format (no hours)
     const elapsedEl = screen.getByText(/elapsed/);
     expect(elapsedEl.textContent).toMatch(/5:\d{2} elapsed/);
 
-    // With pinned time, remaining should be exactly 25:00
     const remainingEl = screen.getByText(/remaining/);
     expect(remainingEl.textContent).toBe('25:00 remaining');
   });

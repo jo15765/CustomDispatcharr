@@ -32,21 +32,21 @@ const filterByUpcoming = (arr, tvid, titleKey, toUserTime, userNow) => {
 
     if ((pr.tvg_id || '') !== tvid) return false;
     if ((pr.title || '').toLowerCase() !== titleKey) return false;
-    // Include episodes that haven't ended yet (currently-airing + future)
+
     const et = toUserTime(r.end_time);
     return et.isAfter(userNow());
   });
 };
 
 const dedupeByProgram = (filtered) => {
-  // Deduplicate by program.id if present, else by time+title
+
   const seen = new Set();
   const deduped = [];
 
   for (const r of filtered) {
     const cp = r.custom_properties || {};
     const pr = cp.program || {};
-    // Prefer season/episode or onscreen code; else fall back to sub_title; else program id/slot
+
     const season = cp.season ?? pr?.custom_properties?.season;
     const episode = cp.episode ?? pr?.custom_properties?.episode;
     const onscreen =

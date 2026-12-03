@@ -25,7 +25,6 @@ class CurrentProgramsAPITests(TestCase):
 
         self.now = timezone.now()
 
-        # Create an XMLTV source with programmes
         self.source = EPGSource.objects.create(
             name="Test XMLTV",
             source_type="xmltv",
@@ -45,7 +44,6 @@ class CurrentProgramsAPITests(TestCase):
             tvg_id="test.channel",
         )
 
-        # Dummy EPG source
         self.dummy_source = EPGSource.objects.create(
             name="Dummy EPG",
             source_type="dummy",
@@ -92,7 +90,6 @@ class CurrentProgramsAPITests(TestCase):
 
     @patch("apps.epg.api_views.find_current_program_for_tvg_id", return_value=None)
     def test_returns_empty_when_no_program_matches(self, mock_find):
-        # Create EPG data with no DB programme and fallback returns None
         epg_no_prog = EPGData.objects.create(
             tvg_id="no.programme",
             name="No Programme Channel",
@@ -145,8 +142,6 @@ class CurrentProgramsAPITests(TestCase):
         self.assertEqual(len(response.data), 0)
 
     def test_enforces_50_id_limit(self):
-        # Create 55 EPG entries, each with a current programme so DB lookup
-        # handles them all (no fallback to find_current_program_for_tvg_id).
         ids = []
         for i in range(55):
             epg = EPGData.objects.create(
@@ -169,7 +164,6 @@ class CurrentProgramsAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # The view truncates to 50 IDs, so at most 50 results
         self.assertLessEqual(len(response.data), 50)
 
     def test_400_for_non_integer_epg_data_ids(self):

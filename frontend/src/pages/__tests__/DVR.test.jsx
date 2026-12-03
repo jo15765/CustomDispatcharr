@@ -38,7 +38,6 @@ vi.mock('../../hooks/useBrowserStorage', () => ({
 }));
 vi.mock('../../api');
 
-// Mock Mantine components
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick }) => (
     <button data-testid="action-icon" onClick={onClick}>
@@ -94,10 +93,9 @@ vi.mock('@mantine/core', () => ({
   }),
 }));
 
-// Mock components
 vi.mock('../../components/cards/RecordingCard', () => ({
   default: ({ recording, onOpenDetails, onOpenRecurring }) => (
-    <div data-testid={`recording-card-${recording.id}`}>
+    <div data-testid={`recording-card-${recording.id`}>
       <span>{recording.custom_properties?.Title || 'Recording'}</span>
       <button onClick={() => onOpenDetails(recording)}>Open Details</button>
       {recording.custom_properties?.rule && (
@@ -223,7 +221,6 @@ describe('DVRPage', () => {
     const now = new Date('2024-01-15T12:00:00Z');
     vi.setSystemTime(now);
 
-    // Default: API.getChannelsSummary returns empty array
     API.getChannelsSummary.mockResolvedValue([]);
 
     isAfter.mockImplementation((a, b) => new Date(a) > new Date(b));
@@ -248,7 +245,7 @@ describe('DVRPage', () => {
     });
 
     getPosterUrl.mockImplementation((recording) =>
-      recording?.id ? `http://poster.url/${recording.id}` : null
+      recording?.id ? `http:
     );
     getRecordingUrl.mockImplementation(
       (custom_properties) => custom_properties?.recording_url
@@ -280,7 +277,7 @@ describe('DVRPage', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-    vi.clearAllTimers(); // Clear pending timers
+    vi.clearAllTimers();
     vi.useRealTimers();
   });
 
@@ -533,8 +530,6 @@ describe('DVRPage', () => {
         custom_properties: { Title: 'Live Show' },
       };
 
-      // DVR.jsx loads all channel data via getChannelsSummary.
-      // Mock the API so channelsById gets populated before the handler runs.
       API.getChannelsSummary.mockResolvedValue([
         { id: 1, name: 'Channel 1', stream_url: 'http://stream.url' },
       ]);
@@ -554,7 +549,6 @@ describe('DVRPage', () => {
 
       await screen.findByTestId('details-modal');
 
-      // Wait for channelsById to be populated from the async API call
       await waitFor(() => {
         expect(API.getChannelsSummary).toHaveBeenCalled();
       });

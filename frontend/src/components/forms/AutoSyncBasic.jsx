@@ -1,8 +1,4 @@
-// Inline Start/End range inputs for Fixed and Provider modes. Start
-// writes to auto_sync_channel_start (Fixed) or
-// custom_properties.channel_numbering_fallback (Provider); End always
-// writes to auto_sync_channel_end. Next Available shows a one-line
-// explanation because a range contradicts pack-anywhere semantics.
+
 import { Flex, NumberInput, Stack, Text, Tooltip } from '@mantine/core';
 import { AlertTriangle } from 'lucide-react';
 import React from 'react';
@@ -16,7 +12,7 @@ const AutoSyncBasic = ({
   groupStates,
   groupConflicts,
   onApplyGroupChange,
-  // Optional precomputed overlaps; when omitted, computed from groupStates.
+
   overlaps: overlapsProp,
 }) => {
   const mode = group.custom_properties?.channel_numbering_mode || 'fixed';
@@ -32,16 +28,14 @@ const AutoSyncBasic = ({
       ? (group.custom_properties?.channel_numbering_fallback ?? 1)
       : (group.auto_sync_channel_start ?? 1);
   const endValue = group.auto_sync_channel_end;
-  // Caps pathological pasted values like "1e308" at the input layer.
+
   const updateStart = (value) => {
     const normalized =
       value === '' || value === null || value === undefined
         ? 1
         : clampChannelNumber(value);
     if (mode === 'provider') {
-      // Provider's Start # seeds the fallback for numberless streams. Mirror
-      // Fixed mode: if it exceeds End, drop End so the fallback range is never
-      // inverted (an inverted range fails every numberless stream).
+
       const next = {
         ...group,
         custom_properties: {
@@ -58,8 +52,7 @@ const AutoSyncBasic = ({
       }
       onApplyGroupChange(next);
     } else {
-      // If End is set and the new Start exceeds it, drop End so the user
-      // is not left holding an invalid range silently.
+
       const next = { ...group, auto_sync_channel_start: normalized };
       if (
         endValue !== null &&
@@ -70,7 +63,7 @@ const AutoSyncBasic = ({
       }
       onApplyGroupChange(next);
     }
-    // Sweep effect picks up the state change and dispatches the scan.
+
   };
   const updateEnd = (value) => {
     const normalized =
@@ -99,8 +92,6 @@ const AutoSyncBasic = ({
   const overlaps =
     overlapsProp ?? computeRangeOverlapsFor(group, groupStates || []);
 
-  // Channel-level conflicts get a generic Channels-page pointer (count
-  // can be large); range-level overlaps stay specific to the modal.
   const tooltipSections = [];
   if (hasChannelConflict) {
     tooltipSections.push(

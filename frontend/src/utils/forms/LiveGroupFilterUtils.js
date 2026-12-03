@@ -30,13 +30,6 @@ export const getStreamsRegexPreview = (
   });
 };
 
-// "Expected" occupants are this group's own auto-sync output:
-// auto_created, in this group on this account, no channel_number
-// override. Channels from any other provider, group, or with a user
-// pin all surface as a warning so the user is aware their range
-// overlaps with existing assignments. Sync still merges shared
-// ranges across providers, so the warning is informational rather
-// than blocking.
 export const isExpectedOccupantForGroup = (
   occupant,
   groupChannelGroupId,
@@ -57,10 +50,6 @@ export const isExpectedOccupantForGroup = (
   );
 };
 
-// The group the sync's own channels actually land in. A group_override
-// routes auto-created channels into a different ChannelGroup, so the
-// conflict check must recognize occupants of that target group as this
-// config's own output rather than flagging them against the source group.
 export const effectiveSyncGroupId = (group) => {
   const override = group?.custom_properties?.group_override;
   if (override !== undefined && override !== null && override !== '') {
@@ -94,7 +83,7 @@ export const abortTimers = (timerRef, abortRef) => {
     try {
       c.abort();
     } catch {
-      // ignore
+
     }
   });
   abortRef.current = {};

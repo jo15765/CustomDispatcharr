@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 
 SD_BASE_URL = 'https://json.schedulesdirect.org/20141201'
 
-# SD JSON error codes we must honor to avoid account blocks.
 SD_CODE_INVALID_DEBUG = 2055
 SD_CODE_SERVICE_OFFLINE = 3000
 SD_CODE_SERVICE_BUSY = 3001
@@ -46,19 +45,16 @@ SD_IMAGE_LIMIT_CODES = frozenset({
     SD_CODE_MAX_IMAGE_DOWNLOADS_TRIAL,
 })
 
-# Soft /token failures: stop and retry later (idle), not a hard account error.
 SD_AUTH_SOFT_CODES = frozenset({
     SD_CODE_SERVICE_OFFLINE,
     SD_CODE_SERVICE_BUSY,
 })
 
-# Wrong username/password (or hash): clear early when credentials change.
 SD_AUTH_CREDENTIAL_LOCKOUT_CODES = frozenset({
     SD_CODE_INVALID_PASSWORD_HASH,
     SD_CODE_INVALID_USER_OR_PASSWORD,
 })
 
-# All /token codes we must not hammer. Includes soft codes (shorter cooldown).
 SD_AUTH_LOCKOUT_CODES = frozenset({
     SD_CODE_SERVICE_OFFLINE,
     SD_CODE_SERVICE_BUSY,
@@ -95,9 +91,7 @@ def sd_auth_lockout_retry_message():
     )
 
 
-# Shared across uWSGI workers via Django's Redis cache.
 _SD_TOKEN_CACHE_PREFIX = 'sd:token:'
-# Expire a bit early so we re-auth before SD rejects an almost-expired token.
 _SD_TOKEN_CACHE_SKEW_SECONDS = 60
 _SD_TOKEN_DEFAULT_TTL_SECONDS = 86400
 
@@ -467,7 +461,6 @@ def sd_obtain_token(source, username=None, password=None, *, timeout=30):
     except ValueError:
         auth_data = {}
 
-    # Unexpected RouteTo:debug: clear the toggle and retry once without it.
     if sd_handle_2055(source, auth_data):
         try:
             response = _post_token()
@@ -491,8 +484,6 @@ def sd_obtain_token(source, username=None, password=None, *, timeout=30):
                 debug_rejected=True,
             )
 
-    # Honor JSON ``code`` before raise_for_status. SD error semantics are in
-    # the body; HTTP status alone is not reliable for auth failures.
     auth_code = sd_token_response_code(auth_data)
     if auth_code != 0:
         msg = sd_auth_failure_message(
@@ -596,8 +587,6 @@ def sd_authorized_request(
 
     response = _once(token)
 
-    # SD returns HTTP 400 + code 2055 when RouteTo:debug is not authorized.
-    # Disable the toggle and retry once so we stop sending the header.
     _err_code, err_data = sd_parse_response_payload(response)
     if err_data is not None and sd_handle_2055(source, err_data):
         response = _once(token)
@@ -624,7 +613,6 @@ def sd_authorized_request(
         return response, token
 
     retry_response = _once(auth.token)
-    # Fresh token request can also return 2055 if debug was still on.
     _err_code, err_data = sd_parse_response_payload(retry_response)
     if err_data is not None and sd_handle_2055(source, err_data):
         retry_response = _once(auth.token)

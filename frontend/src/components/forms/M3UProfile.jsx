@@ -151,7 +151,7 @@ const RegexFormAndView = ({
       sendMessage(
         JSON.stringify({
           type: 'm3u_profile_test',
-          url: sampleInput || streamUrl, // Use sampleInput if provided, otherwise use streamUrl
+          url: sampleInput || streamUrl,
           search: debouncedPatterns['search'] || '',
           replace: debouncedPatterns['replace'] || '',
         })
@@ -173,7 +173,7 @@ const RegexFormAndView = ({
       setDebouncedPatterns({ search: searchPattern, replace: replacePattern });
     }, 500);
 
-    return () => clearTimeout(handler); // Cleanup timeout on unmount or value change
+    return () => clearTimeout(handler);
   }, [searchPattern, replacePattern]);
 
   const onSearchPatternUpdate = (e) => {
@@ -219,7 +219,7 @@ const RegexFormAndView = ({
 
   const handleXcModeChange = (mode) => {
     if (mode === 'advanced' && xcMode === 'simple') {
-      // Pre-populate regex fields from current simple values
+
       const sp = `${m3u?.username || ''}/${m3u?.password || ''}`;
       const rp = `${newUsername}/${newPassword}`;
       setSearchPattern(sp);
@@ -227,7 +227,7 @@ const RegexFormAndView = ({
       setValue('search_pattern', sp);
       setValue('replace_pattern', rp);
     } else if (mode === 'simple' && xcMode === 'advanced') {
-      // Parse current replace pattern back into username/password
+
       const idx = replacePattern.indexOf('/');
       setNewUsername(
         idx === -1 ? replacePattern : replacePattern.slice(0, idx)
@@ -270,7 +270,7 @@ const RegexFormAndView = ({
           error={errors.name?.message}
         />
 
-        {/* Only show max streams field for non-default profiles */}
+        {}
         {!isDefaultProfile && (
           <NumberInput
             label="Max Streams"
@@ -284,7 +284,7 @@ const RegexFormAndView = ({
           />
         )}
 
-        {/* Search/replace fields */}
+        {}
         {isDefaultProfile ? (
           <>
             <Alert
@@ -454,7 +454,7 @@ const RegexFormAndView = ({
             />
           </Paper>
 
-          <Grid gutter="xs">
+          <Grid gap="xs">
             <GridCol span={12}>
               <Paper shadow="sm" p="xs" radius="md" withBorder>
                 <Text size="sm" weight={500} mb={3} component="div">

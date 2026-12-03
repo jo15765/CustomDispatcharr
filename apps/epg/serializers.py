@@ -51,8 +51,6 @@ class EPGSourceSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        # Derive cron_expression from the linked PeriodicTask's crontab (single source of truth)
-        # But first check if we have a transient _cron_expression (from create/update before signal runs)
         cron_expr = ''
         if hasattr(instance, '_cron_expression'):
             cron_expr = instance._cron_expression
@@ -63,8 +61,6 @@ class EPGSourceSerializer(serializers.ModelSerializer):
         return data
 
     def update(self, instance, validated_data):
-        # Pop cron_expression before it reaches model fields
-        # If not present (partial update), preserve the existing cron from the PeriodicTask
         if 'cron_expression' in validated_data:
             cron_expr = validated_data.pop('cron_expression')
         else:
@@ -79,8 +75,6 @@ class EPGSourceSerializer(serializers.ModelSerializer):
                 continue
             setattr(instance, attr, value)
         instance.save()
-        # Drop any Redis SD session tied to the previous username/password so
-        # poster traffic cannot keep using another account's token.
         if prior_fp != sd_credential_fingerprint(instance.username, instance.password):
             sd_clear_cached_token(instance.id)
         return instance
@@ -156,17 +150,13 @@ class ProgramDetailSerializer(ProgramDataSerializer):
         data = super().to_representation(obj)
         cp = obj.custom_properties or {}
 
-        # Categories
         data['categories'] = cp.get('categories') or []
 
-        # Content rating
         data['rating'] = cp.get('rating')
         data['rating_system'] = cp.get('rating_system')
 
-        # Star ratings
         data['star_ratings'] = cp.get('star_ratings') or []
 
-        # Credits — flatten from XMLTV structure
         credits = cp.get('credits') or {}
         data['credits'] = {
             'actors': credits.get('actor') or [],
@@ -176,7 +166,6 @@ class ProgramDetailSerializer(ProgramDataSerializer):
             'presenters': credits.get('presenter') or [],
         }
 
-        # Video/audio quality
         video = cp.get('video') or {}
         data['video_quality'] = video.get('quality')
         data['aspect_ratio'] = video.get('aspect')
@@ -184,43 +173,32 @@ class ProgramDetailSerializer(ProgramDataSerializer):
         audio = cp.get('audio') or {}
         data['stereo'] = audio.get('stereo')
 
-        # Previously shown (rerun)
         data['is_previously_shown'] = bool(cp.get('previously_shown'))
 
-        # Geographic/language
         data['country'] = cp.get('country')
         data['language'] = cp.get('language')
 
-        # Dates
         data['production_date'] = cp.get('date')
         previously_shown = cp.get('previously_shown_details') or {}
         data['original_air_date'] = previously_shown.get('start')
 
-        # Content advisory (SD)
         data['content_advisory'] = cp.get('content_advisory') or []
 
-        # Full content ratings array (SD — all regional ratings)
         data['content_ratings'] = cp.get('content_ratings') or []
 
-        # Sports event details (SD)
         data['event_details'] = cp.get('event_details')
 
-        # Runtime (duration without commercials)
         length = cp.get('length') or {}
         data['runtime'] = length.get('value') if length else None
         data['runtime_units'] = length.get('units') if length else None
 
-        # External IDs
         data['imdb_id'] = cp.get('imdb.com_id')
         data['tmdb_id'] = cp.get('themoviedb.org_id')
         data['tvdb_id'] = cp.get('thetvdb.com_id')
 
-        # Images
         data['icon'] = cp.get('icon')
         data['images'] = cp.get('images') or []
 
-        # SD poster: absolute proxy URL so clients never need SD auth.
-        # ``?v=`` is a hash of the artwork URI. nginx caches on that hash.
         sd_icon = cp.get('sd_icon')
         if sd_icon:
             poster_path = sd_poster_proxy_path(obj.id, sd_icon)

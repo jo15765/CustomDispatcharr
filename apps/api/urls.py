@@ -24,14 +24,9 @@ urlpatterns = [
     ),
     path('backups/', include(('apps.backups.api_urls', 'backups'), namespace='backups')),
     path('connect/', include(('apps.connect.api_urls', 'connect'), namespace='connect')),
-    # path('output/', include(('apps.output.api_urls', 'output'), namespace='output')),
-    #path('player/', include(('apps.player.api_urls', 'player'), namespace='player')),
-    #path('settings/', include(('apps.settings.api_urls', 'settings'), namespace='settings')),
-    #path('streams/', include(('apps.streams.api_urls', 'streams'), namespace='streams')),
 
 
 
-    # OpenAPI schema (single-flight + Django cache; see apps.api.schema_views)
     path('schema/', LockedSpectacularAPIView.as_view(), name='schema'),
     re_path(r'^swagger/?$', SpectacularSwaggerView.as_view(url_name='api:schema'), name='swagger-ui'),
     path('redoc/', SpectacularRedocView.as_view(url_name='api:schema'), name='redoc'),

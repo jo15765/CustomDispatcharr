@@ -152,7 +152,6 @@ class ScriptedInput:
         chunks, new_index = self.responses.pop(0)
         if chunks and isinstance(chunks[0], tuple):
             return list(chunks), new_index
-        # Plain byte lists are a contiguous suffix ending at new_index.
         first = new_index - len(chunks) + 1
         return [(first + i, chunk) for i, chunk in enumerate(chunks)], new_index
 
@@ -202,7 +201,7 @@ class ProcessHarness(SimpleTestCase):
 
     def setUp(self):
         self.spawned = []
-        self.spawn_script = None  # optional callable(call_number, cmd) -> cmd or raises
+        self.spawn_script = None
         real_spawn = live_utils.posix_spawn_proc
 
         def spy(cmd):
@@ -258,21 +257,18 @@ class ProcessReplacementTests(ProcessHarness):
         ts = ScriptedInput([([chunk1, chunk2], 2)], index=2)
 
         self.start(ts)
-        # Everything is echoed back, plus the PAT handed to the second process.
         expected_total = len(chunk1) + len(chunk2) + len(PAT)
         self.assertTrue(wait_until(lambda: self.output.total() >= expected_total))
 
         old_era, new_era = self.output.eras()
-        # Old process: everything up to (not including) the changed PMT.
         self.assertEqual(old_era, chunk1 + FILLER + PAT)
-        # New process: PAT first, then the changed PMT and the rest.
         self.assertEqual(new_era, PAT + PMT_AC3 + FILLER)
         self.assertEqual(len(self.spawned), 2)
         self.assertFalse(self.output.stopped)
 
     def test_input_discontinuity_replaces_process_at_the_chunk_boundary(self):
         chunk1 = PAT + PMT_AAC + FILLER
-        chunk2 = PAT + PMT_AAC + FILLER + FILLER  # same layout, new source
+        chunk2 = PAT + PMT_AAC + FILLER + FILLER
         ts = ScriptedInput([([chunk1, chunk2], 2)], disc={2}, index=2)
 
         self.start(ts)
@@ -291,8 +287,6 @@ class ProcessReplacementTests(ProcessHarness):
         ts.psi_scan_cache = PsiScanCache()
 
         self.start(ts)
-        # Chunk 1 is cached twice (before and after its PAT names the PMT PID),
-        # so wait for chunk 2 rather than for a count of two.
         self.assertTrue(wait_until(
             lambda: any(key[0] == 2 for key in ts.psi_scan_cache._items)
         ))
@@ -334,7 +328,7 @@ class ProcessReplacementTests(ProcessHarness):
 
     def test_old_process_is_drained_not_cut_off(self):
         """Input written up to the boundary comes out of the old process."""
-        big_prefix = FILLER * 400  # ~75 KB, more than one pipe buffer
+        big_prefix = FILLER * 400
         ts = ScriptedInput(
             [([PAT + PMT_AAC, big_prefix + PMT_AC3 + FILLER], 2)], index=2
         )
@@ -361,23 +355,18 @@ class FailurePathTests(ProcessHarness):
         ts = ScriptedInput([([chunk1, chunk2], 2)], index=2)
 
         manager = self.start(ts)
-        # Head before the new PMT still reaches the process we kept; the
-        # remainder follows without a PAT handoff (that is only for a real
-        # replacement). Fingerprint is reverted so a later PMT can retry.
         expected = chunk1 + held_back + PMT_AC3 + FILLER
         self.assertTrue(wait_until(lambda: self.output.total() >= len(expected)))
         self.assertTrue(manager.running)
         self.assertEqual(len(self.spawned), 1)
         self.assertIsNone(self.spawned[0].poll())
         self.assertFalse(self.output.stopped)
-        # No restart happened, so no discontinuity was marked.
         self.assertEqual(self.output.eras(), [expected])
 
     def test_spawn_failure_retries_on_the_next_matching_pmt(self):
         failed_once = {"done": False}
 
         def script(number, cmd):
-            # Fail only the first replacement attempt; a later PMT retries.
             if number >= 1 and not failed_once["done"]:
                 failed_once["done"] = True
                 raise OSError("simulated spawn failure")
@@ -416,8 +405,7 @@ class FailurePathTests(ProcessHarness):
             return ["sleep", "30"] if number == 0 else cmd
 
         self.spawn_script = script
-        # Prefix far larger than the pipe buffer: the flush write cannot complete.
-        prefix = FILLER * 1200  # ~225 KB
+        prefix = FILLER * 1200
         ts = ScriptedInput([([PAT + PMT_AAC, prefix + PMT_AC3 + FILLER], 2)], index=2)
 
         with patch.object(pipe_restart, "DRAIN_TIMEOUT_SECONDS", 0.3):
@@ -427,7 +415,7 @@ class FailurePathTests(ProcessHarness):
             elapsed = time.monotonic() - started
 
         self.assertLess(elapsed, 3.0)
-        self.assertIsNotNone(self.spawned[0].poll())  # old process was killed
+        self.assertIsNotNone(self.spawned[0].poll())
         self.assertEqual(self.output.eras()[-1][: len(PAT)], PAT)
 
 
@@ -447,7 +435,6 @@ class WriterIndexTests(ProcessHarness):
         old_era, new_era = self.output.eras()
         self.assertEqual(old_era, c5)
         self.assertEqual(new_era, c6)
-        # Advanced straight to new_index, so nothing is fetched twice.
         self.assertEqual(ts.calls[:2], [2, 6])
 
     def test_hole_in_the_middle_does_not_move_the_discontinuity(self):

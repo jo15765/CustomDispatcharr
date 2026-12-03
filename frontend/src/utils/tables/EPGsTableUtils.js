@@ -1,6 +1,5 @@
 import API from '../../api.js';
 
-// Helper function to format status text
 export const formatStatusText = (status) => {
   if (!status) return 'Unknown';
   return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
@@ -32,7 +31,7 @@ export const getProgressLabel = (action) => {
 };
 
 export const getProgressInfo = (progress) => {
-  // Build additional info string from progress data
+
   if (progress.message) {
     return progress.message;
   } else if (

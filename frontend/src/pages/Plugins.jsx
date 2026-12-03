@@ -236,8 +236,6 @@ export default function PluginsPage() {
     resolve: null,
   });
 
-  // Check for updates: re-fetch repo manifests + the installed/available
-  // lists. Does NOT touch running plugin code (see handleReloadAllPlugins).
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
@@ -258,9 +256,6 @@ export default function PluginsPage() {
     }
   };
 
-  // Full Python reload of every plugin: stops and re-imports all plugin
-  // code. Disruptive, so it's a separate, explicitly-confirmed action
-  // rather than a side effect of checking for updates.
   const handleReloadAllPlugins = async () => {
     setReloadingAll(true);
     try {
@@ -313,8 +308,8 @@ export default function PluginsPage() {
         });
         try {
           const resp = acknowledgeCapabilities.length
-            ? await importPlugin(importFile, overwrite, /* silent */ true, acknowledgeCapabilities)
-            : await importPlugin(importFile, overwrite, /* silent */ true);
+            ? await importPlugin(importFile, overwrite,  true, acknowledgeCapabilities)
+            : await importPlugin(importFile, overwrite,  true);
           if (resp?.success && resp.plugin) {
             setImported({ ...resp.plugin, was_managed: resp.was_managed, was_overwrite: overwrite });
             usePluginStore.getState().invalidatePlugins();
@@ -341,7 +336,7 @@ export default function PluginsPage() {
           const msg =
             (e?.body && (e.body.error || e.body.detail)) || e?.message || '';
           if (!overwrite && /already exists/i.test(msg)) {
-            // Dismiss the loading toast before showing the confirm dialog
+
             updateNotification({
               id: notifId,
               loading: false,
@@ -490,7 +485,7 @@ export default function PluginsPage() {
         onClose={() => setRepoModalOpen(false)}
       />
 
-      {/* Install Plugin Modal */}
+      {}
       <Modal
         opened={importOpen}
         onClose={() => setImportOpen(false)}

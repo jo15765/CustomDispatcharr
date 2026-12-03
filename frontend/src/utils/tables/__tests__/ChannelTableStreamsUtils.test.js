@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as ChannelTableStreamsUtils from '../ChannelTableStreamsUtils';
 
-// ── Dependency mocks ────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     getChannelStreamStats: vi.fn(),
@@ -24,7 +23,6 @@ import { formatDuration } from '../../dateTimeUtils.js';
 describe('ChannelTableStreamsUtils', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── categorizeStreamStats ───────────────────────────────────────────────────
   describe('categorizeStreamStats', () => {
     it('returns empty categories for null input', () => {
       expect(ChannelTableStreamsUtils.categorizeStreamStats(null)).toEqual({
@@ -156,7 +154,6 @@ describe('ChannelTableStreamsUtils', () => {
     });
   });
 
-  // ── formatStatValue ─────────────────────────────────────────────────────────
   describe('formatStatValue', () => {
     it('returns "N/A" for null value', () => {
       expect(ChannelTableStreamsUtils.formatStatValue('resolution', null)).toBe(
@@ -251,7 +248,6 @@ describe('ChannelTableStreamsUtils', () => {
     });
   });
 
-  // ── formatStatKey ───────────────────────────────────────────────────────────
   describe('formatStatKey', () => {
     it('replaces underscores with spaces and title-cases each word', () => {
       expect(ChannelTableStreamsUtils.formatStatKey('video_bitrate')).toBe(
@@ -282,7 +278,6 @@ describe('ChannelTableStreamsUtils', () => {
     });
   });
 
-  // ── API wrappers ────────────────────────────────────────────────────────────
   describe('getChannelStreamStats', () => {
     it('calls API.getChannelStreamStats with correct args', () => {
       const mockReturn = Promise.resolve({ data: [] });

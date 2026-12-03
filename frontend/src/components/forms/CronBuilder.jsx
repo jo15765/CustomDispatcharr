@@ -1,11 +1,4 @@
-/**
- * Cron Expression Builder Modal
- *
- * Provides an easy interface to build cron expressions with:
- * - Quick preset buttons for common schedules
- * - Simple hour/minute/day selectors
- * - Preview of next run times
- */
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Badge,
@@ -113,7 +106,7 @@ export default function CronBuilder({
   onApply,
   currentValue = '',
 }) {
-  const [mode, setMode] = useState('simple'); // 'simple' or 'advanced'
+  const [mode, setMode] = useState('simple');
   const [frequency, setFrequency] = useState('daily');
   const [hour, setHour] = useState(3);
   const [hours, setHours] = useState('*');
@@ -122,7 +115,6 @@ export default function CronBuilder({
   const [dayOfMonth, setDayOfMonth] = useState(1);
   const [manualCron, setManualCron] = useState('* * * * *');
 
-  // Initialize manualCron from currentValue when modal opens
   useEffect(() => {
     if (opened && currentValue) {
       setManualCron(currentValue);
@@ -167,7 +159,7 @@ export default function CronBuilder({
 
           <TabsPanel value="simple" pt="md">
             <Stack gap="md">
-              {/* Quick Presets */}
+              {}
               <div>
                 <Text size="sm" fw={500} mb="xs">
                   Quick Presets
@@ -185,7 +177,7 @@ export default function CronBuilder({
 
               <Divider label="OR Build Custom" labelPosition="center" />
 
-              {/* Custom Builder */}
+              {}
               <div>
                 <Text size="sm" fw={500} mb="xs">
                   Custom Schedule
@@ -285,7 +277,7 @@ export default function CronBuilder({
           </TabsPanel>
         </Tabs>
 
-        {/* Generated Expression */}
+        {}
         <Paper withBorder p="md" bg="dark.6">
           <Group gap="xs">
             <Text size="sm" fw={500}>
@@ -297,7 +289,7 @@ export default function CronBuilder({
           </Group>
         </Paper>
 
-        {/* Actions */}
+        {}
         <Group justify="flex-end" gap="sm">
           <Button variant="subtle" onClick={onClose}>
             Cancel

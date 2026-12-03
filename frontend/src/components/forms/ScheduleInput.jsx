@@ -1,32 +1,4 @@
-/**
- * Reusable Schedule Input
- *
- * Shows the active scheduling mode with a subtle text link to switch.
- * Interval mode is the default; a small "Use cron schedule" link beneath
- * toggles to cron mode, and vice-versa.
- *
- * For M3U / EPG (default interval NumberInput):
- *   <ScheduleInput
- *     scheduleType={scheduleType}
- *     onScheduleTypeChange={setScheduleType}
- *     intervalValue={form.getValues().refresh_interval}
- *     onIntervalChange={(v) => form.setFieldValue('refresh_interval', v)}
- *     cronValue={form.getValues().cron_expression}
- *     onCronChange={(v) => form.setFieldValue('cron_expression', v)}
- *   />
- *
- * For Backups (custom simple-mode UI via children):
- *   <ScheduleInput
- *     scheduleType={scheduleType}
- *     onScheduleTypeChange={setScheduleType}
- *     cronValue={schedule.cron_expression}
- *     onCronChange={(v) => handleScheduleChange('cron_expression', v)}
- *     switchToCronLabel="Use custom cron schedule"
- *     switchToIntervalLabel="Use simple schedule"
- *   >
- *     ...frequency / time / day selectors...
- *   </ScheduleInput>
- */
+
 import React, { useState, useEffect } from 'react';
 import {
   TextInput,
@@ -46,25 +18,21 @@ import { validateCronExpression } from '../../utils/cronUtils';
 import CronBuilder from './CronBuilder';
 
 export default function ScheduleInput({
-  // Schedule type
+
   scheduleType = 'interval',
   onScheduleTypeChange,
 
-  // Cron
   cronValue = '',
   onCronChange,
 
-  // Default interval input (used when children not provided)
   intervalValue = 0,
   onIntervalChange,
   intervalLabel = 'Refresh Interval (hours)',
   intervalDescription = 'How often to refresh (0 to disable)',
   min = 0,
 
-  // Custom simple-mode content (replaces the default NumberInput)
   children,
 
-  // Link text for toggling
   switchToCronLabel = 'Use cron schedule',
   switchToIntervalLabel = 'Use interval schedule',
 
@@ -73,7 +41,6 @@ export default function ScheduleInput({
   const [cronError, setCronError] = useState(null);
   const [builderOpened, setBuilderOpened] = useState(false);
 
-  // Validate cron whenever it changes
   useEffect(() => {
     if (scheduleType === 'cron' && cronValue) {
       const v = validateCronExpression(cronValue);

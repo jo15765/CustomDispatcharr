@@ -18,7 +18,7 @@ from apps.proxy.live_proxy.redis_keys import RedisKeys
 
 try:
     import redis as redis_lib
-except ImportError:  # pragma: no cover
+except ImportError:
     redis_lib = None
 
 TEST_REDIS_DB = int(os.environ.get("HLS_LUA_TEST_REDIS_DB", "15"))
@@ -164,14 +164,11 @@ class ColdStartScriptTests(SimpleTestCase):
         self.assertIsNotNone(loaded)
 
     def test_request_that_arrived_before_the_disconnect_is_a_held_request(self):
-        # The retry opens a second held request first; the old one then
-        # disconnects. The count never reaches zero, so nothing is claimed.
         self._create_session()
         hls_session.enter_cold_start(self.redis, self.token)
         hls_session.enter_cold_start(self.redis, self.token)
         self.assertEqual(hls_session.exit_cold_start(self.redis, self.token), 1)
         self.assertIsNone(self._claim(time.time()))
-        # The retry itself then leaves for good.
         self.assertEqual(hls_session.exit_cold_start(self.redis, self.token), 0)
         self.assertEqual(
             self._claim(time.time()), (self.channel_id, self.client_id)

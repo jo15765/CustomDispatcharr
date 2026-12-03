@@ -39,7 +39,6 @@ urlpatterns = [
     path("plugins/<str:key>/enabled/", PluginEnabledAPIView.as_view(), name="enabled"),
     path("plugins/<str:key>/logo/", PluginLogoAPIView.as_view(), name="logo"),
     path("plugins/<str:key>/reload/", PluginSingleReloadAPIView.as_view(), name="single-reload"),
-    # Plugin repos (hub / store) - static paths first, then parametric
     path("repos/", PluginRepoListCreateAPIView.as_view(), name="repo-list"),
     path("repos/available/", AvailablePluginsAPIView.as_view(), name="available-plugins"),
     path("repos/messages/", PluginManifestMessagesAPIView.as_view(), name="manifest-messages"),

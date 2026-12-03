@@ -1,4 +1,4 @@
-// Modal.js
+
 import React from 'react';
 import { Alert, Button, Flex, Modal, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm } from '@mantine/form';
@@ -12,7 +12,6 @@ import {
 const ChannelGroup = ({ channelGroup = null, isOpen, onClose }) => {
   const canEditChannelGroup = useChannelsStore((s) => s.canEditChannelGroup);
 
-  // Check if editing is allowed
   const canEdit = !channelGroup || canEditChannelGroup(channelGroup.id);
 
   const form = useForm({
@@ -27,7 +26,7 @@ const ChannelGroup = ({ channelGroup = null, isOpen, onClose }) => {
   });
 
   const onSubmit = async () => {
-    // Prevent submission if editing is not allowed
+
     if (channelGroup && !canEdit) {
       showNotification({
         title: 'Error',
@@ -43,7 +42,7 @@ const ChannelGroup = ({ channelGroup = null, isOpen, onClose }) => {
       : await addChannelGroup(values);
 
     form.reset();
-    onClose(newGroup); // Pass the new/updated group back to parent
+    onClose(newGroup);
   };
 
   if (!isOpen) {

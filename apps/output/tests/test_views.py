@@ -250,7 +250,6 @@ class OutputEPGXMLEscapingTest(OutputEndpointTestMixin, TestCase):
             titles = []
             for i in range(5):
                 start = base + timedelta(minutes=30 * i)
-                # Pairs share an end time, so page boundaries fall inside them.
                 end = base + timedelta(minutes=30 * (i // 2 * 2 + 2))
                 title = f"{tvg}-{i}"
                 ProgramData.objects.create(
@@ -284,11 +283,9 @@ class OutputEPGXMLEscapingTest(OutputEndpointTestMixin, TestCase):
         self.assertEqual(response.status_code, 200)
         content = _response_text(response)
 
-        # Should contain escaped ampersand
         self.assertIn('id="News &amp; Sports"', content)
         self.assertNotIn('id="News & Sports"', content)
 
-        # Verify XML is parseable
         try:
             ET.fromstring(content)
         except ET.ParseError as e:
@@ -355,7 +352,6 @@ class OutputEPGXMLEscapingTest(OutputEndpointTestMixin, TestCase):
 
         content = _response_text(response)
 
-        # Check programme elements have escaped channel attributes
         self.assertIn('channel="News &amp; Sports"', content)
 
         try:
@@ -383,7 +379,6 @@ class OutputEPGXMLEscapingTest(OutputEndpointTestMixin, TestCase):
             epg_data=epg_data,
         )
         now = timezone.now()
-        # Insert out of chronological order so id order != start_time order.
         ProgramData.objects.create(
             epg=epg_data,
             start_time=now + timedelta(days=3),
@@ -423,7 +418,6 @@ class OutputEPGXMLEscapingTest(OutputEndpointTestMixin, TestCase):
         from django_redis import get_redis_connection
         from apps.output.streaming_chunk_cache import EPG_CACHE_GENERATION_KEY
 
-        # This mixin normally bypasses Redis chunk caching; use the real path here.
         self._epg_cache_patch.stop()
         try:
             epg_source = EPGSource.objects.create(name="Cache EPG Src", source_type="xmltv")
@@ -1251,7 +1245,6 @@ class XcLiveStreamsCatchupAdvertisingTests(TestCase):
         )
 
     def tearDown(self):
-        # CoreSettings writes populate Redis; DB rollback does not clear it.
         from django.core.cache import cache
 
         cache.clear()
@@ -1354,7 +1347,6 @@ class GenerateM3UCatchupExtinfTests(OutputEndpointTestMixin, TestCase):
         self.channel.save(update_fields=["is_catchup"])
         response = generate_m3u(self._xc_style_request(), None, self.user)
         content = _response_text(response)
-        # Header still advertises the server zone; no per-channel catchup tags.
         self.assertIn('catchup-timezone="UTC"', content.splitlines()[0])
         for line in content.splitlines():
             if line.startswith("#EXTINF"):
@@ -1473,7 +1465,6 @@ class GenerateM3UDirectCatchupTests(OutputEndpointTestMixin, TestCase):
             "/get.php", {"username": "x", "password": "y", "direct": "true"}
         )
         content = _response_text(generate_m3u(request, None, self.user))
-        # Provider URLs use the provider's local time, so omit our UTC header.
         self.assertNotIn("catchup-timezone=", content.splitlines()[0])
 
         entries = self._entries()
@@ -1921,7 +1912,6 @@ class GenerateEpgPrevDaysTests(SimpleTestCase):
 
     def setUp(self):
         self.factory = RequestFactory()
-        # Pin the policy so this SimpleTestCase never reads settings from the DB.
         patcher = patch(
             "core.models.CoreSettings.get_epg_history_policy",
             return_value=EpgHistoryPolicy(1, 30, 0, 0),
@@ -2195,7 +2185,6 @@ class XcVodAccessFlagTests(TestCase):
         no_movies = self._user(vod_movies_enabled=False)
         with self.assertRaises(Http404):
             xc_get_vod_info(self.request, no_movies, self.movie.id)
-        # ...but the series detail for the same user still resolves.
         self.assertIn(
             "info", xc_get_series_info(self.request, no_movies, self.series.id)
         )

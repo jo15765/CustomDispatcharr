@@ -28,17 +28,15 @@ from drf_spectacular.views import SpectacularAPIView
 logger = logging.getLogger(__name__)
 
 try:
-    # Real OS threads; .get() waits without blocking the gevent hub.
     from gevent import monkey
     from gevent.threadpool import ThreadPool
 
     _SCHEMA_POOL: Optional[ThreadPool] = ThreadPool(maxsize=1)
     _GEVENT_PATCHED = monkey.is_module_patched("threading")
-except ImportError:  # pragma: no cover - non-gevent runtimes
+except ImportError:
     _SCHEMA_POOL = None
     _GEVENT_PATCHED = False
 
-# Greenlet-safe after gevent monkey-patching.
 _guard = threading.Lock()
 _in_progress: Dict[str, threading.Event] = {}
 _flight_results: Dict[str, dict] = {}
@@ -118,7 +116,6 @@ class LockedSpectacularAPIView(SpectacularAPIView):
 
     def _cache_set(self, key: str, schema: dict) -> None:
         try:
-            # Use CACHES['default'] TIMEOUT (3600s in settings).
             cache.set(key, schema)
         except Exception:
             logger.warning("OpenAPI schema cache set failed", exc_info=True)
@@ -189,7 +186,6 @@ class LockedSpectacularAPIView(SpectacularAPIView):
             event.set()
 
     def _schema_response(self, request, version, schema: dict) -> Response:
-        # LocMem returns the same object; deepcopy keeps responses isolated.
         return Response(
             data=copy.deepcopy(schema),
             headers={

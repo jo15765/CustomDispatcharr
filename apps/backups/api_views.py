@@ -78,7 +78,6 @@ def backup_status(request, task_id):
     - Valid admin authentication, OR
     - Valid task_token query parameter
     """
-    # Check for token-based auth (for restore when session is invalidated)
     token = request.query_params.get("token")
     if token:
         if not _verify_task_token(task_id, token):
@@ -87,7 +86,6 @@ def backup_status(request, task_id):
                 status=status.HTTP_403_FORBIDDEN,
             )
     else:
-        # Fall back to admin auth check
         if not request.user.is_authenticated or getattr(request.user, 'user_level', 0) < 10:
             return Response(
                 {"detail": "Authentication required"},
@@ -130,7 +128,6 @@ def backup_status(request, task_id):
 def get_download_token(request, filename):
     """Get a signed token for downloading a backup file."""
     try:
-        # Security: prevent path traversal
         if ".." in filename or "/" in filename or "\\" in filename:
             raise Http404("Invalid filename")
 
@@ -160,7 +157,6 @@ def download_backup(request, filename):
     - Valid admin authentication, OR
     - Valid download_token query parameter
     """
-    # Check for token-based auth (avoids CORS preflight issues)
     token = request.query_params.get("token")
     if token:
         if not _verify_task_token(filename, token):
@@ -169,7 +165,6 @@ def download_backup(request, filename):
                 status=status.HTTP_403_FORBIDDEN,
             )
     else:
-        # Fall back to admin auth check
         if not request.user.is_authenticated or getattr(request.user, 'user_level', 0) < 10:
             return Response(
                 {"detail": "Authentication required"},
@@ -177,14 +172,12 @@ def download_backup(request, filename):
             )
 
     try:
-        # Security: prevent path traversal by checking for suspicious characters
         if ".." in filename or "/" in filename or "\\" in filename:
             raise Http404("Invalid filename")
 
         backup_dir = services.get_backup_dir()
         backup_file = (backup_dir / filename).resolve()
 
-        # Security: ensure the resolved path is still within backup_dir
         if not str(backup_file).startswith(str(backup_dir.resolve())):
             raise Http404("Invalid filename")
 
@@ -193,13 +186,10 @@ def download_backup(request, filename):
 
         file_size = backup_file.stat().st_size
 
-        # Use X-Accel-Redirect for nginx (AIO container) - nginx serves file directly
-        # Fall back to streaming for non-nginx deployments
         use_nginx_accel = os.environ.get("USE_NGINX_ACCEL", "").lower() == "true"
         logger.info(f"[DOWNLOAD] File: {filename}, Size: {file_size}, USE_NGINX_ACCEL: {use_nginx_accel}")
 
         if use_nginx_accel:
-            # X-Accel-Redirect: Django returns immediately, nginx serves file
             logger.info(f"[DOWNLOAD] Using X-Accel-Redirect: /protected-backups/{filename}")
             response = HttpResponse()
             response["X-Accel-Redirect"] = f"/protected-backups/{filename}"
@@ -208,7 +198,6 @@ def download_backup(request, filename):
             response["Content-Disposition"] = f'attachment; filename="{filename}"'
             return response
         else:
-            # Streaming fallback for non-nginx deployments
             logger.info(f"[DOWNLOAD] Using streaming fallback (no nginx)")
             def file_iterator(file_path, chunk_size=2 * 1024 * 1024):
                 with open(file_path, "rb") as f:
@@ -236,7 +225,6 @@ def download_backup(request, filename):
 def delete_backup(request, filename):
     """Delete a backup file."""
     try:
-        # Security: prevent path traversal
         if ".." in filename or "/" in filename or "\\" in filename:
             raise Http404("Invalid filename")
 
@@ -268,7 +256,6 @@ def upload_backup(request):
 
     try:
         backup_dir = services.get_backup_dir()
-        # Sanitize filename: strip directory components to prevent path traversal
         filename = Path(uploaded.name or "uploaded-backup.zip").name
         if not filename:
             filename = "uploaded-backup.zip"
@@ -278,7 +265,6 @@ def upload_backup(request):
         except ValueError:
             return Response({"detail": "Invalid filename."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Ensure unique filename
         backup_file = (backup_dir / filename).resolve()
         counter = 1
         while backup_file.exists():
@@ -289,7 +275,6 @@ def upload_backup(request):
                 backup_file = backup_dir / f"{filename}-{counter}"
             counter += 1
 
-        # Save uploaded file
         with backup_file.open("wb") as f:
             for chunk in uploaded.chunks():
                 f.write(chunk)
@@ -313,7 +298,6 @@ def upload_backup(request):
 def restore_backup(request, filename):
     """Restore from a backup file (async via Celery). WARNING: This will flush the database!"""
     try:
-        # Security: prevent path traversal
         if ".." in filename or "/" in filename or "\\" in filename:
             raise Http404("Invalid filename")
 

@@ -121,8 +121,6 @@ class StreamInfoPersistTests(SimpleTestCase):
 class MergeAndSelectAudioTests(SimpleTestCase):
     @patch.object(ChannelService, "_load_audio_streams", return_value=[])
     def test_returns_nothing_when_the_line_produced_no_track(self, _load):
-        # A language line with no audio track to attach to must not store a
-        # summary language beside an empty track list.
         fields = ChannelService._merge_and_select_audio(
             "ch-1", {"audio_language": "spa"}
         )
@@ -172,8 +170,6 @@ class FFmpegInputPhaseTests(SimpleTestCase):
         "apps.proxy.live_proxy.services.channel_service.ChannelService.parse_and_store_stream_info"
     )
     def test_probe_summary_does_not_keep_a_field_the_new_best_track_lacks(self, parse):
-        # The best track changes from a tagged stereo track to an untagged 5.1
-        # one. The DB flush must not pair the new codec with the old language.
         parse.side_effect = [
             {
                 "audio_streams": [{"index": 1}],
@@ -239,7 +235,6 @@ class ProbeLifecycleTests(SimpleTestCase):
         manager._probe_db_stats = {"video_codec": "h264"}
         manager._flush_probe_stats()
 
-        # Stream switch: same manager, new stream id, new process.
         manager.current_stream_id = 20
         manager._begin_probe()
         self.assertEqual(manager._probe_db_stats, {})
@@ -260,7 +255,6 @@ class ProbeLifecycleTests(SimpleTestCase):
         manager._begin_probe()
         manager._probe_db_stats = {"stream_type": "mpegts"}
 
-        # update_url already pointed the manager at the next stream.
         manager.current_stream_id = 20
         manager._flush_probe_stats()
 

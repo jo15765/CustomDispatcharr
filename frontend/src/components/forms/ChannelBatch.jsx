@@ -27,7 +27,7 @@ import {
   useMantineTheme,
 } from '@mantine/core';
 import { ListOrdered, SquarePlus, X } from 'lucide-react';
-import { FixedSizeList as List } from 'react-window';
+import { PickerList } from '../PickerList';
 import { useForm } from '@mantine/form';
 import { USER_LEVEL_LABELS, USER_LEVELS } from '../../constants';
 import { useChannelLogoSelection } from '../../hooks/useSmartLogos';
@@ -93,7 +93,7 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
 
   const [logoPopoverOpened, setLogoPopoverOpened] = useState(false);
   const [logoFilter, setLogoFilter] = useState('');
-  // Confirmation dialog states
+
   const [confirmSetNamesOpen, setConfirmSetNamesOpen] = useState(false);
   const [confirmSetLogosOpen, setConfirmSetLogosOpen] = useState(false);
   const [confirmSetTvgIdsOpen, setConfirmSetTvgIdsOpen] = useState(false);
@@ -104,14 +104,12 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
   const isWarningSuppressed = useWarningsStore((s) => s.isWarningSuppressed);
   const suppressWarning = useWarningsStore((s) => s.suppressWarning);
 
-  // Fetch EPG sources when modal opens
   useEffect(() => {
     if (isOpen) {
       fetchEPGs();
     }
   }, [isOpen, fetchEPGs]);
 
-  // Get dummy EPG sources
   const dummyEpgSources = useMemo(() => {
     return Object.values(epgs).filter((epg) => epg.source_type === 'dummy');
   }, [epgs]);
@@ -130,10 +128,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
     },
   });
 
-  // Surfaces auto-vs-manual routing in the selection. Falls back to a
-  // single total when the table store only has a partial view (e.g.
-  // cross-page selects). Kept separate from getConfirmationMessage so
-  // the line does not count against the no-changes guard.
   const getSelectionSummary = () => {
     const channelsById = useChannelsTableStore
       .getState()
@@ -155,7 +149,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
       : `Selection: ${channelIds.length} channels`;
   };
 
-  // Build confirmation message based on selected changes
   const getConfirmationMessage = () => {
     const values = form.getValues();
     const lines = [
@@ -186,7 +179,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
   const handleSubmit = () => {
     const changes = getConfirmationMessage();
 
-    // If no changes detected, show notification
     if (changes.length === 0) {
       showNotification({
         title: 'No Changes',
@@ -196,7 +188,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
       return;
     }
 
-    // Skip warning if suppressed
     if (isWarningSuppressed('batch-update-channels')) {
       return onSubmit();
     }
@@ -218,17 +209,12 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
         selectedLogoId
       );
 
-      // Clear runs before the routing PATCH (not in parallel) so a
-      // late-landing clear cannot wipe the freshly-written override
-      // fields.
       if (shouldClearOverrides && channelIds.length > 0) {
         await updateChannels(channelIds, { override: null });
       }
 
       if (Object.keys(values).length > 0) {
-        // Route auto-created channels to override.X (survives sync)
-        // and manual channels to direct Channel.X writes; auto_created
-        // is read from the table store.
+
         const channelsById = useChannelsTableStore
           .getState()
           .channels.reduce((acc, c) => {
@@ -262,8 +248,7 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
       ]);
       onClose();
     } catch (error) {
-      // Keep the form open with the user's edits intact so they can correct
-      // a validation error without retyping the bulk selection.
+
       showNotification({
         title: 'Bulk Update Failed',
         message:
@@ -287,7 +272,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
       return;
     }
 
-    // Skip warning if suppressed
     if (isWarningSuppressed('batch-set-names-from-epg')) {
       return executeSetNamesFromEpg();
     }
@@ -298,18 +282,15 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
   const executeSetNamesFromEpg = async () => {
     setSettingNames(true);
     try {
-      // Start the backend task
+
       await setChannelNamesFromEpg(channelIds);
 
-      // The task will send WebSocket updates for progress
-      // Just show that it started successfully
       showNotification({
         title: 'Task Started',
         message: `Started setting names from EPG for ${channelIds.length} channels. Progress will be shown in notifications.`,
         color: 'blue',
       });
 
-      // Close the modal since the task is now running in background
       onClose();
     } catch (error) {
       console.error('Failed to start EPG name setting task:', error);
@@ -334,7 +315,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
       return;
     }
 
-    // Skip warning if suppressed
     if (isWarningSuppressed('batch-set-logos-from-epg')) {
       return executeSetLogosFromEpg();
     }
@@ -345,18 +325,15 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
   const executeSetLogosFromEpg = async () => {
     setSettingLogos(true);
     try {
-      // Start the backend task
+
       await setChannelLogosFromEpg(channelIds);
 
-      // The task will send WebSocket updates for progress
-      // Just show that it started successfully
       showNotification({
         title: 'Task Started',
         message: `Started setting logos from EPG for ${channelIds.length} channels. Progress will be shown in notifications.`,
         color: 'blue',
       });
 
-      // Close the modal since the task is now running in background
       onClose();
     } catch (error) {
       console.error('Failed to start EPG logo setting task:', error);
@@ -381,7 +358,6 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
       return;
     }
 
-    // Skip warning if suppressed
     if (isWarningSuppressed('batch-set-tvg-ids-from-epg')) {
       return executeSetTvgIdsFromEpg();
     }
@@ -392,18 +368,15 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
   const executeSetTvgIdsFromEpg = async () => {
     setSettingTvgIds(true);
     try {
-      // Start the backend task
+
       await setChannelTvgIdsFromEpg(channelIds);
 
-      // The task will send WebSocket updates for progress
-      // Just show that it started successfully
       showNotification({
         title: 'Task Started',
         message: `Started setting TVG-IDs from EPG for ${channelIds.length} channels. Progress will be shown in notifications.`,
         color: 'blue',
       });
 
-      // Close the modal since the task is now running in background
       onClose();
     } catch (error) {
       console.error('Failed to start EPG TVG-ID setting task:', error);
@@ -501,19 +474,14 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
   );
 
   const LogoPickerList = ({ filteredLogos, listRef, onSelect }) => (
-    <List
+    <PickerList
       height={200}
-      itemCount={filteredLogos.length}
       itemSize={55}
-      style={{ width: '100%' }}
-      ref={listRef}
+      items={filteredLogos}
+      listRef={listRef}
     >
-      {({ index, style }) => (
-        <div style={style}>
-          <LogoListItem item={filteredLogos[index]} onSelect={onSelect} />
-        </div>
-      )}
-    </List>
+      {(item) => <LogoListItem item={item} onSelect={onSelect} />}
+    </PickerList>
   );
 
   return (
@@ -700,29 +668,21 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
                   </Group>
 
                   <ScrollArea style={{ height: 200 }}>
-                    <List
-                      height={200} // Set max height for visible items
-                      itemCount={filteredGroups.length}
-                      itemSize={20} // Adjust row height for each item
+                    <PickerList
+                      height={200}
+                      itemSize={20}
                       width={200}
-                      ref={groupListRef}
+                      items={filteredGroups}
+                      listRef={groupListRef}
                     >
-                      {({ index, style }) => (
-                        <Box
-                          style={{ ...style, height: 20, overflow: 'hidden' }}
-                        >
-                          <Tooltip
-                            openDelay={500}
-                            label={filteredGroups[index].name}
-                            size="xs"
-                          >
+                      {(item) => (
+                        <Box style={{ height: 20, overflow: 'hidden' }}>
+                          <Tooltip openDelay={500} label={item.name} size="xs">
                             <UnstyledButton
                               onClick={() => {
-                                setSelectedChannelGroup(
-                                  filteredGroups[index].id
-                                );
+                                setSelectedChannelGroup(item.id);
                                 form.setValues({
-                                  channel_group: filteredGroups[index].name,
+                                  channel_group: item.name,
                                 });
                                 setGroupPopoverOpened(false);
                               }}
@@ -735,13 +695,13 @@ const ChannelBatchForm = ({ channelIds, isOpen, onClose }) => {
                                   textOverflow: 'ellipsis',
                                 }}
                               >
-                                {filteredGroups[index].name}
+                                {item.name}
                               </Text>
                             </UnstyledButton>
                           </Tooltip>
                         </Box>
                       )}
-                    </List>
+                    </PickerList>
                   </ScrollArea>
                 </PopoverDropdown>
               </Popover>
@@ -1051,9 +1011,8 @@ This action cannot be undone.`}
 
 export default ChannelBatchForm;
 
-// Lightweight inline preview component to visualize rename results for a subset
 const RegexPreview = ({ channelIds, find, replace }) => {
-  // Use only current page data from the channels table for preview
+
   const pageChannels = useChannelsTableStore((s) => s.channels);
   const nameById = useMemo(() => {
     const map = {};

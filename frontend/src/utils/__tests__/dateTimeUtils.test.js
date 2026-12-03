@@ -69,12 +69,12 @@ describe('dateTimeUtils', () => {
       const result = dateTimeUtils.initializeTime('15/01/2024', 'DD/MM/YYYY');
       expect(result.isValid()).toBe(true);
       expect(result.date()).toBe(15);
-      expect(result.month()).toBe(0); // January = 0
+      expect(result.month()).toBe(0);
       expect(result.year()).toBe(2024);
     });
 
     it('should handle strict parsing', () => {
-      // With strict=true, a date that doesn't match the format should be invalid
+
       const invalid = dateTimeUtils.initializeTime(
         '15-01-2024',
         'YYYY-MM-DD',
@@ -83,7 +83,6 @@ describe('dateTimeUtils', () => {
       );
       expect(invalid.isValid()).toBe(false);
 
-      // With strict=true and a matching format, it should be valid
       const valid = dateTimeUtils.initializeTime(
         '2024-01-15',
         'YYYY-MM-DD',
@@ -632,7 +631,7 @@ describe('dateTimeUtils', () => {
       const date = '2024-01-15T15:00:00Z';
       const result = dateTimeUtils.setTz(date, 'America/New_York');
       expect(result.isValid()).toBe(true);
-      expect(result.utcOffset()).toBe(-300); // EST = UTC-5
+      expect(result.utcOffset()).toBe(-300);
     });
   });
 

@@ -84,7 +84,7 @@ describe('computeBackoffDelay', () => {
   });
 
   it('matches prior live-player delays (factor 2, no jitter, 1-based attempt)', () => {
-    // FloatingVideo used BASE * 2 ** (attempt - 1) with attempt starting at 1.
+
     const opts = { initialMs: 1000, maxMs: 10000, factor: 2, jitter: 0 };
     expect(computeBackoffDelay(0, opts)).toBe(1000);
     expect(computeBackoffDelay(1, opts)).toBe(2000);

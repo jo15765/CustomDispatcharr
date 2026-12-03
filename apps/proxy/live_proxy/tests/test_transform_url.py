@@ -24,8 +24,6 @@ class TransformUrlTests(SimpleTestCase):
         started = time.perf_counter()
         result = transform_url(url, r"(a|a)*$", "x")
         elapsed = time.perf_counter() - started
-        # Generous multiple of the timeout avoids CI flakiness while still
-        # catching a regression back to unbounded backtracking.
         self.assertLess(
             elapsed,
             url_utils.URL_TRANSFORM_REGEX_TIMEOUT * 20,

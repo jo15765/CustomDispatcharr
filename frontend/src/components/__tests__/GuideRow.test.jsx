@@ -8,12 +8,10 @@ import {
   PROGRAM_HEIGHT,
 } from '../../utils/guideUtils';
 
-// Mock logo import
 vi.mock('../../images/logo.png', () => ({
   default: 'mocked-logo.png',
 }));
 
-// Mock LazyLogo (has its own test suite) as a plain img driven by logo-1's cache_url
 vi.mock('../LazyLogo', () => ({
   default: ({ logoId, alt, fallbackSrc, style }) => (
     <img
@@ -24,7 +22,6 @@ vi.mock('../LazyLogo', () => ({
   ),
 }));
 
-// Mock lucide-react icons
 vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -33,7 +30,6 @@ vi.mock('lucide-react', async (importOriginal) => {
   };
 });
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     Box: ({ children, ...props }) => <div {...props}>{children}</div>,
@@ -43,7 +39,6 @@ vi.mock('@mantine/core', async () => {
   };
 });
 
-// Helper function to create programs at specific times
 const createProgramAtTime = (id, startHour, durationMinutes) => {
   const timelineStart = new Date('2024-01-01T00:00:00Z');
   const startMs = timelineStart.getTime() + startHour * 60 * 60 * 1000;
@@ -166,7 +161,7 @@ describe('GuideRow', () => {
 
   describe('Programs Rendering', () => {
     it('should render programs when channel has programs', () => {
-      // Create program at hour 0 (definitely within viewport at scrollLeft 0)
+
       const visibleProgram = createProgramAtTime('program-1', 0, 60);
 
       const data = {
@@ -322,26 +317,24 @@ describe('GuideRow', () => {
   describe('Horizontal Viewport Culling', () => {
     it('should only render programs visible in viewport', () => {
       const programs = [
-        createProgramAtTime('prog-1', 0, 60), // Hour 0
-        createProgramAtTime('prog-2', 6, 60), // Hour 6
-        createProgramAtTime('prog-3', 12, 60), // Hour 12
-        createProgramAtTime('prog-4', 18, 60), // Hour 18
+        createProgramAtTime('prog-1', 0, 60),
+        createProgramAtTime('prog-2', 6, 60),
+        createProgramAtTime('prog-3', 12, 60),
+        createProgramAtTime('prog-4', 18, 60),
       ];
 
       const data = {
         ...mockData,
         programsByChannelId: new Map([[mockChannel.id, programs]]),
-        guideScrollLeftRef: { current: HOUR_WIDTH * 6 }, // Scroll to hour 6
-        viewportWidth: HOUR_WIDTH * 4, // Show 4 hours
+        guideScrollLeftRef: { current: HOUR_WIDTH * 6 },
+        viewportWidth: HOUR_WIDTH * 4,
         timelineStartMs: new Date('2024-01-01T00:00:00Z').getTime(),
       };
 
       render(<GuideRow index={0} style={mockStyle} data={data} />);
 
-      // Program at hour 6 should be visible
       expect(screen.getByTestId('program-prog-2')).toBeInTheDocument();
 
-      // Programs outside viewport + buffer should not be rendered
       expect(mockData.renderProgram).toHaveBeenCalledTimes(1);
     });
 
@@ -361,7 +354,6 @@ describe('GuideRow', () => {
 
       render(<GuideRow index={0} style={mockStyle} data={data} />);
 
-      // Programs within H_BUFFER (600px) should be rendered
       const renderedPrograms = mockData.renderProgram.mock.calls.map(
         (call) => call[0]
       );
@@ -390,7 +382,6 @@ describe('GuideRow', () => {
         (call) => call[0].id
       );
 
-      // Only visible program should be rendered
       expect(renderedPrograms).toContain('prog-visible');
       expect(renderedPrograms).not.toContain('prog-far-left');
       expect(renderedPrograms).not.toContain('prog-far-right');
@@ -398,7 +389,7 @@ describe('GuideRow', () => {
 
     it('should handle edge case where program spans viewport boundary', () => {
       const programs = [
-        createProgramAtTime('prog-spanning', 5, 180), // 3-hour program
+        createProgramAtTime('prog-spanning', 5, 180),
       ];
 
       const data = {
@@ -411,7 +402,6 @@ describe('GuideRow', () => {
 
       render(<GuideRow index={0} style={mockStyle} data={data} />);
 
-      // Program spanning viewport should be visible
       expect(screen.getByTestId('program-prog-spanning')).toBeInTheDocument();
     });
 
@@ -436,13 +426,11 @@ describe('GuideRow', () => {
 
       const initialCalls = mockData.renderProgram.mock.calls.length;
 
-      // Scroll to different position
       scrollRef.current = HOUR_WIDTH * 12;
       const newData = { ...data, guideScrollLeftRef: scrollRef };
 
       rerender(<GuideRow index={0} style={mockStyle} data={newData} />);
 
-      // Different programs should be rendered
       expect(mockData.renderProgram.mock.calls.length).toBeGreaterThan(
         initialCalls
       );
@@ -465,7 +453,6 @@ describe('GuideRow', () => {
 
       const visiblePlaceholders = screen.getAllByText('No program data');
 
-      // Should render fewer than total placeholders due to culling
       expect(visiblePlaceholders.length).toBeLessThan(Math.ceil(24 / 2));
       expect(visiblePlaceholders.length).toBeGreaterThan(0);
     });
@@ -485,7 +472,6 @@ describe('GuideRow', () => {
 
       const visiblePlaceholders = screen.getAllByText('No program data');
 
-      // Near the end of timeline, should show fewer placeholders
       expect(visiblePlaceholders.length).toBeGreaterThan(0);
       expect(visiblePlaceholders.length).toBeLessThanOrEqual(3);
     });
@@ -529,7 +515,6 @@ describe('GuideRow', () => {
         ],
       };
 
-      // Render both rows separately
       const { container: container1 } = render(
         <GuideRow index={0} style={mockStyle} data={data} />
       );
@@ -541,16 +526,13 @@ describe('GuideRow', () => {
         />
       );
 
-      // Hover over first row
       const logo1 = container1.querySelector('.channel-logo');
       fireEvent.mouseEnter(logo1);
 
-      // First row should show play icon
       expect(
         container1.querySelector('[data-testid="play-icon"]')
       ).toBeInTheDocument();
 
-      // Second row should not show play icon
       expect(
         container2.querySelector('[data-testid="play-icon"]')
       ).not.toBeInTheDocument();
@@ -582,14 +564,13 @@ describe('GuideRow', () => {
 
       render(<GuideRow index={0} style={mockStyle} data={data} />);
 
-      // Both programs should be rendered since they're within viewport range
       expect(mockData.renderProgram).toHaveBeenCalled();
     });
 
     it('should handle programs at timeline boundaries', () => {
       const programs = [
-        createTimedProgram(0, 60), // Start of timeline
-        createTimedProgram(23, 60), // End of timeline
+        createTimedProgram(0, 60),
+        createTimedProgram(23, 60),
       ];
 
       const data = {
@@ -608,7 +589,7 @@ describe('GuideRow', () => {
 
     it('should handle very short programs', () => {
       const programs = [
-        createTimedProgram(12, 5), // 5-minute program
+        createTimedProgram(12, 5),
       ];
 
       const data = {
@@ -626,7 +607,7 @@ describe('GuideRow', () => {
 
     it('should handle very long programs', () => {
       const programs = [
-        createTimedProgram(6, 360), // 6-hour program
+        createTimedProgram(6, 360),
       ];
 
       const data = {
@@ -639,7 +620,6 @@ describe('GuideRow', () => {
 
       render(<GuideRow index={0} style={mockStyle} data={data} />);
 
-      // Long program spanning viewport should be visible
       expect(screen.getByTestId('program-program-6')).toBeInTheDocument();
     });
   });
@@ -672,7 +652,6 @@ describe('GuideRow', () => {
 
       render(<GuideRow index={0} style={mockStyle} data={data} />);
 
-      // Should still render due to buffer
       expect(screen.getByTestId('guide-row')).toBeInTheDocument();
     });
 
@@ -712,10 +691,8 @@ describe('GuideRow', () => {
 
       const renderCount = mockData.renderProgram.mock.calls.length;
 
-      // Re-render with same props
       rerender(<GuideRow index={0} style={mockStyle} data={mockData} />);
 
-      // Should not cause additional renders due to React.memo
       expect(mockData.renderProgram.mock.calls.length).toBe(renderCount);
     });
   });

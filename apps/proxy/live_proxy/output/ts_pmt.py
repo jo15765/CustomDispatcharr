@@ -14,7 +14,6 @@ _SYNC_BYTE = 0x47
 _PAT_PID = 0
 _PUSI_BIT = 0x40
 
-# Language can change without the elementary stream changing shape.
 _IGNORED_DESCRIPTOR_TAGS = frozenset({
     DESCRIPTOR_ISO_639_LANGUAGE,
 })
@@ -101,7 +100,6 @@ class PmtLayoutWatcher:
             return None
 
         self.leading_section = b""
-        # Packets held from an earlier chunk are no longer in `data`.
         self._pmt_sections.retag_origins(None)
 
         located = self._locate(data, chunk_index)
@@ -116,7 +114,6 @@ class PmtLayoutWatcher:
                 packet = data[offset:offset + TS_PACKET_SIZE]
                 if is_pat:
                     if self._note_pat_packet(packet):
-                        # PMT packets later in `data` may be on the new PID.
                         start = offset + TS_PACKET_SIZE
                         located = self._locate(data, chunk_index)
                         break
@@ -159,15 +156,12 @@ class PmtLayoutWatcher:
                 offset = nxt
                 continue
 
-            # A sync byte inside a payload is not a packet boundary: the next
-            # packet must start with one too (the last packet has no successor).
             next_offset = offset + TS_PACKET_SIZE
             if next_offset < length and data[next_offset] != _SYNC_BYTE:
                 offset += 1
                 continue
 
             pid = ((data[offset + 1] & 0x1F) << 8) | data[offset + 2]
-            # Media packets, nearly all of them, are not copied.
             if pid == _PAT_PID and data[offset + 1] & _PUSI_BIT:
                 self._note_pat_packet(data[offset:next_offset])
             elif self._pmt_pid is not None and pid == self._pmt_pid:
@@ -195,7 +189,6 @@ class PmtLayoutWatcher:
             prior = b"".join(pkt for pkt, origin in packets if origin is None)
             here = [origin for _pkt, origin in packets if origin is not None]
             self.leading_section = prior
-            # A rescan would otherwise feed these packets to the assembler again.
             self._pmt_sections = PsiSectionAssembler()
             return here[0] if here else 0
         return None
@@ -208,7 +201,6 @@ class PmtLayoutWatcher:
         streams = parse_pmt_section(section)
         if streams is None:
             return None
-        # PMT order. fMP4 names aac_adtstoasc by audio index, which is this position.
         return (
             self._pmt_pid,
             tuple(

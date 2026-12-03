@@ -50,8 +50,6 @@ class ProgramIsNewForRuleTests(SimpleTestCase):
         )
 
     def test_original_air_date_alone_is_untagged(self):
-        # episode-num original-air-date fills previously_shown_details without
-        # setting previously_shown; that is not a repeat tag.
         self.assertTrue(
             program_is_new_for_rule(
                 {"previously_shown_details": {"start": "2026-06-24"}},

@@ -98,7 +98,6 @@ class MultiWorkerManagerImportMixin:
         import importlib
         import sys
 
-        # Stub out heavy Django deps so we can import the module standalone
         for mod in ['apps.vod.models', 'apps.m3u.models', 'core.utils']:
             if mod not in sys.modules:
                 sys.modules[mod] = MagicMock()
@@ -148,7 +147,6 @@ class TestDecrementProfileConnectionsAtomic(TestCase):
         redis.set('profile_connections:1', 1)
         mgr = self._make_manager(redis)
 
-        # Simulate two concurrent decrements (both fire before either reads back)
         mgr._decrement_profile_connections(1)
         mgr._decrement_profile_connections(1)
 
@@ -374,7 +372,6 @@ class TestRollbackSetupReservations(TestCase):
 
         self.assertTrue(released)
         self.assertEqual(int(redis._data.get("profile_connections:7", 0)), 0)
-        # Profile released immediately; hash kept for the 1s settle window.
         self.assertIsNotNone(conn._get_connection_state())
         self.assertEqual(conn.get_active_streams_count(), 0)
 
@@ -920,8 +917,6 @@ class TestStreamSetupCreateRaceAndIdleGuard(TestCase):
         content = MagicMock()
         content.uuid = "uuid-race"
         content.name = "Movie"
-        # isinstance(content_obj, Movie) is False for MagicMock unless we patch;
-        # stream_content uses that only for content_type labeling.
         profile = MagicMock()
         profile.id = 7
         profile.name = "prof"
@@ -942,7 +937,6 @@ class TestStreamSetupCreateRaceAndIdleGuard(TestCase):
         RedisBackedVODConnection, _ = _import_vod()
         redis = LockAwareFakeRedis()
         redis.set("profile_connections:7", 0)
-        # Hash appears after the initial existence check (create race).
         mgr = self._make_manager(redis)
         content, profile, request = self._mock_content_and_profile()
 
@@ -989,7 +983,6 @@ class TestStreamSetupCreateRaceAndIdleGuard(TestCase):
                  "apps.proxy.vod_proxy.multi_worker_connection_manager.Movie",
                  new=type(content),
              ):
-            # Avoid decrementing a real profile key during duplicate-reserve drop.
             with patch.object(mgr, "_decrement_profile_connections"):
                 response = mgr.stream_content_with_session(
                     session_id="vod_race",
@@ -1000,7 +993,6 @@ class TestStreamSetupCreateRaceAndIdleGuard(TestCase):
                     client_user_agent="ua",
                     request=request,
                 )
-                # Drive the generator so vod_started would fire if session_is_new.
                 body = b"".join(response.streaming_content)
 
         self.assertEqual(body, b"x")
@@ -1104,7 +1096,6 @@ class TestIdleMatchAcrossDifferentProfile(TestCase):
         )
 
         redis = LockAwareFakeRedis()
-        # Idle session "vod_idle" was created under profile A.
         _seed_session(redis, "vod_idle", active_streams=0, profile_id=profile_a.id)
         redis.set(f"profile_connections:{profile_a.id}", 0)
         redis.set(f"profile_connections:{profile_b.id}", 0)
@@ -1140,8 +1131,6 @@ class TestIdleMatchAcrossDifferentProfile(TestCase):
                  "apps.proxy.vod_proxy.multi_worker_connection_manager.Movie",
                  new=type(content),
              ):
-            # This request freshly selected profile B, e.g. due to
-            # capacity/priority shifting since profile A's session went idle.
             response = mgr.stream_content_with_session(
                 session_id="vod_new_session",
                 content_obj=content,
@@ -1151,12 +1140,9 @@ class TestIdleMatchAcrossDifferentProfile(TestCase):
                 client_user_agent="ua",
                 request=request,
             )
-            # The reservation went to profile A (the session's own profile),
-            # not profile B (the view's fresh, now-irrelevant pick).
             self.assertEqual(int(redis._data.get(f"profile_connections:{profile_a.id}", 0)), 1)
             self.assertEqual(int(redis._data.get(f"profile_connections:{profile_b.id}", 0)), 0)
 
-            # Drain the generator to normal completion (last stream out).
             list(response.streaming_content)
 
         self.assertEqual(
@@ -1188,7 +1174,7 @@ class TestIdleMatchAcrossDifferentProfile(TestCase):
 
         account = M3UAccount.objects.create(name="Provider")
         profile_b = account.profiles.get(is_default=True)
-        deleted_profile_id = 999999  # Not present in the DB.
+        deleted_profile_id = 999999
 
         redis = LockAwareFakeRedis()
         _seed_session(redis, "vod_idle_gone", active_streams=0, profile_id=deleted_profile_id)
@@ -1235,7 +1221,6 @@ class TestIdleMatchAcrossDifferentProfile(TestCase):
                 request=request,
             )
             self.assertEqual(int(redis._data.get(f"profile_connections:{profile_b.id}", 0)), 1)
-            # Dead stored profile must be rewritten so sibling joiners agree.
             rewritten = redis.hget(
                 "vod_persistent_connection:vod_idle_gone", "m3u_profile_id"
             )
@@ -1392,7 +1377,6 @@ class TestCreateRaceBindsStoredProfile(TestCase):
         )
 
         redis = LockAwareFakeRedis()
-        # Winner already created the hash under profile_winner with one active_streams.
         _seed_session(
             redis, "vod_race", active_streams=1, profile_id=profile_winner.id
         )
@@ -1460,12 +1444,10 @@ class TestCreateRaceBindsStoredProfile(TestCase):
                 request=request,
             )
 
-            # Loser reserved then dropped its own view profile (sibling path).
             self.assertEqual(reserved, [profile_loser.id])
             self.assertEqual(
                 int(redis._data.get(f"profile_connections:{profile_loser.id}", 0)), 0
             )
-            # Winner's slot still held; loser joined as a second active_streams.
             self.assertEqual(
                 int(redis._data.get(f"profile_connections:{profile_winner.id}", 0)), 1
             )
@@ -1473,12 +1455,10 @@ class TestCreateRaceBindsStoredProfile(TestCase):
                 RedisBackedVODConnection("vod_race", redis).get_active_streams_count(), 2
             )
 
-            # Winner exits first without releasing the profile (siblings remain).
             RedisBackedVODConnection(
                 "vod_race", redis
             ).decrement_active_streams_and_check()
 
-            # Loser drains last: must release winner's profile, not loser's.
             list(response.streaming_content)
 
         self.assertEqual(
@@ -1605,7 +1585,6 @@ class TestMidStreamUpstreamRetry(TestCase):
 
         self.assertEqual(body, b"aaabbbccc")
         self.assertEqual(ranges_requested[0], "bytes=100-")
-        # 100 start + 3 bytes already sent
         self.assertEqual(ranges_requested[1], "bytes=103-")
         self.assertEqual(int(redis._data.get(f"profile_connections:{profile.id}", 0)), 0)
 
@@ -1653,7 +1632,7 @@ class TestMidStreamUpstreamRetry(TestCase):
             else:
                 def fail_now(chunk_size=8192):
                     raise requests.exceptions.ReadTimeout("still down")
-                    yield  # pragma: no cover
+                    yield
 
                 upstream.iter_content.side_effect = fail_now
             return upstream
@@ -1715,7 +1694,7 @@ class TestMidStreamUpstreamRetry(TestCase):
             elif n < 2 + _MAX_CONSECUTIVE_UPSTREAM_RETRIES:
                 def fail_now(chunk_size=8192):
                     raise requests.exceptions.ReadTimeout("stall streak")
-                    yield  # pragma: no cover
+                    yield
 
                 upstream.iter_content.side_effect = fail_now
             else:
@@ -1748,14 +1727,12 @@ class ResponseCloseBeforeBodyTests(TestCase):
     finally cannot be the only release point. WSGI always closes the response.
     """
 
-    OTHER_HOLDER = 1  # an unrelated stream holding the same profile
+    OTHER_HOLDER = 1
 
     def setUp(self):
         from django.core import signals
         from django.db import close_old_connections
 
-        # response.close() emits request_finished, which would drop the test
-        # database connection. Django's own test client detaches it the same way.
         signals.request_finished.disconnect(close_old_connections)
         self.addCleanup(signals.request_finished.connect, close_old_connections)
 
@@ -1874,8 +1851,6 @@ class ResponseCloseBeforeBodyTests(TestCase):
     def test_a_sibling_that_is_still_playing_keeps_the_slot(self):
         response = self._open("vod_sibling", seed_active=1)
         self.assertEqual(self._active_streams_count("vod_sibling"), 2)
-        # The sibling's own slot is not modeled here; the request must not
-        # reserve one of its own, and must not release it on close.
         self.assertEqual(self._counter(), self.OTHER_HOLDER)
 
         self._close(response)

@@ -76,7 +76,6 @@ class EpisodeDurationTests(TestCase):
             episode_data(3, 1200),
         ])
 
-        # Invalid duration on episode 1 must not wipe the previous good value.
         self.assertEqual(self.durations(), [1800, 3600, 1200])
         self.assertEqual(Episode.objects.filter(id__in=original_ids).count(), 2)
         self.assertEqual(

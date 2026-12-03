@@ -65,7 +65,7 @@ class _FakeRedis:
         value = self.store.get(key)
         return set(value) if isinstance(value, set) else set()
 
-    def scan_iter(self, match=None, count=None):  # noqa: ARG002
+    def scan_iter(self, match=None, count=None):
         import fnmatch
 
         for key in list(self.store):

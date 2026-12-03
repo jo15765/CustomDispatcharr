@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as EPGsTableUtils from '../EPGsTableUtils';
 
-// ── Dependency mocks ────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     updateEPG: vi.fn(),
@@ -15,7 +14,6 @@ import API from '../../../api.js';
 describe('EPGsTableUtils', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── formatStatusText ────────────────────────────────────────────────────────
   describe('formatStatusText', () => {
     it('returns "Unknown" for null', () => {
       expect(EPGsTableUtils.formatStatusText(null)).toBe('Unknown');
@@ -44,7 +42,6 @@ describe('EPGsTableUtils', () => {
     });
   });
 
-  // ── updateEpg ───────────────────────────────────────────────────────────────
   describe('updateEpg', () => {
     it('calls API.updateEPG with merged values and id', async () => {
       API.updateEPG.mockResolvedValue({ id: 1 });
@@ -81,7 +78,6 @@ describe('EPGsTableUtils', () => {
     });
   });
 
-  // ── deleteEpg ───────────────────────────────────────────────────────────────
   describe('deleteEpg', () => {
     it('calls API.deleteEPG with the correct id', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -92,7 +88,6 @@ describe('EPGsTableUtils', () => {
     });
   });
 
-  // ── refreshEpg ──────────────────────────────────────────────────────────────
   describe('refreshEpg', () => {
     it('calls API.refreshEPG with the correct id', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -103,7 +98,6 @@ describe('EPGsTableUtils', () => {
     });
   });
 
-  // ── getProgressLabel ────────────────────────────────────────────────────────
   describe('getProgressLabel', () => {
     it('returns "Downloading" for downloading action', () => {
       expect(EPGsTableUtils.getProgressLabel('downloading')).toBe(
@@ -140,7 +134,6 @@ describe('EPGsTableUtils', () => {
     });
   });
 
-  // ── getProgressInfo ─────────────────────────────────────────────────────────
   describe('getProgressInfo', () => {
     it('returns message when progress.message is set', () => {
       expect(
@@ -187,7 +180,6 @@ describe('EPGsTableUtils', () => {
     });
   });
 
-  // ── getSortedEpgs ───────────────────────────────────────────────────────────
   describe('getSortedEpgs', () => {
     const epgs = [
       { id: 1, name: 'Zebra EPG', is_active: true },
@@ -201,13 +193,13 @@ describe('EPGsTableUtils', () => {
         'is_active',
         false
       );
-      // active=false comes first in ascending (false < true)
+
       expect(result[0].id).toBe(2);
     });
 
     it('sorts descending when compareDesc is true', () => {
       const result = EPGsTableUtils.getSortedEpgs([...epgs], 'is_active', true);
-      // active=true comes first in descending
+
       expect(result[0].is_active).toBe(true);
     });
 

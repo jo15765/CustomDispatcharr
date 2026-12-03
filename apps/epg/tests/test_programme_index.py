@@ -62,12 +62,10 @@ class FindCurrentProgramTests(TestCase):
         self.assertIsNone(find_current_program_for_tvg_id(epg))
 
     def test_byte_offset_index_hit(self):
-        # Build the index from the fixture
         build_programme_index(self.source.id)
         self.source.refresh_from_db()
         self.assertIsNotNone(self.source.programme_index)
 
-        # "Always On Show" spans 2000-2099, so should always be current
         result = find_current_program_for_tvg_id(self.epg)
         self.assertIsNotNone(result)
         self.assertEqual(result["title"], "Always On Show")
@@ -80,8 +78,6 @@ class FindCurrentProgramTests(TestCase):
         self.assertIn("end_time", result)
 
     def test_byte_offset_index_miss(self):
-        # Build index, then query for a tvg_id that exists in the index
-        # but has no programme airing now
         build_programme_index(self.source.id)
         self.source.refresh_from_db()
 
@@ -94,7 +90,6 @@ class FindCurrentProgramTests(TestCase):
         self.assertIsNone(result)
 
     def test_index_miss_tvg_id_not_in_index(self):
-        # tvg_id not in index at all
         build_programme_index(self.source.id)
         self.source.refresh_from_db()
 
@@ -107,7 +102,6 @@ class FindCurrentProgramTests(TestCase):
         self.assertIsNone(result)
 
     def test_accepts_integer_id(self):
-        # find_current_program_for_tvg_id accepts an int (EPGData PK)
         build_programme_index(self.source.id)
         result = find_current_program_for_tvg_id(self.epg.id)
         self.assertIsNotNone(result)
@@ -118,10 +112,6 @@ class FindCurrentProgramTests(TestCase):
         self.assertIsNone(result)
 
     def test_multi_block_file(self):
-        # Create an XML where programmes for the same channel appear in
-        # multiple non-contiguous blocks (A, B, A, B pattern).
-        # The index records multiple offsets per channel so the lookup
-        # scans all blocks.
         xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             "<tv>\n"
@@ -133,7 +123,6 @@ class FindCurrentProgramTests(TestCase):
             '  <programme start="20000101000000 +0000" stop="20000101060000 +0000" channel="B">\n'
             "    <title>B Morning</title>\n"
             "  </programme>\n"
-            # Second block for A — current programme lives here
             '  <programme start="20000101060000 +0000" stop="20991231235959 +0000" channel="A">\n'
             "    <title>A Current</title>\n"
             "  </programme>\n"
@@ -168,9 +157,6 @@ class FindCurrentProgramTests(TestCase):
             os.unlink(tmp_path)
 
     def test_channel_id_entities_and_whitespace_match_tvg_id(self):
-        # programme@channel carries an XML entity and surrounding whitespace;
-        # EPGData.tvg_id holds the lxml-decoded, stripped form. The index key
-        # and lookup must canonicalize to the same value.
         xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             "<tv>\n"
@@ -238,8 +224,6 @@ class FindCurrentProgramTests(TestCase):
             os.unlink(tmp_path)
 
     def test_epgshare_fr_style_programme_with_channel_first_and_apostrophe_entities(self):
-        # Based on epgshare01 FR feeds: channel is the first programme attr,
-        # ids/text include non-ASCII plus XML entities, and sub-title is common.
         tvg_id = "France.3.-.C\u00f4te.d'Azur.fr"
         xml = (
             '<?xml version="1.0" encoding="UTF-8" ?>\n'
@@ -322,8 +306,6 @@ class FindCurrentProgramTests(TestCase):
             os.unlink(tmp_path)
 
     def test_epgshare_all_sources_style_start_stop_before_channel(self):
-        # The all-sources EPG contains both programme attr orders:
-        # channel/start/stop and start/stop/channel.
         tvg_id = "Atfal.&.Mawaheb.ae"
         xml = (
             '<?xml version="1.0" encoding="UTF-8" ?>\n'
@@ -360,8 +342,6 @@ class FindCurrentProgramTests(TestCase):
             os.unlink(tmp_path)
 
     def test_jesmann_fullguide_style_numeric_channel_id(self):
-        # FullGuide.xml.gz uses numeric channel ids and consistently orders
-        # programme attrs as start/stop/channel.
         xml = (
             '<?xml version="1.0" encoding="UTF-8" ?>\n'
             "<tv>\n"
@@ -515,7 +495,6 @@ class FindCurrentProgramTests(TestCase):
 
     @patch("apps.epg.tasks.build_programme_index_task")
     def test_no_index_dispatches_build_and_returns_timeout(self, mock_build_task):
-        # Source with no index and file on disk
         src = EPGSource.objects.create(
             name="No Index",
             source_type="xmltv",
@@ -548,9 +527,7 @@ class BuildProgrammeIndexTests(TestCase):
         channels = index["channels"]
         self.assertIn("channel.current", channels)
         self.assertIn("channel.past", channels)
-        # channel.empty has no programmes
         self.assertNotIn("channel.empty", channels)
-        # Small fixture has no interleaved channels
         self.assertEqual(index["interleaved_channels"], [])
 
     def test_builds_index_when_channel_attribute_has_valid_xml_spacing(self):
@@ -660,7 +637,6 @@ class BuildProgrammeIndexTests(TestCase):
             os.unlink(tmp_path)
 
     def test_nonexistent_source_does_not_raise(self):
-        # Should log error but not raise
         build_programme_index(99999)
 
     @patch("apps.epg.tasks.build_programme_index")

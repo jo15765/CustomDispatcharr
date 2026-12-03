@@ -22,7 +22,6 @@ _REDIS_TLS_HINT = " (TLS is enabled — verify certificate paths and that Redis 
 
 logger = logging.getLogger(__name__)
 
-# Import the command detector
 from .command_utils import is_management_command
 
 
@@ -163,8 +162,6 @@ class RedisClient:
 
     @classmethod
     def _init_client(cls, decode_responses=True, max_retries=5, retry_interval=1, max_retry_interval=None, no_socket_timeout=False, disable_persistence=True, exponential_backoff=True, backoff_jitter=False):
-        # Connection settings do not change between retries. Read them once so the
-        # retry handlers can always see ssl_params, including when setup itself fails.
         ssl_params = {}
         try:
             redis_host = os.environ.get("REDIS_HOST", getattr(settings, 'REDIS_HOST', 'localhost'))
@@ -174,7 +171,6 @@ class RedisClient:
             redis_user = os.environ.get("REDIS_USER", getattr(settings, 'REDIS_USER', None))
             redis_url = os.environ.get("REDIS_URL", getattr(settings, 'REDIS_URL', ''))
 
-            # Use standardized settings, consistent with the defaults from settings.py
             socket_timeout = None if no_socket_timeout else getattr(settings, 'REDIS_SOCKET_TIMEOUT', 60)
             socket_connect_timeout = getattr(settings, 'REDIS_SOCKET_CONNECT_TIMEOUT', 5)
             health_check_interval = getattr(settings, 'REDIS_HEALTH_CHECK_INTERVAL', 15)
@@ -183,7 +179,6 @@ class RedisClient:
             max_connections = int(getattr(settings, 'REDIS_MAX_CONNECTIONS', 50))
             pool_timeout = float(getattr(settings, 'REDIS_POOL_TIMEOUT', 20))
 
-            # TLS params from settings (empty dict when TLS is disabled)
             ssl_params = getattr(settings, 'REDIS_SSL_PARAMS', {})
 
             client_kwargs = dict(
@@ -212,38 +207,28 @@ class RedisClient:
         retry_count = 0
         while retry_count < max_retries:
             try:
-                # A blank REDIS_URL is treated as unset inside build_redis_client.
                 client, location = build_redis_client(**client_kwargs)
 
-                # Validate connection with ping
                 client.ping()
 
                 if disable_persistence:
 
-                    # Disable persistence on first connection - improves performance
-                    # Only try to disable if not in a read-only environment
                     try:
-                        client.config_set('save', '')  # Disable RDB snapshots
-                        client.config_set('appendonly', 'no')  # Disable AOF logging
+                        client.config_set('save', '')
+                        client.config_set('appendonly', 'no')
 
-                        # Close idle clients after REDIS_IDLE_TIMEOUT seconds with
-                        # no commands (0 = disabled). Blocked Celery BRPOP waiters
-                        # are exempt. Best-effort: managed Redis may reject CONFIG SET.
                         idle_timeout = int(getattr(settings, 'REDIS_IDLE_TIMEOUT', 300))
                         if idle_timeout > 0:
                             client.config_set('timeout', str(idle_timeout))
 
-                        # Disable protected mode when in debug mode
                         if os.environ.get('DISPATCHARR_DEBUG', '').lower() == 'true':
-                            client.config_set('protected-mode', 'no')  # Disable protected mode in debug
+                            client.config_set('protected-mode', 'no')
                             logger.warning("Redis protected mode disabled for debug environment")
 
                         logger.trace("Redis persistence disabled for better performance")
                     except redis.exceptions.ResponseError as e:
-                        # Improve error handling for Redis configuration errors
                         if "OOM" in str(e):
                             logger.error(f"Redis OOM during configuration: {e}")
-                            # Try to increase maxmemory as an emergency measure
                             try:
                                 client.config_set('maxmemory', '768mb')
                                 logger.warning("Applied emergency Redis memory increase to 768MB")
@@ -295,7 +280,6 @@ class RedisClient:
                 client = getattr(cls, attr)
                 if client is None:
                     client = cls._init_client(**kwargs)
-                    # A failed connect stays None so the next caller can retry.
                     if client is not None:
                         setattr(cls, attr, client)
         return client
@@ -351,7 +335,6 @@ def acquire_task_lock(task_name, id):
     redis_client = RedisClient.get_client()
     lock_id = f"task_lock_{task_name}_{id}"
 
-    # Use the Redis SET command with NX (only set if not exists) and EX (set expiration)
     lock_acquired = redis_client.set(lock_id, "locked", ex=300, nx=True)
 
     if not lock_acquired:
@@ -364,7 +347,6 @@ def release_task_lock(task_name, id):
     redis_client = RedisClient.get_client()
     lock_id = f"task_lock_{task_name}_{id}"
 
-    # Remove the lock
     redis_client.delete(lock_id)
 
 
@@ -410,7 +392,6 @@ class TaskLockRenewer:
                 if isinstance(current, bytes):
                     current = current.decode()
                 if current is None:
-                    # Lock was deleted externally (e.g. manual release). Stop renewing.
                     logger.warning(
                         f"Lock {self.lock_id} no longer exists, stopping renewal"
                     )
@@ -505,7 +486,7 @@ def _gevent_ws_send(group_name, message):
     """
     try:
         import msgpack
-        redis = RedisClient.get_buffer()  # decode_responses=False for binary values
+        redis = RedisClient.get_buffer()
 
         prefix = "asgi"
         group_expiry = 86400
@@ -522,8 +503,6 @@ def _gevent_ws_send(group_name, message):
 
         channels = [m.decode('utf-8') if isinstance(m, bytes) else m for m in raw]
 
-        # Group channels by non-local name (prefix up to and including "!") so
-        # specific channels sharing a prefix share one Redis sorted-set key.
         nonlocal_map = {}
         for ch in channels:
             pos = ch.find("!")
@@ -569,7 +548,6 @@ def send_websocket_update(group_name, event_type, data, collect_garbage=False):
         import gevent
         gevent.spawn(_gevent_ws_send, group_name, message)
     else:
-        # Not gevent-patched (plain Celery, tests) — use asyncio channel layer
         try:
             async_to_sync(get_channel_layer().group_send)(group_name, message)
         except Exception as e:
@@ -582,16 +560,12 @@ def send_websocket_event(event, success, data):
     """Acquire a lock to prevent concurrent task execution."""
     data_payload = {"success": success, "type": event}
     if data:
-        # Make a copy to avoid modifying the original
         data_payload.update(data)
 
-    # Use the standardized function
     send_websocket_update('updates', 'update', data_payload)
 
-    # Help garbage collection by clearing references
     data_payload = None
 
-# Add memory monitoring utilities
 def get_memory_usage():
     """Returns current memory usage in MB"""
     import psutil
@@ -602,20 +576,15 @@ def monitor_memory_usage(func):
     """Decorator to monitor memory usage before and after function execution"""
     def wrapper(*args, **kwargs):
         import gc
-        # Force garbage collection before measuring
         gc.collect()
 
-        # Get initial memory usage
         start_mem = get_memory_usage()
         logger.debug(f"Memory usage before {func.__name__}: {start_mem:.2f} MB")
 
-        # Call the original function
         result = func(*args, **kwargs)
 
-        # Force garbage collection before measuring again
         gc.collect()
 
-        # Get final memory usage
         end_mem = get_memory_usage()
         logger.debug(f"Memory usage after {func.__name__}: {end_mem:.2f} MB (Change: {end_mem - start_mem:.2f} MB)")
 
@@ -652,7 +621,6 @@ def cleanup_memory(log_usage=False, force_collection=True, trim_heap=False):
             connections are closed (e.g. Celery task_postrun).
     """
     logger.trace("Starting memory cleanup django memory cleanup")
-    # Skip logging if log level is not set to debug or more verbose (like trace)
     current_log_level = logger.getEffectiveLevel()
     if not current_log_level <= logging.DEBUG:
         log_usage = False
@@ -665,15 +633,11 @@ def cleanup_memory(log_usage=False, force_collection=True, trim_heap=False):
         except (ImportError, Exception) as e:
             logger.debug(f"Error getting memory usage: {e}")
 
-    # Clear any object caches from Django ORM
     from django.db import connection, reset_queries
     reset_queries()
 
-    # Force garbage collection
     if force_collection:
-        # Run full collection
         gc.collect(generation=2)
-        # Clear cyclic references
         gc.collect(generation=0)
 
     if log_usage:
@@ -763,14 +727,12 @@ def is_protected_path(file_path):
     if not file_path:
         return False
 
-    # List of protected directory prefixes
     protected_dirs = [
-        '/data/epgs',     # EPG files mapped from host
-        '/data/uploads',   # User uploaded files
-        '/data/m3us'       # M3U files mapped from host
+        '/data/epgs',
+        '/data/uploads',
+        '/data/m3us'
     ]
 
-    # Check if the path starts with any protected directory
     for protected_dir in protected_dirs:
         if file_path.startswith(protected_dir):
             return True
@@ -784,29 +746,21 @@ def validate_flexible_url(value):
     Django's standard URLValidator rejects.
     """
     if not value:
-        return  # Allow empty values since the field is nullable
+        return
 
-    # Create a standard Django URL validator
     url_validator = URLValidator()
 
     try:
-        # First try the standard validation
         url_validator(value)
     except ValidationError as e:
-        # If standard validation fails, check if it's a non-FQDN hostname
         import re
 
-        # More flexible pattern for non-FQDN hostnames with paths
-        # Matches: http://hostname, https://hostname/, http://hostname:port/path/to/file.xml, rtp://192.168.2.1,  rtsp://192.168.178.1, udp://239.0.0.1:1234
-        # Also matches FQDNs for rtsp/rtp/udp protocols: rtsp://FQDN/path?query=value
-        # Also supports authentication: rtsp://user:pass@hostname/path
         non_fqdn_pattern = r'^(rts?p|https?|udp)://([a-zA-Z0-9_\-\.]+:[^\s@]+@)?([a-zA-Z0-9]([a-zA-Z0-9_\-\.]{0,61}[a-zA-Z0-9])?|[0-9.]+)?(\:[0-9]+)?(/[^\s]*)?$'
         non_fqdn_match = re.match(non_fqdn_pattern, value)
 
         if non_fqdn_match:
-            return  # Accept non-FQDN hostnames and rtsp/rtp/udp URLs with optional authentication
+            return
 
-        # If it doesn't match our flexible patterns, raise the original error
         raise ValidationError("Enter a valid URL.")
 
 def dispatch_event_system(event_type, channel_id=None, channel_name=None, **details):
@@ -831,7 +785,6 @@ def dispatch_event_system(event_type, channel_id=None, channel_name=None, **deta
         else:
             payload["channel_name"] = channel_name or None
 
-        # Resolve current stream info
         stream_id = details.get("stream_id")
         stream_obj = None
         if not stream_id and channel_obj:
@@ -849,15 +802,12 @@ def dispatch_event_system(event_type, channel_id=None, channel_name=None, **deta
             except Exception:
                 stream_obj = None
 
-        # Populate stream details
         payload["stream_id"] = stream_id
         payload["stream_name"] = getattr(stream_obj, "name", None)
         payload["stream_url"] = getattr(stream_obj, "url", None)
 
-        # Channel URL: use stream URL as best-effort
         payload["channel_url"] = payload.get("stream_url")
 
-        # Provider name from M3U account
         provider_name = None
         try:
             if stream_obj and stream_obj.m3u_account:
@@ -866,7 +816,6 @@ def dispatch_event_system(event_type, channel_id=None, channel_name=None, **deta
             provider_name = None
         payload["provider_name"] = provider_name
 
-        # Profile used
         profile_used = None
         try:
             if stream_id:
@@ -880,7 +829,6 @@ def dispatch_event_system(event_type, channel_id=None, channel_name=None, **deta
 
         payload["profile_used"] = profile_used
 
-        # remove empty keys (keep falsy values such as speed=0.0)
         for k in list(payload.keys()):
             if payload[k] is None or payload[k] == "":
                 del payload[k]
@@ -888,7 +836,6 @@ def dispatch_event_system(event_type, channel_id=None, channel_name=None, **deta
         trigger_event(event_type, payload)
 
     except Exception:
-        # Don't fail main path if connect dispatch fails
         pass
     finally:
         if _should_use_sync_websocket_send() or _is_gevent_monkey_patched():
@@ -949,7 +896,6 @@ def log_system_event(event_type, channel_id=None, channel_name=None, **details):
     from django.db import close_old_connections
 
     try:
-        # Create the event
         SystemEvent.objects.create(
             event_type=event_type,
             channel_id=channel_id,
@@ -957,7 +903,6 @@ def log_system_event(event_type, channel_id=None, channel_name=None, **details):
             details=details
         )
 
-        # Connect integrations and plugin event hooks (non-blocking on gevent uWSGI)
         _dispatch_system_event_integrations(
             event_type,
             channel_id=channel_id,
@@ -965,7 +910,6 @@ def log_system_event(event_type, channel_id=None, channel_name=None, **details):
             **details,
         )
 
-        # Get max events from settings (default 100)
         try:
             from .models import CoreSettings
             max_events = int(
@@ -974,20 +918,14 @@ def log_system_event(event_type, channel_id=None, channel_name=None, **details):
         except Exception:
             max_events = 100
 
-        # Delete old events beyond the limit (keep it efficient with a single query)
         total_count = SystemEvent.objects.count()
         if total_count > max_events:
-            # Get the ID of the event at the cutoff point
             cutoff_event = SystemEvent.objects.values_list('id', flat=True)[max_events]
-            # Delete all events with ID less than cutoff (older events)
             SystemEvent.objects.filter(id__lt=cutoff_event).delete()
 
     except Exception as e:
-        # Don't let event logging break the main application
         logger.error(f"Failed to log system event {event_type}: {e}")
     finally:
-        # geventpool keeps checked-out connections until close(); release promptly
-        # when logging from proxy greenlets/threads outside a normal request cycle.
         if _is_gevent_monkey_patched():
             close_old_connections()
 
@@ -1011,9 +949,6 @@ def _send_async(channel_layer, group, message):
     _do()
 
 
-# Admin inbox notices when auth rate limiting trips. Cooldown is shared across
-# workers via the default Redis cache so spray does not refill the bell;
-# deleting the row clears dismissals so a later window can notify again.
 XC_AUTH_LOCKOUT_NOTICE_KEY = "xc-auth-lockout"
 XC_AUTH_LOCKOUT_COOLDOWN_CACHE_KEY = "xc_auth_lockout_notice_cooldown"
 XC_AUTH_LOCKOUT_COOLDOWN_SECONDS = 3600
@@ -1133,7 +1068,6 @@ def send_websocket_notification(notification):
     try:
         channel_layer = get_channel_layer()
 
-        # Convert model instance to dict if needed
         if hasattr(notification, 'id'):
             notification_data = {
                 'id': notification.id,
@@ -1190,7 +1124,6 @@ def _resolve_host_port_scheme(request, trust_forwarded):
     scheme = _request_scheme(request, trust_forwarded=trust_forwarded)
     standard_port = "443" if scheme == "https" else "80"
 
-    # 1. Try X-Forwarded-Host (may include port) when the peer is trusted
     if trust_forwarded:
         xfh = request.META.get("HTTP_X_FORWARDED_HOST")
         if xfh:
@@ -1208,7 +1141,6 @@ def _resolve_host_port_scheme(request, trust_forwarded):
             if request.META.get("HTTP_X_FORWARDED_PROTO"):
                 return host, None, scheme
 
-    # 2. Try Host header
     raw_host = request.get_host()
     if ":" in raw_host:
         host, port = raw_host.split(":", 1)
@@ -1216,13 +1148,11 @@ def _resolve_host_port_scheme(request, trust_forwarded):
     else:
         host = raw_host
 
-    # 3. Trusted X-Forwarded-Port when Host has no port (e.g. public :8443)
     if trust_forwarded:
         port = request.META.get("HTTP_X_FORWARDED_PORT")
         if port:
             return host, (None if port == standard_port else port), scheme
 
-    # Bare Host implies the scheme default port (80/443); omit it from URLs.
     return host, None, scheme
 
 

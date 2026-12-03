@@ -3,30 +3,25 @@ import time
 from django.db import connection
 
 class BaseConfig:
-    DEFAULT_USER_AGENT = 'VLC/3.0.20 LibVLC/3.0.20' # Will only be used if connection to settings fail
+    DEFAULT_USER_AGENT = 'VLC/3.0.20 LibVLC/3.0.20'
     CHUNK_SIZE = 8192
     CLIENT_POLL_INTERVAL = 0.1
     MAX_RETRIES = 3
     STREAM_RETRY_TIMEOUT = 3
-    RETRY_WINDOW_SECONDS = 1800  # Reset retry counter after this long without a failure
-    STABLE_CONNECTION_THRESHOLD = 30  # Seconds of uptime before switch rotation state resets
-    RETRY_WAIT_INTERVAL = 0.5  # seconds to wait between retries
-    # Fallback when proxy_settings is unavailable. Prefer get_connection_timeout().
+    RETRY_WINDOW_SECONDS = 1800
+    STABLE_CONNECTION_THRESHOLD = 30
+    RETRY_WAIT_INTERVAL = 0.5
     CONNECTION_TIMEOUT = 10
-    # Fallback when proxy_settings is unavailable. Prefer get_stream_startup_timeout().
     STREAM_STARTUP_TIMEOUT = 8
-    MAX_STREAM_SWITCHES = 10  # Maximum number of stream switch attempts before giving up
-    FAILOVER_ROTATION_COOLDOWN = 60 # Wait this long after exhausting all streams before wrapping back to the top.
-    BUFFER_CHUNK_SIZE = 188 * 1361  # ~256KB
-    BUFFERING_TIMEOUT = 15  # Seconds to wait for buffering before switching streams
-    BUFFER_SPEED = 1 # What speed to condsider the stream buffering, 1x is normal speed, 2x is double speed, etc.
+    MAX_STREAM_SWITCHES = 10
+    FAILOVER_ROTATION_COOLDOWN = 60
+    BUFFER_CHUNK_SIZE = 188 * 1361
+    BUFFERING_TIMEOUT = 15
+    BUFFER_SPEED = 1
 
-    # Cache for proxy settings (class-level, shared across all instances).
-    # Backed by CoreSettings Redis group cache; this local copy avoids Redis
-    # chatter inside the proxy hot path. Cleared when proxy_settings is saved.
     _proxy_settings_cache = None
     _proxy_settings_cache_time = 0
-    _proxy_settings_cache_ttl = 10  # Cache for 10 seconds
+    _proxy_settings_cache_ttl = 10
 
     @classmethod
     def clear_proxy_settings_cache(cls):
@@ -37,12 +32,10 @@ class BaseConfig:
     @classmethod
     def get_proxy_settings(cls):
         """Get proxy settings from CoreSettings JSON data with fallback to defaults (cached)"""
-        # Check if cache is still valid
         now = time.time()
         if cls._proxy_settings_cache is not None and (now - cls._proxy_settings_cache_time) < cls._proxy_settings_cache_ttl:
             return cls._proxy_settings_cache
 
-        # Cache miss or expired - fetch from database
         try:
             from core.models import CoreSettings
             settings = CoreSettings.get_proxy_settings()
@@ -51,7 +44,6 @@ class BaseConfig:
             return settings
 
         except Exception:
-            # Return defaults if database query fails
             return {
                 "buffering_timeout": 15,
                 "buffering_speed": 1.0,
@@ -68,7 +60,6 @@ class BaseConfig:
             }
 
         finally:
-            # Always close the connection after reading settings
             try:
                 connection.close()
             except Exception:
@@ -100,50 +91,37 @@ class HLSConfig(BaseConfig):
 class TSConfig(BaseConfig):
     """Configuration settings for TS proxy"""
 
-    # Buffer settings
-    INITIAL_BEHIND_CHUNKS = 4  # How many chunks behind to start a client (4 chunks = ~1MB)
-    CHUNK_BATCH_SIZE = 5       # How many chunks to fetch in one batch
-    NEW_CLIENT_BEHIND_SECONDS = 5  # Start new clients this many seconds behind live (0 = start at live)
-    KEEPALIVE_INTERVAL = 0.5   # Seconds between keepalive packets when at buffer head
-    # Chunk read timeout
-    CHUNK_TIMEOUT = 5        # Seconds to wait for each chunk read
+    INITIAL_BEHIND_CHUNKS = 4
+    CHUNK_BATCH_SIZE = 5
+    NEW_CLIENT_BEHIND_SECONDS = 5
+    KEEPALIVE_INTERVAL = 0.5
+    CHUNK_TIMEOUT = 5
 
-    # Streaming settings
-    TARGET_BITRATE = 8000000   # Target bitrate (8 Mbps)
-    STREAM_TIMEOUT = 20        # Disconnect after this many seconds of no data
-    HEALTH_CHECK_INTERVAL = 5  # Check stream health every N seconds
+    TARGET_BITRATE = 8000000
+    STREAM_TIMEOUT = 20
+    HEALTH_CHECK_INTERVAL = 5
 
-    # Resource management
-    CLEANUP_INTERVAL = 60  # Check for inactive channels every 60 seconds
+    CLEANUP_INTERVAL = 60
 
-    # Client tracking settings
-    CLIENT_RECORD_TTL = 60  # How long client records persist in Redis (seconds). Client will be considered MIA after this time.
-    CLEANUP_CHECK_INTERVAL = 1  # How often to check for disconnected clients (seconds)
-    CLIENT_HEARTBEAT_INTERVAL = 5  # How often to send client heartbeats (seconds)
-    GHOST_CLIENT_MULTIPLIER = 10.0  # How many heartbeat intervals before client considered ghost (10 = 50s, must exceed STREAM_TIMEOUT + FAILOVER_GRACE_PERIOD = 40s)
-    CLIENT_WAIT_TIMEOUT = 60  # Seconds to wait for channel to become ready
+    CLIENT_RECORD_TTL = 60
+    CLEANUP_CHECK_INTERVAL = 1
+    CLIENT_HEARTBEAT_INTERVAL = 5
+    GHOST_CLIENT_MULTIPLIER = 10.0
+    CLIENT_WAIT_TIMEOUT = 60
 
-    # Native HLS output (code-level; not DB / UI Proxy Settings)
-    HLS_SEGMENT_DURATION = 4  # Target segment length in seconds
-    # Floor for HLS segment Redis TTL sizing (not the advertised playlist
-    # length; the playlist tracks surviving Redis chunks).
+    HLS_SEGMENT_DURATION = 4
     HLS_WINDOW_SIZE = 10
-    # Pull-based HLS clients: treat as ghost after this many missed segment
-    # intervals with no playlist/segment poll (3 x 4s = 12s). Matches the
-    # spirit of the legacy hls_proxy CLIENT_TIMEOUT_FACTOR approach.
     HLS_CLIENT_GHOST_SEGMENTS = 3
 
-    # Stream health and recovery settings
-    MAX_HEALTH_RECOVERY_ATTEMPTS = 2     # Maximum times to attempt recovery for a single stream
-    MAX_RECONNECT_ATTEMPTS = 3           # Maximum reconnects to try before switching streams
-    MIN_STABLE_TIME_BEFORE_RECONNECT = 30  # Minimum seconds a stream must be stable to try reconnect
-    FAILOVER_GRACE_PERIOD = 20           # Extra time (seconds) to allow for stream switching before disconnecting clients
-    URL_SWITCH_TIMEOUT = 20   # Max time allowed for a stream switch operation
-    MAX_KEEPALIVE_DURATION = 300         # Keepalive packets prevent _is_timeout() from firing, so without this a permanently failed stream holds clients open indefinitely.
+    MAX_HEALTH_RECOVERY_ATTEMPTS = 2
+    MAX_RECONNECT_ATTEMPTS = 3
+    MIN_STABLE_TIME_BEFORE_RECONNECT = 30
+    FAILOVER_GRACE_PERIOD = 20
+    URL_SWITCH_TIMEOUT = 20
+    MAX_KEEPALIVE_DURATION = 300
 
 
 
-    # Database-dependent settings with fallbacks
     @classmethod
     def get_channel_shutdown_delay(cls):
         """Get channel shutdown delay from database or default"""
@@ -204,7 +182,6 @@ class TSConfig(BaseConfig):
         settings = cls.get_proxy_settings()
         return settings.get("stream_retry_timeout", 3)
 
-    # Dynamic property access for these settings
     @property
     def CHANNEL_SHUTDOWN_DELAY(self):
         return self.get_channel_shutdown_delay()

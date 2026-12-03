@@ -3,8 +3,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Render the real QR code, but record the props it was given so the encoded
-// payload can be asserted on (it is not recoverable from the SVG itself).
 const qrProps = vi.hoisted(() => []);
 
 vi.mock('qrcode.react', async (importOriginal) => {
@@ -43,7 +41,6 @@ const setEnvMode = (envMode) => {
   );
 };
 
-// env="test" renders the popover in place and skips transitions.
 const renderPopover = (props = {}) =>
   render(
     <MantineProvider env="test">
@@ -124,7 +121,7 @@ describe('ApiKeyQrPopover', () => {
       src: 'dispatcharr-logo.png',
       excavate: true,
     });
-    // A white background is required for the quiet zone on the dark popover.
+
     expect(props.bgColor).toBe('#ffffff');
     expect(props.marginSize).toBe(4);
   });
@@ -144,9 +141,6 @@ describe('ApiKeyQrPopover', () => {
     });
   });
 
-  // Regression: long non-ASCII names used to exceed what a QR code can hold at
-  // this error correction level, which made the renderer throw while the form
-  // (which is always mounted in the sidebar) was rendering.
   it('renders instead of throwing when identity fields are huge', async () => {
     renderPopover({
       user: {

@@ -95,9 +95,7 @@ export const tvgSelectValueFromRule = (
   if (rule.epg_source_id != null && rule.epg_source_id !== '') {
     return `${rule.tvg_id}${TVG_OPTION_SEP}${rule.epg_source_id}`;
   }
-  // Unsourced legacy rule: bind to the only mapped copy of this tvg_id.
-  // Unmapped duplicates (the .first() bug) are ignored. If two mapped
-  // copies exist, leave the select empty so the user picks one.
+
   if (!mappedEpgDataIds || mappedEpgDataIds.size === 0) {
     return '';
   }
@@ -116,9 +114,7 @@ export const tvgSelectValueFromRule = (
 
 export const getTvgOptions = (tvgs, epgs = {}, mappedEpgDataIds = null) => {
   const options = [];
-  // A Set (even empty) means "only stations a channel uses". Omit the
-  // argument to list every tvg. An empty set must not fall through to the
-  // unfiltered 20k-station list while the channel summary is still loading.
+
   const restrictMapped = mappedEpgDataIds instanceof Set;
   for (const t of tvgs || []) {
     if (!t.tvg_id) continue;

@@ -2,17 +2,14 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import M3UFilters from '../M3UFilters';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/M3uFilterUtils.js', () => ({
   deleteM3UFilter: vi.fn(),
   updateM3UFilter: vi.fn(),
 }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../constants', () => ({
   M3U_FILTER_TYPES: [
     { value: 'include', label: 'Include' },
@@ -20,7 +17,6 @@ vi.mock('../../../constants', () => ({
   ],
 }));
 
-// ── Sub-component mocks ────────────────────────────────────────────────────────
 vi.mock('../M3UFilter', () => ({
   default: ({ isOpen, onClose, filter, m3u }) =>
     isOpen ? (
@@ -54,7 +50,6 @@ vi.mock('../../ConfirmationDialog', () => ({
     ) : null,
 }));
 
-// ── DnD kit mocks ──────────────────────────────────────────────────────────────
 vi.mock('@dnd-kit/core', () => ({
   closestCenter: vi.fn(),
   DndContext: vi.fn(({ children, onDragEnd }) => (
@@ -101,7 +96,6 @@ vi.mock('@dnd-kit/modifiers', () => ({
   restrictToVerticalAxis: vi.fn(),
 }));
 
-// ── lucide-react mocks ─────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   GripHorizontal: () => <svg data-testid="icon-grip" />,
   Info: () => <svg data-testid="icon-info" />,
@@ -109,7 +103,6 @@ vi.mock('lucide-react', () => ({
   SquarePen: () => <svg data-testid="icon-square-pen" />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button
@@ -166,14 +159,10 @@ vi.mock('@mantine/core', () => ({
   }),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import usePlaylistsStore from '../../../store/playlists';
 import useWarningsStore from '../../../store/warnings';
 import * as M3uFilterUtils from '../../../utils/forms/M3uFilterUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeFilter = (overrides = {}) => ({
   id: 1,
   filter_type: 'include',
@@ -220,16 +209,12 @@ const setupStores = ({
   return { fetchPlaylist, isWarningSuppressed, suppressWarning };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('M3UFilters', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(M3uFilterUtils.deleteM3UFilter).mockResolvedValue(undefined);
     vi.mocked(M3uFilterUtils.updateM3UFilter).mockResolvedValue(undefined);
   });
-
-  // ── Guard conditions ───────────────────────────────────────────────────────
 
   describe('guard conditions', () => {
     it('does not render modal when isOpen is false', () => {
@@ -254,8 +239,6 @@ describe('M3UFilters', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true with a valid playlist', () => {
@@ -333,8 +316,6 @@ describe('M3UFilters', () => {
     });
   });
 
-  // ── Close / cancel ─────────────────────────────────────────────────────────
-
   describe('close behaviour', () => {
     it('calls onClose when modal X is clicked', () => {
       const onClose = vi.fn();
@@ -344,8 +325,6 @@ describe('M3UFilters', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Opening the filter editor ──────────────────────────────────────────────
 
   describe('opening the filter editor', () => {
     it('opens M3UFilter editor when Add Filter is clicked', () => {
@@ -389,8 +368,6 @@ describe('M3UFilters', () => {
       expect(screen.queryByTestId('m3u-filter-editor')).not.toBeInTheDocument();
     });
   });
-
-  // ── Delete filter ──────────────────────────────────────────────────────────
 
   describe('deleting a filter', () => {
     const clickDeleteFirst = () => {
@@ -494,8 +471,6 @@ describe('M3UFilters', () => {
     });
   });
 
-  // ── Initialization from playlist prop ─────────────────────────────────────
-
   describe('filter initialization', () => {
     it('loads filters from playlist.custom_properties.filters on mount', () => {
       setupStores();
@@ -516,13 +491,10 @@ describe('M3UFilters', () => {
     });
   });
 
-  // ── Drag and drop reordering ───────────────────────────────────────────────
-
   describe('drag and drop', () => {
     it('calls updateM3UFilter for reordered filters after drag end', async () => {
       setupStores();
-      // We need to trigger handleDragEnd manually via the DndContext mock.
-      // Re-mock DndContext to capture and expose onDragEnd.
+
       let capturedOnDragEnd;
       const { DndContext } = await import('@dnd-kit/core');
       vi.mocked(DndContext).mockImplementation(({ children, onDragEnd }) => {
@@ -532,7 +504,6 @@ describe('M3UFilters', () => {
 
       render(<M3UFilters {...defaultProps()} />);
 
-      // Simulate drag: move filter id=1 over filter id=2
       await waitFor(() => expect(capturedOnDragEnd).toBeDefined());
       capturedOnDragEnd({ active: { id: 1 }, over: { id: 2 } });
 
@@ -578,12 +549,9 @@ describe('M3UFilters', () => {
     });
   });
 
-  // ── Warning suppression ────────────────────────────────────────────────────
-
   describe('warning suppression', () => {
     it('calls suppressWarning when user confirms and opts to suppress', async () => {
-      // This depends on ConfirmationDialog exposing a "suppress" callback.
-      // Here we verify suppressWarning is available from the store.
+
       const { suppressWarning } = setupStores({
         isWarningSuppressed: vi.fn().mockReturnValue(false),
       });

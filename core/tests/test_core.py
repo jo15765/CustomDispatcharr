@@ -22,11 +22,9 @@ class CoreSettingsGroupCacheTests(TestCase):
     def setUp(self):
         cache.clear()
         CoreSettings.objects.filter(key=SYSTEM_SETTINGS_KEY).delete()
-        # Allow fallback warnings to emit in each test.
         core_models._last_group_cache_error_log_at = 0.0
 
     def tearDown(self):
-        # DB rollback does not undo Redis entries written during the test.
         cache.clear()
 
     def test_second_read_does_not_query_database(self):
@@ -61,7 +59,6 @@ class CoreSettingsGroupCacheTests(TestCase):
         self.assertFalse(CoreSettings.get_catchup_enabled())
 
         obj.delete()
-        # Row gone: defaults apply (catchup enabled)
         self.assertTrue(CoreSettings.get_catchup_enabled())
 
     def test_stale_fill_does_not_repoison_after_invalidate(self):
@@ -79,7 +76,6 @@ class CoreSettingsGroupCacheTests(TestCase):
 
         def racing_get(*args, **kwargs):
             row = real_get(*args, **kwargs)
-            # Concurrent writer: bump version after this miss read the row.
             CoreSettings.invalidate_group_cache(SYSTEM_SETTINGS_KEY)
             return row
 
@@ -94,8 +90,6 @@ class CoreSettingsGroupCacheTests(TestCase):
             CoreSettings.get_system_settings()
 
         self.assertNotIn(cache_key, cached_sets)
-        # Writer left DB at True; a later read may refill, but not with a
-        # skipped stale set over a newer disable. Flip DB and confirm.
         obj = CoreSettings.objects.get(key=SYSTEM_SETTINGS_KEY)
         obj.value = {"catchup_enabled": False}
         obj.save()
@@ -268,7 +262,6 @@ class CoreSettingsGroupCacheTests(TestCase):
         with patch.dict(os.environ, {"DISPATCHARR_SKIP_REDIS_CACHE": "1"}), \
              patch.object(cache, "get") as mock_get, \
              patch.object(cache, "set") as mock_set:
-            # No WARNING: intentional skip, not a connection failure.
             with self.assertNoLogs("core.models", level="WARNING"):
                 self.assertFalse(CoreSettings.get_catchup_enabled())
                 self.assertIs(
@@ -380,7 +373,6 @@ class DefaultUserAgentCacheTests(TestCase):
         with patch("version.__version__", "9.9.9"), self.assertLogs(
             "core.models", level="WARNING"
         ) as logs:
-            # Stale id remains in stream settings; missing row uses fallback.
             self.assertEqual(
                 CoreSettings.get_default_user_agent(), "Dispatcharr/9.9.9"
             )
@@ -388,7 +380,6 @@ class DefaultUserAgentCacheTests(TestCase):
             any("not found" in message for message in logs.output),
             logs.output,
         )
-        # Id is still the deleted one (settings not rewritten).
         self.assertEqual(
             str(CoreSettings.get_default_user_agent_id()), str(ua_id)
         )
@@ -967,7 +958,6 @@ class GetHostAndPortTrustedProxyTests(SimpleTestCase):
             )
             host, port = get_host_and_port(request)
             self.assertEqual(host, "dispatch.local")
-            # Bare Host means scheme default; listen port must not leak in.
             self.assertIsNone(port)
             uri = build_absolute_uri_with_port(request, "/output/m3u")
             self.assertEqual(uri, "http://dispatch.local/output/m3u")

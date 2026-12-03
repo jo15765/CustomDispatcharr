@@ -53,7 +53,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # Stream fields
         migrations.AddField(
             model_name="stream",
             name="is_catchup",
@@ -71,7 +70,6 @@ class Migration(migrations.Migration):
                 help_text="Number of days of catch-up archive available (tv_archive_duration)",
             ),
         ),
-        # Channel fields
         migrations.AddField(
             model_name="channel",
             name="is_catchup",
@@ -89,7 +87,6 @@ class Migration(migrations.Migration):
                 help_text="Max catch-up archive days across all streams on this channel",
             ),
         ),
-        # Backfill existing data
         migrations.RunPython(
             backfill_stream_catchup,
             reverse_code=migrations.RunPython.noop,

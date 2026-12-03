@@ -8,7 +8,6 @@ import {
 } from '../UsersTableUtils';
 import { USER_LEVELS } from '../../../constants';
 
-// ── Factory ─────────────────────────────────────────────────────────────────
 const makeUser = (overrides = {}) => ({
   id: 1,
   username: 'testuser',
@@ -22,8 +21,6 @@ const makeUser = (overrides = {}) => ({
 });
 
 const usernames = (users) => users.map((u) => u.username);
-
-// ══════════════════════════════════════════════════════════════════════════════
 
 describe('getUserFullName', () => {
   it('joins first and last name', () => {
@@ -97,8 +94,7 @@ describe('getSortedUsers', () => {
   });
 
   it('sorts user_level numerically by privilege, not by label', () => {
-    // Numeric order is Streamer (0), Standard (1), Admin (10). Alphabetical
-    // by label would be Admin, Standard User, Streamer.
+
     const levels = [
       makeUser({ id: 1, username: 'admin', user_level: USER_LEVELS.ADMIN }),
       makeUser({
@@ -251,7 +247,6 @@ describe('getFilteredUsers', () => {
   });
 });
 
-// ── buildUserXcUrls ─────────────────────────────────────────────────────────
 describe('buildUserXcUrls', () => {
   const origin = `${window.location.protocol}//${window.location.host}`;
 

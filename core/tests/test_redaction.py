@@ -38,7 +38,6 @@ class RedactTextTests(SimpleTestCase):
         self.assertIn("password=[password]", epg)
 
     def test_masks_type_less_xtream_urls(self):
-        # The live shape M3U playlists list: host/user/pass/<id>, no type segment.
         for line, masked in (
             (
                 "connecting to http://host/joe/s3cret/900.ts",
@@ -62,7 +61,6 @@ class RedactTextTests(SimpleTestCase):
             ),
         ):
             self.assertEqual(redact_text(line), masked, line)
-        # A bare path is ambiguous with REST routes, and /api/ is never a stream.
         for line in ("GET /joe/notacred/900.ts", "fetch http://host.tld/api/channels/5"):
             self.assertEqual(redact_text(line), line, line)
 
@@ -85,7 +83,6 @@ class RedactTextTests(SimpleTestCase):
         )
 
     def test_masks_scheme_less_path_credentials(self):
-        # request.get_full_path() / access-log URIs have no scheme://host.
         out = redact_text("GET /live/joe/s3cret/500.ts")
         self.assertNotIn("s3cret", out)
         self.assertNotIn("/joe/", out)
@@ -147,7 +144,6 @@ class RedactTextTests(SimpleTestCase):
         self.assertIn("'xc_password': '[xc_password]'", out)
 
     def test_does_not_mask_substring_lookalike_assignments(self):
-        # No delimiter before the keyword - must not trigger masking.
         for text in (
             "compass=NW",
             "bypass=true",
@@ -170,7 +166,6 @@ class RedactTextTests(SimpleTestCase):
         self.assertIn("'password': '[password]'", out)
 
     def test_masks_dict_values_holding_the_other_quote(self):
-        # repr() switches to double quotes for a value with an apostrophe.
         for line, masked in (
             ("{'password': \"it's\"}", "{'password': \"[password]\"}"),
             ("{'password': 'a\"b'}", "{'password': '[password]'}"),
@@ -231,7 +226,7 @@ class RedactTextTests(SimpleTestCase):
         self.assertNotIn("sk-livesecret", out)
         self.assertIn("'Authorization': '[authorization]'", out)
         self.assertIn("'X-Api-Key': '[x-api-key]'", out)
-        self.assertIn("application/json", out)  # non-sensitive header kept
+        self.assertIn("application/json", out)
 
     def test_masks_bearer_token_free_text(self):
         self.assertEqual(redact_text("token=abc123def"), "token=[token]")
@@ -241,13 +236,12 @@ class RedactTextTests(SimpleTestCase):
             "GET http://cdn.tld/x.m3u8?token=t1&Signature=sIg9aBc&sig=short"
         )
         self.assertNotIn("sIg9aBc", out)
-        self.assertIn("cdn.tld", out)  # not an XC endpoint - host survives
+        self.assertIn("cdn.tld", out)
         self.assertIn("token=[token]", out)
         self.assertIn("Signature=[signature]", out)
         self.assertIn("sig=[sig]", out)
 
     def test_masks_authorization_bearer_free_text(self):
-        # The token after the auth scheme word must be masked with it.
         for line in (
             "Authorization: Bearer abcXYZ123SEKRET",
             "Outgoing request Authorization: Bearer eyJ.a.b to upstream",
@@ -267,10 +261,8 @@ class RedactTextTests(SimpleTestCase):
             redact_text("server_url=https://portal.example"),
             "server_url=[server_url]",
         )
-        # Values the URL battery already masked keep their informative shape.
         line = "Transformed URL: https://[provider_host]/live/[username]/[password]/1.ts"
         self.assertEqual(redact_text(line), line)
-        # Masked userinfo alone still leaves the host, so the whole value goes.
         self.assertEqual(
             redact_text("url=http://joe:s3cret@portal.example/x"), "url=[url]"
         )
@@ -434,11 +426,9 @@ class TriggerScanTests(SimpleTestCase):
                     masked += self.assert_gate_agrees(
                         f"2026-08-18 01:00:00,100 INFO apps.m3u.tasks {body}"
                     )
-        # Agreement on lines nothing masks would prove nothing.
         self.assertGreater(masked, total * 0.9)
 
     def test_every_key_alone_opens_the_word_gate(self):
-        # The value holds no gate word, so only the key can open the gate.
         total = masked = 0
         for key in self.KEYS:
             for prefix in self.PREFIXES:
@@ -449,15 +439,12 @@ class TriggerScanTests(SimpleTestCase):
                         f"2026-08-18 01:00:00,100 INFO apps.m3u.tasks {body}"
                     )
         self.assertGreater(masked, total * 0.9)
-        # IGNORECASE folds these non-ASCII letters onto ASCII ones.
         for body in (
             "pa\u017f\u017fword=hunter2", "to\u212aen=hunter2", "GET /l\u0131ve/a/b/1.ts"
         ):
             self.assertTrue(self.assert_gate_agrees(body), body)
 
     def test_failure_prose_reaches_the_battery(self):
-        # These carry no key, no scheme and no stream path: the trigger scan is
-        # the only thing standing between them and an unmasked hostname.
         for body in (
             "Failed to resolve 'portal.example'",
             "could not resolve hostname 'portal.example'",
@@ -471,7 +458,6 @@ class TriggerScanTests(SimpleTestCase):
                 ),
                 body,
             )
-            # Bare, as redact_text() is also called on strings that are not log lines.
             self.assertTrue(self.assert_gate_agrees(body), body)
 
     def test_url_and_stream_path_shapes_reach_the_battery(self):
@@ -491,7 +477,6 @@ class TriggerScanTests(SimpleTestCase):
             )
 
     def test_mixed_case_stream_paths_reach_the_battery_bare(self):
-        # No ':' or '=' here: only the word check stands between these and the battery.
         for body in (
             "GET /LIVE/portaluser/portalpass/1.ts",
             "GET /TimeShift/portaluser/portalpass/1.ts",

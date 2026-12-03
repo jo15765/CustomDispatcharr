@@ -19,10 +19,9 @@ import sys
 import os
 from apps.proxy.config import HLSConfig as Config
 
-# Global state management
-manifest_buffer = None  # Stores current manifest content
-segment_buffers = {}   # Maps sequence numbers to segment data
-buffer_lock = threading.Lock()  # Synchronizes access to buffers
+manifest_buffer = None
+segment_buffers = {}
+buffer_lock = threading.Lock()
 
 class StreamBuffer:
     """
@@ -39,7 +38,7 @@ class StreamBuffer:
     """
     
     def __init__(self):
-        self.buffer: Dict[int, bytes] = {}  # Maps sequence numbers to segment data
+        self.buffer: Dict[int, bytes] = {}
         self.lock: threading.Lock = threading.Lock()
 
     def __getitem__(self, key: int) -> Optional[bytes]:
@@ -49,10 +48,8 @@ class StreamBuffer:
     def __setitem__(self, key: int, value: bytes):
         """Store segment data by sequence number"""
         self.buffer[key] = value
-        # Cleanup old segments if we exceed MAX_SEGMENTS
         if len(self.buffer) > Config.MAX_SEGMENTS:
             keys = sorted(self.buffer.keys())
-            # Keep the most recent MAX_SEGMENTS
             to_remove = keys[:-Config.MAX_SEGMENTS]
             for k in to_remove:
                 del self.buffer[k]
@@ -75,7 +72,7 @@ class ClientManager:
     """Manages client connections and activity tracking"""
     
     def __init__(self):
-        self.last_activity = {}  # Maps client IPs to last activity timestamp
+        self.last_activity = {}
         self.lock = threading.Lock()
         
     def record_activity(self, client_ip: str):
@@ -132,50 +129,43 @@ class StreamManager:
         - Buffer state management
     """
     def __init__(self, initial_url: str, channel_id: str, user_agent: Optional[str] = None):
-        # Stream state
         self.current_url = initial_url
         self.channel_id = channel_id
         self.user_agent = user_agent or Config.DEFAULT_USER_AGENT
         self.running = True
         self.switching_stream = False
         
-        # Sequence tracking
         self.next_sequence = 0
         self.highest_sequence = 0
         self.buffered_sequences = set()
         self.downloaded_sources = {}
         self.segment_durations = {}
         
-        # Source tracking
         self.current_source = None
         self.source_changes = set()
         self.stream_switch_count = 0
         
-        # Threading
         self.fetcher = None
         self.fetch_thread = None
         self.url_changed = threading.Event()
         
-        # Add manifest info
-        self.target_duration = 10.0  # Default, will be updated from manifest
-        self.manifest_version = 3    # Default, will be updated from manifest
+        self.target_duration = 10.0
+        self.manifest_version = 3
         
         self.cleanup_thread = None
-        self.cleanup_running = False  # New flag to control cleanup thread
-        self.cleanup_enabled = False  # New flag to control when cleanup starts
-        self.initialization_time = time.time()  # Add initialization timestamp
+        self.cleanup_running = False
+        self.cleanup_enabled = False
+        self.initialization_time = time.time()
         self.first_client_connected = False
-        self.cleanup_started = False  # New flag to track cleanup state
+        self.cleanup_started = False
 
-        # Add client manager reference
         self.client_manager = None
-        self.proxy_server = None  # Reference to proxy server for cleanup
+        self.proxy_server = None
         self.cleanup_thread = None
         self.cleanup_interval = Config.CLIENT_CLEANUP_INTERVAL
         
         logging.info(f"Initialized stream manager for channel {channel_id}")
 
-        # Buffer state tracking
         self.buffer_ready = threading.Event()
         self.buffered_duration = 0.0
         self.initial_buffering = True
@@ -202,21 +192,17 @@ class StreamManager:
                 self.switching_stream = True
                 self.current_url = new_url
                 
-                # Continue sequence numbering from last sequence
                 if self.buffered_sequences:
                     self.next_sequence = max(self.buffered_sequences) + 1
                 
-                # Mark discontinuity at next sequence
                 self.source_changes.add(self.next_sequence)
                 
                 logging.info(f"Stream switch - next sequence will start at {self.next_sequence}")
                 
-                # Clear state but maintain sequence numbers
                 self.downloaded_sources.clear()
                 self.segment_durations.clear()
                 self.current_source = None
                 
-                # Signal thread to switch URL
                 self.url_changed.set()
                 
             return True
@@ -245,14 +231,12 @@ class StreamManager:
         while (seq in self.buffered_sequences):
             seq += 1
         
-        # Track source changes for discontinuity markers
         source_prefix = source_id.split('_')[0]
         if not self.switching_stream and self.current_source and self.current_source != source_prefix:
             self.source_changes.add(seq)
             logging.debug(f"Source change detected at sequence {seq}")
         self.current_source = source_prefix
             
-        # Update tracking
         self.downloaded_sources[source_id] = seq
         self.buffered_sequences.add(seq)
         self.next_sequence = seq + 1
@@ -268,7 +252,7 @@ class StreamManager:
                 fetch_stream(fetcher, self.url_changed, self.next_sequence)
             except Exception as e:
                 logging.error(f"Stream error: {e}")
-                time.sleep(5)  # Wait before retry
+                time.sleep(5)
             
             self.url_changed.clear()
 
@@ -279,7 +263,7 @@ class StreamManager:
             self.fetch_thread = threading.Thread(
                 target=self._fetch_loop,
                 name="StreamFetcher",
-                daemon=True  # Thread will exit when main program does
+                daemon=True
             )
             self.fetch_thread.start()
             logging.info("Stream manager started")
@@ -302,7 +286,6 @@ class StreamManager:
     def start_cleanup_thread(self):
         """Start background thread for client activity monitoring"""
         def cleanup_loop():
-            # Wait for initial connection window
             start_time = time.time()
             while self.cleanup_running and (time.time() - start_time) < Config.INITIAL_CONNECTION_WINDOW:
                 if self.first_client_connected:
@@ -314,7 +297,6 @@ class StreamManager:
                 self.proxy_server.stop_channel(self.channel_id)
                 return
                 
-            # Normal client activity monitoring
             while self.cleanup_running and self.running:
                 try:
                     timeout = self.target_duration * Config.CLIENT_TIMEOUT_FACTOR
@@ -362,29 +344,25 @@ class StreamFetcher:
         self.stream_url = manager.current_url
         self.session = requests.Session()
         
-        # Configure session headers
         self.session.headers.update({
             'User-Agent': manager.user_agent,
             'Connection': 'keep-alive'
         })
         
-        # Set up connection pooling
         adapter = requests.adapters.HTTPAdapter(
-            pool_connections=2,    # Number of connection pools
-            pool_maxsize=4,       # Connections per pool
-            max_retries=3,        # Auto-retry failed requests
-            pool_block=False      # Don't block when pool is full
+            pool_connections=2,
+            pool_maxsize=4,
+            max_retries=3,
+            pool_block=False
         )
         
-        # Apply adapter to both HTTP and HTTPS
         self.session.mount('http://', adapter)
         self.session.mount('https://', adapter)
         
-        # Request optimization
         self.last_request_time = 0
-        self.min_request_interval = 0.05  # Minimum time between requests
-        self.last_host = None            # Cache last successful host
-        self.redirect_cache = {}         # Cache redirect responses
+        self.min_request_interval = 0.05
+        self.last_host = None
+        self.redirect_cache = {}
         self.redirect_cache_limit = 1000
         
     def cleanup_redirect_cache(self):
@@ -437,14 +415,13 @@ class StreamFetcher:
             time.sleep(wait_time)
             
         try:
-            # Use cached redirect if available
             if url in self.redirect_cache:
                 logging.debug(f"Using cached redirect for {url}")
                 final_url = self.redirect_cache[url]
                 response = self.session.get(final_url, timeout=10)
             else:
                 response = self.session.get(url, allow_redirects=True, timeout=10)
-                if response.history:  # Cache redirects
+                if response.history:
                     logging.debug(f"Caching redirect for {url} -> {response.url}")
                     self.redirect_cache[url] = response.url
                     
@@ -458,7 +435,6 @@ class StreamFetcher:
         except Exception as e:
             logging.error(f"Download error: {e}")
             if self.last_host and not url.startswith(self.last_host):
-                # Use urljoin to handle path resolution
                 new_url = urljoin(self.last_host + '/', url.split('://')[-1].split('/', 1)[-1])
                 logging.debug(f"Retrying with last host: {new_url}")
                 return self.download(new_url)
@@ -469,24 +445,21 @@ class StreamFetcher:
         retry_delay = 1
         max_retry_delay = 8
         last_manifest_time = 0
-        downloaded_segments = set()  # Track downloaded segment URIs
+        downloaded_segments = set()
 
         while self.manager.running:
             try:
                 current_time = time.time()
                 
-                # Check manifest update timing
                 if last_manifest_time:
                     time_since_last = current_time - last_manifest_time
                     if time_since_last < (self.manager.target_duration * 0.5):
                         time.sleep(self.manager.target_duration * 0.5 - time_since_last)
                         continue
 
-                # Get manifest data
                 manifest_data, final_url = self.download(self.manager.current_url)
                 manifest = m3u8.loads(manifest_data.decode())
                 
-                # Update manifest info
                 if manifest.target_duration:
                     self.manager.target_duration = float(manifest.target_duration)
                 if manifest.version:
@@ -498,22 +471,18 @@ class StreamFetcher:
                 if self.manager.initial_buffering:
                     segments_to_fetch = []
                     current_duration = 0.0
-                    successful_downloads = 0  # Initialize counter here
+                    successful_downloads = 0
                     
-                    # Start from the end of the manifest
                     for segment in reversed(manifest.segments):
                         current_duration += float(segment.duration)
                         segments_to_fetch.append(segment)
                         
-                        # Stop when we have enough duration or hit max segments
                         if (current_duration >= Config.INITIAL_BUFFER_SECONDS or 
                             len(segments_to_fetch) >= Config.MAX_INITIAL_SEGMENTS):
                             break
                     
-                    # Reverse back to chronological order
                     segments_to_fetch.reverse()
                     
-                    # Download initial segments
                     for segment in segments_to_fetch:
                         try:
                             segment_url = urljoin(final_url, segment.uri)
@@ -533,7 +502,6 @@ class StreamFetcher:
                         except Exception as e:
                             logging.error(f"Initial segment download error: {e}")
                     
-                    # Only mark buffer ready if we got some segments
                     if successful_downloads > 0:
                         self.manager.initial_buffering = False
                         self.manager.buffer_ready.set()
@@ -541,10 +509,8 @@ class StreamFetcher:
                                    f"({self.manager.buffered_duration:.1f}s of content)")
                     continue
 
-                # Normal operation - get latest segment if we haven't already
                 latest_segment = manifest.segments[-1]
                 if (latest_segment.uri in downloaded_segments):
-                    # Wait for next manifest update
                     time.sleep(self.manager.target_duration * 0.5)
                     continue
 
@@ -552,7 +518,6 @@ class StreamFetcher:
                     segment_url = urljoin(final_url, latest_segment.uri)
                     segment_data, _ = self.download(segment_url)
                     
-                    # Try several times if segment validation fails
                     max_retries = 3
                     retry_count = 0
                     while retry_count < max_retries:
@@ -560,7 +525,7 @@ class StreamFetcher:
                         if verification.get('valid', False):
                             break
                         logging.warning(f"Invalid segment, retry {retry_count + 1}/{max_retries}: {verification.get('error')}")
-                        time.sleep(0.5)  # Short delay before retry
+                        time.sleep(0.5)
                         segment_data, _ = self.download(segment_url)
                         retry_count += 1
 
@@ -575,9 +540,8 @@ class StreamFetcher:
                                        f"duration: {latest_segment.duration}s, "
                                        f"size: {len(segment_data)})")
 
-                        # Update timing
                         last_manifest_time = time.time()
-                        retry_delay = 1  # Reset retry delay on success
+                        retry_delay = 1
                     else:
                         logging.error(f"Segment validation failed after {max_retries} retries")
 
@@ -585,7 +549,6 @@ class StreamFetcher:
                     logging.error(f"Segment download error: {e}")
                     continue
 
-                # Cleanup old segment URIs from tracking
                 if len(downloaded_segments) > 100:
                     downloaded_segments.clear()
 
@@ -611,14 +574,12 @@ def get_segment_sequence(segment_uri: str) -> Optional[int]:
     """
 
     try:
-        # Try numerical sequence (e.g., 1038_3693.ts)
         if '_' in segment_uri:
             return int(segment_uri.split('_')[-1].split('.')[0])
         return None
     except ValueError:
         return None
 
-# Update verify_segment with more thorough checks
 def verify_segment(data: bytes) -> dict:
     """
     Verify MPEG-TS segment integrity and structure.
@@ -640,30 +601,24 @@ def verify_segment(data: bytes) -> dict:
     - Transport error indicators
     """
 
-    # Check minimum size
     if len(data) < 188:
         return {'valid': False, 'error': 'Segment too short'}
         
-    # Verify segment size is multiple of packet size
     if len(data) % 188 != 0:
         return {'valid': False, 'error': 'Invalid segment size'}
     
     valid_packets = 0
     total_packets = len(data) // 188
     
-    # Scan all packets in segment
     for i in range(0, len(data), 188):
         packet = data[i:i+188]
         
-        # Check packet completeness
         if len(packet) != 188:
             return {'valid': False, 'error': 'Incomplete packet'}
             
-        # Verify sync byte
         if packet[0] != 0x47:
             return {'valid': False, 'error': f'Invalid sync byte at offset {i}'}
             
-        # Check transport error indicator
         if packet[1] & 0x80:
             return {'valid': False, 'error': 'Transport error indicator set'}
             
@@ -690,7 +645,6 @@ def fetch_stream(fetcher: StreamFetcher, stop_event: threading.Event, start_sequ
     - Handles stream switches with proper discontinuity marking
     - Maintains buffer state and segment sequence numbering
     """
-    # Remove global stream_manager reference
     retry_delay = 1
     max_retry_delay = 8
     last_segment_time = 0
@@ -702,7 +656,6 @@ def fetch_stream(fetcher: StreamFetcher, stop_event: threading.Event, start_sequ
         try:
             now = time.time()
             
-            # Only update manifest when it's time for next segment
             should_update = (
                 manifest_update_needed or 
                 not segment_duration or 
@@ -720,25 +673,21 @@ def fetch_stream(fetcher: StreamFetcher, stop_event: threading.Event, start_sequ
                     manifest_content = manifest_data.decode()
                     new_segments = {}
                     
-                    if fetcher.manager.switching_stream:  # Use fetcher.manager instead of stream_manager
-                        # Stream switch - only get latest segment
+                    if fetcher.manager.switching_stream:
                         manifest_segments = [manifest.segments[-1]]
                         seq_start = fetcher.manager.next_sequence
                         max_segments = 1
                         logging.debug(f"Processing stream switch - getting latest segment at sequence {seq_start}")
                     elif not buffer_initialized:
-                        # Initial buffer
                         manifest_segments = manifest.segments[-Config.INITIAL_SEGMENTS:]
                         seq_start = fetcher.manager.next_sequence
                         max_segments = Config.INITIAL_SEGMENTS
                         logging.debug(f"Starting initial buffer at sequence {seq_start}")
                     else:
-                        # Normal operation
                         manifest_segments = [manifest.segments[-1]]
                         seq_start = fetcher.manager.next_sequence
                         max_segments = 1
 
-                    # Map segments
                     segments_mapped = 0
                     for segment in manifest_segments:
                         if segments_mapped >= max_segments:
@@ -759,7 +708,6 @@ def fetch_stream(fetcher: StreamFetcher, stop_event: threading.Event, start_sequ
                     
                     manifest_buffer = manifest_content
 
-                # Download segments
                 for sequence_id, segment_info in new_segments.items():
                     try:
                         segment_url = f"{fetcher.last_host}{segment_info['uri']}"
@@ -776,7 +724,7 @@ def fetch_stream(fetcher: StreamFetcher, stop_event: threading.Event, start_sequ
                                 
                                 if fetcher.manager.switching_stream:
                                     fetcher.manager.switching_stream = False
-                                    stop_event.set()  # Force fetcher restart with new URL
+                                    stop_event.set()
                                     break
                                 elif not buffer_initialized and len(segment_buffers) >= Config.INITIAL_SEGMENTS:
                                     buffer_initialized = True
@@ -787,7 +735,6 @@ def fetch_stream(fetcher: StreamFetcher, stop_event: threading.Event, start_sequ
                         continue
 
             else:
-                # Short sleep to prevent CPU spinning
                 threading.Event().wait(0.1)
 
         except Exception as e:
@@ -819,7 +766,6 @@ class ProxyServer:
         self.stream_buffers[channel_id] = StreamBuffer()
         self.client_managers[channel_id] = ClientManager()
         
-        # Set up cleanup references
         self.stream_managers[channel_id].client_manager = self.client_managers[channel_id]
         self.stream_managers[channel_id].proxy_server = self
         
@@ -835,7 +781,6 @@ class ProxyServer:
         )
         self.fetch_threads[channel_id].start()
         
-        # Start cleanup monitoring
         self.stream_managers[channel_id].start_cleanup_thread()
         logging.info(f"Initialized channel {channel_id} with URL {url}")
 
@@ -844,10 +789,8 @@ class ProxyServer:
         if channel_id in self.stream_managers:
             logging.info(f"Stopping channel {channel_id}")
             try:
-                # Stop the stream manager
                 self.stream_managers[channel_id].stop()
                 
-                # Wait for fetch thread to finish
                 if channel_id in self.fetch_threads:
                     self.fetch_threads[channel_id].join(timeout=5)
                     if self.fetch_threads[channel_id].is_alive():
@@ -868,18 +811,15 @@ class ProxyServer:
         for channel_id in list(self.stream_managers.keys()):
             self.stop_channel(channel_id)
 
-    # Remove Flask-specific routing
     def _setup_routes(self) -> None:
         pass
 
-    # Update methods to return data instead of Flask Response objects
     def stream_endpoint(self, channel_id: str):
         if channel_id not in self.stream_managers:
             return 'Channel not found', 404
             
         manager = self.stream_managers[channel_id]
         
-        # Wait for initial buffer
         if not manager.buffer_ready.wait(Config.BUFFER_READY_TIMEOUT):
             logging.error(f"Timeout waiting for initial buffer for channel {channel_id}")
             return 'Initial buffer not ready', 503
@@ -891,12 +831,10 @@ class ProxyServer:
             manager = self.stream_managers[channel_id]
             buffer = self.stream_buffers[channel_id]
             
-            # Record client activity and enable cleanup
             client_ip = request.remote_addr
             manager.enable_cleanup()
             self.client_managers[channel_id].record_activity(client_ip)
             
-            # Wait for first segment with timeout
             start_time = time.time()
             while True:
                 with buffer.lock:
@@ -908,19 +846,16 @@ class ProxyServer:
                     logging.warning(f"Timeout waiting for first segment for channel {channel_id}")
                     return 'No segments available', 503
                     
-                time.sleep(0.1)  # Short sleep to prevent CPU spinning
+                time.sleep(0.1)
             
-            # Rest of manifest generation code...
             with buffer.lock:
                 max_seq = max(available)
-                # Find the first segment after any discontinuity
                 discontinuity_start = min(available)
                 for seq in available:
                     if seq in manager.source_changes:
                         discontinuity_start = seq
                         break
                 
-                # Calculate window bounds starting from discontinuity
                 if len(available) <= Config.INITIAL_SEGMENTS:
                     min_seq = discontinuity_start
                 else:
@@ -929,16 +864,13 @@ class ProxyServer:
                         max_seq - Config.WINDOW_SIZE + 1
                     )
                 
-                # Build manifest with proper tags
                 new_manifest = ['#EXTM3U']
                 new_manifest.append(f'#EXT-X-VERSION:{manager.manifest_version}')
                 new_manifest.append(f'#EXT-X-MEDIA-SEQUENCE:{min_seq}')
                 new_manifest.append(f'#EXT-X-TARGETDURATION:{int(manager.target_duration)}')
                 
-                # Filter segments within window
                 window_segments = [s for s in available if min_seq <= s <= max_seq]
                 
-                # Add segments with discontinuity handling
                 for seq in window_segments:
                     if seq in manager.source_changes:
                         new_manifest.append('#EXT-X-DISCONTINUITY')
@@ -950,7 +882,7 @@ class ProxyServer:
                 
                 manifest_content = '\n'.join(new_manifest)
                 logging.debug(f"Serving manifest with segments {min_seq}-{max_seq} (window: {len(window_segments)})")
-                return manifest_content, 200  # Return content and status code
+                return manifest_content, 200
         except ConnectionAbortedError:
             logging.debug("Client disconnected")
             return '', 499
@@ -980,7 +912,6 @@ class ProxyServer:
             return 'Channel not found', 404
             
         try:
-            # Record client activity
             client_ip = request.remote_addr
             self.client_managers[channel_id].record_activity(client_ip)
             
@@ -989,7 +920,7 @@ class ProxyServer:
             
             with buffer_lock:
                 if segment_id in buffer:
-                    return buffer[segment_id], 200  # Return content and status code
+                    return buffer[segment_id], 200
                     
             logging.warning(f"Segment {segment_id} not found for channel {channel_id}")
         except Exception as e:
@@ -1041,9 +972,7 @@ class ProxyServer:
             'url': new_url
         }, 200
 
-# Main Application Setup
 if __name__ == '__main__':
-    # Command line argument parsing
     parser = argparse.ArgumentParser(description='HLS Proxy Server with Stream Switching')
     parser.add_argument(
         '--url', '-u',
@@ -1077,7 +1006,6 @@ if __name__ == '__main__':
     )
     args = parser.parse_args()
 
-    # Configure logging
     logging.basicConfig(
         level=logging.DEBUG if args.debug else logging.INFO,
         format='%(asctime)s - %(levelname)s - %(message)s',
@@ -1085,17 +1013,14 @@ if __name__ == '__main__':
     )
     
     try:
-        # Initialize proxy server
         proxy = ProxyServer(user_agent=args.user_agent)
         
-        # Initialize channel with provided URL
         proxy.initialize_channel(args.url, args.channel)
         
         logging.info(f"Starting HLS proxy server on {args.host}:{args.port}")
         logging.info(f"Initial stream URL: {args.url}")
         logging.info(f"Channel ID: {args.channel}")
         
-        # Run Flask development server
         proxy.run(host=args.host, port=args.port)
         
     except Exception as e:

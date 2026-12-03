@@ -15,7 +15,6 @@ class UserSerializerValidationTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_username_validation_rejects_unsupported_characters(self):
-        # Use +, which Django allows but our XC-safe allow-list rejects.
         serializer = UserSerializer(
             data={
                 "username": "joe+smith",

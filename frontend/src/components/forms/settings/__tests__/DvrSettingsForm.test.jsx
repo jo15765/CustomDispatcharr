@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DvrSettingsForm from '../DvrSettingsForm';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../../store/settings.jsx', () => {
   const mock = vi.fn();
   mock.getState = vi.fn();
@@ -10,7 +9,6 @@ vi.mock('../../../../store/settings.jsx', () => {
 });
 vi.mock('../../../../store/outputProfiles.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../../utils/pages/SettingsUtils.js', () => ({
   getChangedGroupSettings: vi.fn(),
   parseGroupSettings: vi.fn(),
@@ -27,12 +25,10 @@ vi.mock('../../../../utils/forms/settings/DvrSettingsFormUtils.js', () => ({
   uploadComskipIni: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   useForm: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ title }) => <div data-testid="alert">{title}</div>,
   Button: ({ children, onClick, disabled, type, variant }) => (
@@ -114,9 +110,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import useSettingsStore from '../../../../store/settings.jsx';
 import useOutputProfilesStore from '../../../../store/outputProfiles.jsx';
 import { useForm } from '@mantine/form';
@@ -132,9 +125,6 @@ import {
   uploadComskipIni,
 } from '../../../../utils/forms/settings/DvrSettingsFormUtils.js';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────────
 const mockFormValues = {
   comskip_enabled: false,
   comskip_custom_path: '',
@@ -207,9 +197,6 @@ const setupMocks = ({
   return { formMock };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('DvrSettingsForm', () => {
   let formMock;
 
@@ -218,7 +205,6 @@ describe('DvrSettingsForm', () => {
     ({ formMock } = setupMocks());
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
   describe('rendering', () => {
     it('renders the form without crashing', async () => {
       render(<DvrSettingsForm active={true} />);
@@ -401,7 +387,6 @@ describe('DvrSettingsForm', () => {
     });
   });
 
-  // ── Initialization ─────────────────────────────────────────────────────────
   describe('initialization', () => {
     it('calls getDvrSettingsFormInitialValues on mount', async () => {
       render(<DvrSettingsForm active={true} />);
@@ -466,7 +451,6 @@ describe('DvrSettingsForm', () => {
     });
   });
 
-  // ── active prop ────────────────────────────────────────────────────────────
   describe('active prop', () => {
     it('resets saved state when active becomes false', async () => {
       vi.mocked(getChangedGroupSettings).mockReturnValue({ comskip_enabled: true });
@@ -486,7 +470,6 @@ describe('DvrSettingsForm', () => {
     });
   });
 
-  // ── Form submission ────────────────────────────────────────────────────────
   describe('form submission', () => {
     it('calls getChangedGroupSettings and saveGroupSettings on submit', async () => {
       vi.mocked(getChangedGroupSettings).mockReturnValue({ pre_offset_minutes: 5 });
@@ -541,7 +524,6 @@ describe('DvrSettingsForm', () => {
     });
   });
 
-  // ── comskip upload ─────────────────────────────────────────────────────────
   describe('comskip upload', () => {
     it('Upload button is disabled when no file is selected', async () => {
       render(<DvrSettingsForm active={true} />);

@@ -2,18 +2,15 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(() => ['default', vi.fn()]),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   useDateTimeFormat: vi.fn(() => ({
     fullDateFormat: 'MM/DD/YYYY',
@@ -59,7 +56,6 @@ vi.mock('../../../helpers', () => ({
   },
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/M3U', () => ({
   default: ({ isOpen, onClose, m3uAccount }) =>
     isOpen ? (
@@ -125,7 +121,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button data-testid="action-icon" data-color={color} onClick={onClick} disabled={disabled}>
@@ -180,9 +175,8 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
-  // Icons used by M3UsTable
+
   Filter: () => <svg data-testid="icon-filter" />,
   RefreshCcw: () => <svg data-testid="icon-refresh" />,
   RotateCcw: () => <svg data-testid="icon-rotate-ccw" />,
@@ -191,7 +185,7 @@ vi.mock('lucide-react', () => ({
   SquareMinus: () => <svg data-testid="icon-square-minus" />,
   SquarePen: () => <svg data-testid="icon-square-pen" />,
   SquarePlus: () => <svg data-testid="icon-square-plus" />,
-  // Icons required by src/config/navigation.js (pulled in via store/auth)
+
   Blocks: () => <svg />,
   ChartLine: () => <svg />,
   Database: () => <svg />,
@@ -211,7 +205,6 @@ vi.mock('lucide-react', () => ({
   Webhook: () => <svg />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import usePlaylistsStore from '../../../store/playlists';
 import useWarningsStore from '../../../store/warnings';
 import useBrowserStorage from '../../../hooks/useBrowserStorage';
@@ -220,7 +213,6 @@ import * as DateTimeUtils from '../../../utils/dateTimeUtils.js';
 import { useTable } from '../CustomTable';
 import M3UTable from '../M3UsTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makePlaylist = (overrides = {}) => ({
   id: 1,
   name: 'Test M3U',
@@ -292,10 +284,6 @@ const makeRowCtx = (playlist) => ({
   cell: { column: { id: 'actions', columnDef: {} }, getValue: vi.fn() },
 });
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('M3UTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -310,8 +298,6 @@ describe('M3UTable', () => {
     vi.mocked(M3UsTableUtils.getStatusContent).mockReturnValue({ type: 'default', label: 'Idle' });
     vi.mocked(DateTimeUtils.format).mockImplementation((val) => `formatted:${val}`);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the "M3U Accounts" heading', () => {
@@ -374,8 +360,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Add M3U ────────────────────────────────────────────────────────────────
-
   describe('Add M3U', () => {
     it('opens M3UForm with no account when "Add M3U" is clicked', () => {
       setupMocks();
@@ -402,8 +386,6 @@ describe('M3UTable', () => {
       expect(screen.getByTestId('m3u-form-account')).toHaveTextContent('New Playlist');
     });
   });
-
-  // ── Edit playlist via RowActions ───────────────────────────────────────────
 
   describe('edit playlist via RowActions', () => {
     it('opens M3UForm populated with the playlist when edit icon is clicked', () => {
@@ -437,8 +419,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── editPlaylistId (from notifications) ───────────────────────────────────
-
   describe('editPlaylistId from store', () => {
     it('auto-opens M3UForm for the matching playlist', () => {
       const playlists = [makePlaylist({ id: 42, name: 'Notification Playlist' })];
@@ -461,8 +441,6 @@ describe('M3UTable', () => {
       expect(screen.queryByTestId('m3u-form')).not.toBeInTheDocument();
     });
   });
-
-  // ── Refresh playlist ───────────────────────────────────────────────────────
 
   describe('refresh playlist', () => {
     it('calls setRefreshProgress with initializing state immediately', async () => {
@@ -542,8 +520,6 @@ describe('M3UTable', () => {
       expect(getByTestId('icon-refresh').closest('button')).not.toBeDisabled();
     });
   });
-
-  // ── Delete playlist ────────────────────────────────────────────────────────
 
   describe('delete playlist', () => {
     const openDeleteDialog = async (playlist) => {
@@ -657,8 +633,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Toggle active ──────────────────────────────────────────────────────────
-
   describe('toggle active', () => {
     const renderSwitch = (playlist) => {
       const col = getCol('is_active');
@@ -715,8 +689,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Column: Type ───────────────────────────────────────────────────────────
-
   describe('Type column', () => {
     it('renders "XC" for Xtream Codes type', () => {
       setupMocks();
@@ -736,8 +708,6 @@ describe('M3UTable', () => {
       expect(within(container).getByText('M3U')).toBeInTheDocument();
     });
   });
-
-  // ── Column: URL / File ─────────────────────────────────────────────────────
 
   describe('URL / File column', () => {
     it('renders server_url when present', () => {
@@ -767,8 +737,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Column: Status ─────────────────────────────────────────────────────────
-
   describe('Status column', () => {
     it('returns null when status value is empty', () => {
       setupMocks();
@@ -786,8 +754,6 @@ describe('M3UTable', () => {
       expect(getByText('Success')).toBeInTheDocument();
     });
   });
-
-  // ── Column: Status Message ─────────────────────────────────────────────────
 
   describe('Status Message column', () => {
     it('returns null when last_message is empty and no active progress', () => {
@@ -843,8 +809,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Column: Max Streams ────────────────────────────────────────────────────
-
   describe('Max Streams column', () => {
     const renderMaxStreams = (playlist) => {
       setupMocks({ playlists: [playlist] });
@@ -889,8 +853,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Column: Expiration ─────────────────────────────────────────────────────
-
   describe('Expiration column', () => {
     it('returns null when earliest_expiration is absent', () => {
       setupMocks();
@@ -920,8 +882,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Column: Updated ────────────────────────────────────────────────────────
-
   describe('Updated column', () => {
     it('renders "Never" when updated_at is absent', () => {
       setupMocks();
@@ -942,8 +902,6 @@ describe('M3UTable', () => {
       expect(getByText('formatted:2024-01-01T12:00:00Z')).toBeInTheDocument();
     });
   });
-
-  // ── generateStatusString content types ────────────────────────────────────
 
   describe('generateStatusString via status message column', () => {
     const renderProgressCell = (contentOverride, progressData = { progress: 50 }) => {
@@ -1016,15 +974,13 @@ describe('M3UTable', () => {
       const playlist = makePlaylist({ id: 1 });
       setupMocks({ playlists: [playlist], refreshProgress: { 1: { progress: 100 } } });
       render(<M3UTable />);
-      // progress === 100 → generateStatusString returns the string 'Idle'
+
       const result = getCol('last_message').cell({
         cell: { getValue: () => null },
         row: { original: playlist },
       });
-      // The status message cell bypasses progress when progress === 100, so
-      // generateStatusString is not called. Verify via the progress-bypass path:
-      // (this is tested via "bypasses progress UI when progress equals 100" already)
-      expect(result).toBeNull(); // last_message is null, progress=100 so falls through to null
+
+      expect(result).toBeNull();
     });
 
     it('renders content.label for default type', () => {
@@ -1082,8 +1038,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Status Message column – error / success styling ────────────────────────
-
   describe('Status Message column – error/success text', () => {
     it('renders error-styled text when status is "error"', () => {
       setupMocks();
@@ -1112,8 +1066,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Server Groups modal ────────────────────────────────────────────────────
-
   describe('Server Groups modal', () => {
     it('renders the "Server Groups" button', () => {
       setupMocks();
@@ -1137,8 +1089,6 @@ describe('M3UTable', () => {
     });
   });
 
-  // ── Max Streams column – inactive profiles excluded ────────────────────────
-
   describe('Max Streams column – profile filtering', () => {
     const renderMaxStreams = (playlist) => {
       setupMocks({ playlists: [playlist] });
@@ -1147,7 +1097,7 @@ describe('M3UTable', () => {
     };
 
     it('excludes inactive profiles from the sum', () => {
-      // Need 2+ active profiles to trigger the sum branch; inactive ones must be ignored
+
       const playlist = makePlaylist({
         profiles: [
           { name: 'A1', max_streams: 3, is_active: true },
@@ -1156,7 +1106,7 @@ describe('M3UTable', () => {
         ],
       });
       const { getByText } = render(renderMaxStreams(playlist));
-      // 3 + 5 = 8, not 3 + 5 + 100 = 108
+
       expect(getByText('8')).toBeInTheDocument();
     });
 
@@ -1169,8 +1119,6 @@ describe('M3UTable', () => {
       expect(getByText('7')).toBeInTheDocument();
     });
   });
-
-  // ── Expiration column – bold label when daysLeft ≤ 7 ──────────────────────
 
   describe('Expiration column – bold label', () => {
     it('renders with bold weight (600) when daysLeft is 7 or less', () => {
@@ -1188,7 +1136,7 @@ describe('M3UTable', () => {
         })
       );
       const el = getByText('5d left');
-      // The Text mock passes `fw` as data-fw
+
       expect(el).toHaveAttribute('data-fw', '600');
     });
 
@@ -1227,8 +1175,6 @@ describe('M3UTable', () => {
       );
     });
   });
-
-  // ── Table structure (useTable options) ────────────────────────────────────
 
   describe('table structure', () => {
     it('passes enablePagination: false to useTable', () => {
@@ -1287,8 +1233,6 @@ describe('M3UTable', () => {
       expect(actionsCol.size).toBe(100);
     });
   });
-
-  // ── Type filter ─────────────────────────────────────────────────────────────
 
   describe('type filter', () => {
     const playlists = [

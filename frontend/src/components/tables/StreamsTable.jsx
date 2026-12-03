@@ -144,7 +144,7 @@ export const StreamRowActions = ({
       row.original.stream_hash
     );
     handleWatchStream(row.original.stream_hash, row.original.name);
-  }, [row.original, handleWatchStream]); // Add proper dependencies to ensure correct stream
+  }, [row.original, handleWatchStream]);
 
   const iconSize =
     tableSize == 'default' ? 'sm' : tableSize == 'compact' ? 'xs' : 'md';
@@ -238,9 +238,6 @@ const StreamsTable = ({ onReady }) => {
   const hasFetchedChannelGroups = useRef(false);
   const tableScrollRef = useRef(null);
 
-  /**
-   * useState
-   */
   const [stream, setStream] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [groupOptions, setGroupOptions] = useState([]);
@@ -249,31 +246,28 @@ const StreamsTable = ({ onReady }) => {
 
   const [paginationString, setPaginationString] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const fetchVersionRef = useRef(0); // Track fetch version to prevent stale updates
-  const lastFetchParamsRef = useRef(null); // Track last fetch params to prevent duplicate requests
-  const fetchInProgressRef = useRef(false); // Track if a fetch is currently in progress
+  const fetchVersionRef = useRef(0);
+  const lastFetchParamsRef = useRef(null);
+  const fetchInProgressRef = useRef(false);
   const streamsExistRef = useRef(false);
   const existenceRequestRef = useRef(null);
-  const lastIdsParamsRef = useRef(null); // De-dupe StrictMode double-fire of the IDs fetch
-  const lastFilterOptionsParamsRef = useRef(null); // De-dupe StrictMode double-fire of the filter-options fetch
+  const lastIdsParamsRef = useRef(null);
+  const lastFilterOptionsParamsRef = useRef(null);
 
-  // Channel creation modal state (bulk)
   const [channelNumberingModalOpen, setChannelNumberingModalOpen] =
     useState(false);
-  const [numberingMode, setNumberingMode] = useState('provider'); // 'provider', 'auto', 'highest', or 'custom'
+  const [numberingMode, setNumberingMode] = useState('provider');
   const [customStartNumber, setCustomStartNumber] = useState(1);
   const [rememberChoice, setRememberChoice] = useState(false);
   const [bulkSelectedProfileIds, setBulkSelectedProfileIds] = useState([]);
 
-  // Channel creation modal state (single)
   const [singleChannelModalOpen, setSingleChannelModalOpen] = useState(false);
-  const [singleChannelMode, setSingleChannelMode] = useState('provider'); // 'provider', 'auto', 'highest', or 'specific'
+  const [singleChannelMode, setSingleChannelMode] = useState('provider');
   const [specificChannelNumber, setSpecificChannelNumber] = useState(1);
   const [rememberSingleChoice, setRememberSingleChoice] = useState(false);
   const [currentStreamForChannel, setCurrentStreamForChannel] = useState(null);
   const [singleSelectedProfileIds, setSingleSelectedProfileIds] = useState([]);
 
-  // Confirmation dialog state
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [streamToDelete, setStreamToDelete] = useState(null);
@@ -322,13 +316,9 @@ const StreamsTable = ({ onReady }) => {
       observer?.disconnect();
       scrollContainer.style.removeProperty('overflow-x');
     };
-    // Re-bind when the scroll container mounts with table content. The observer
-    // itself handles size changes during column resize.
+
   }, [hasStreams]);
 
-  // Column visibility - persisted to localStorage
-  // Default visible: name, group, m3u
-  // Default hidden: tvg_id, stats
   const DEFAULT_COLUMN_VISIBILITY = {
     actions: true,
     select: true,
@@ -341,17 +331,14 @@ const StreamsTable = ({ onReady }) => {
 
   const [storedColumnVisibility, setStoredColumnVisibility] = useBrowserStorage(
     'streams-table-column-visibility',
-    null // Use null as default to detect fresh install
+    null
   );
 
-  // Merge defaults with stored values, ensuring all columns have values
-  // - Fresh install (null): use defaults
-  // - Existing users: merge settings with defaults for any new columns
   const columnVisibility = useMemo(() => {
     if (!storedColumnVisibility || typeof storedColumnVisibility !== 'object') {
       return DEFAULT_COLUMN_VISIBILITY;
     }
-    // Merge: start with defaults, overlay stored values only for keys that exist in defaults
+
     const merged = { ...DEFAULT_COLUMN_VISIBILITY };
     for (const key of Object.keys(DEFAULT_COLUMN_VISIBILITY)) {
       if (
@@ -398,7 +385,7 @@ const StreamsTable = ({ onReady }) => {
   };
 
   const debouncedFilters = useDebounce(filters, 500, () => {
-    // Reset to first page whenever filters change to avoid "Invalid page" errors
+
     setPagination({
       ...pagination,
       pageIndex: 0,
@@ -407,14 +394,10 @@ const StreamsTable = ({ onReady }) => {
 
   const navigate = useNavigate();
 
-  /**
-   * Stores
-   */
   const playlists = usePlaylistsStore((s) => s.playlists);
   const fetchPlaylists = usePlaylistsStore((s) => s.fetchPlaylists);
   const playlistsLoading = usePlaylistsStore((s) => s.isLoading);
 
-  // Get direct access to channel groups without depending on other data
   const fetchChannelGroups = useChannelsStore((s) => s.fetchChannelGroups);
   const channelGroups = useChannelsStore((s) => s.channelGroups);
 
@@ -455,7 +438,6 @@ const StreamsTable = ({ onReady }) => {
     (s) => s.setSelectedStreamIds
   );
 
-  // Warnings store for "remember choice" functionality
   const suppressWarning = useWarningsStore((s) => s.suppressWarning);
   const isWarningSuppressed = useWarningsStore((s) => s.isWarningSuppressed);
 
@@ -464,9 +446,6 @@ const StreamsTable = ({ onReady }) => {
     e.preventDefault();
   };
 
-  /**
-   * useMemo
-   */
   const columns = useMemo(
     () => [
       {
@@ -629,7 +608,7 @@ const StreamsTable = ({ onReady }) => {
         },
       },
       {
-        // Reserve space for the header reset action after the final data column.
+
         id: 'spacer',
         size: 28,
         minSize: 28,
@@ -639,14 +618,10 @@ const StreamsTable = ({ onReady }) => {
         cell: () => null,
       },
     ],
-    // Column sizing is managed by TanStack after initialization.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [channelGroups, playlists, lastResizableColumnId]
   );
 
-  /**
-   * Functions
-   */
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
     setFilters((prev) => ({
@@ -690,14 +665,10 @@ const StreamsTable = ({ onReady }) => {
     }));
   };
 
-  // Build a URLSearchParams object containing only the filter portion of the
-  // query. Page-rows fetches add page/page_size/ordering on top of this.
   const buildFilterParams = useCallback(() => {
     return getFilterParams(debouncedFilters);
   }, [debouncedFilters]);
 
-  // Fetch the visible page of stream rows. Depends on pagination, sorting,
-  // and filters.
   const fetchPageData = useCallback(
     async ({ showLoader = true } = {}) => {
       const params = buildFilterParams();
@@ -705,7 +676,6 @@ const StreamsTable = ({ onReady }) => {
 
       const paramsString = params.toString();
 
-      // Skip if same fetch is already in progress (prevents StrictMode double-fetch)
       if (
         fetchInProgressRef.current &&
         lastFetchParamsRef.current === paramsString
@@ -760,19 +730,16 @@ const StreamsTable = ({ onReady }) => {
     [pagination, sorting, buildFilterParams, onReady]
   );
 
-  // Bulk creation: create channels from selected streams asynchronously
   const createChannelsFromStreams = async () => {
     if (selectedStreamIds.length === 0) return;
 
-    // Set default profile selection based on current profile filter
     const defaultProfileIds =
       selectedProfileId === '0' ? ['all'] : [selectedProfileId];
     setBulkSelectedProfileIds(defaultProfileIds);
 
-    // Check if user has suppressed the channel numbering dialog
     const actionKey = 'channel-numbering-choice';
     if (isWarningSuppressed(actionKey)) {
-      // Use the remembered settings or default to 'provider' mode
+
       const savedMode =
         localStorage.getItem('channel-numbering-mode') || 'provider';
       const savedStartNumber =
@@ -827,7 +794,6 @@ const StreamsTable = ({ onReady }) => {
     await createChannelsFromStreams();
   };
 
-  // Separate function to actually execute the channel creation
   const executeChannelCreation = async (
     startingChannelNumberValue,
     profileIds = null
@@ -838,7 +804,6 @@ const StreamsTable = ({ onReady }) => {
         selectedProfileId
       );
 
-      // Use the async API for all bulk operations
       const response = await createChannelsFromStreamsAsync(
         selectedStreamIds,
         channelProfileIds,
@@ -849,19 +814,16 @@ const StreamsTable = ({ onReady }) => {
         `Bulk creation task started: ${response.task_id} for ${response.stream_count} streams`
       );
 
-      // Clear selection since the task has started
       setSelectedStreamIds([]);
 
-      // Note: This is a background task, so the update happens on WebSocket completion
     } catch (error) {
       console.error('Error starting bulk channel creation:', error);
-      // Error notifications will be handled by WebSocket
+
     }
   };
 
-  // Handle confirming the channel numbering modal
   const handleChannelNumberingConfirm = async () => {
-    // Save the choice if user wants to remember it
+
     if (rememberChoice) {
       suppressWarning('channel-numbering-choice');
       localStorage.setItem('channel-numbering-mode', numberingMode);
@@ -873,7 +835,6 @@ const StreamsTable = ({ onReady }) => {
       }
     }
 
-    // Convert mode to API value
     const startingChannelNumberValue = getChannelNumberValue(
       numberingMode,
       customStartNumber
@@ -896,13 +857,12 @@ const StreamsTable = ({ onReady }) => {
   };
 
   const handleDeleteStream = async (id) => {
-    // Get stream details for the confirmation dialog
+
     const streamObj = data.find((s) => s.id === id);
     setStreamToDelete(streamObj);
     setDeleteTarget(id);
     setIsBulkDelete(false);
 
-    // Skip warning if it's been suppressed
     if (isWarningSuppressed('delete-stream')) {
       return executeDeleteStream(id);
     }
@@ -915,7 +875,7 @@ const StreamsTable = ({ onReady }) => {
     setIsLoading(true);
     try {
       await deleteStream(id);
-      // Clear the selection for the deleted stream
+
       setSelectedStreamIds([]);
       table.setSelectedTableIds([]);
     } finally {
@@ -929,7 +889,6 @@ const StreamsTable = ({ onReady }) => {
     setIsBulkDelete(true);
     setStreamToDelete(null);
 
-    // Skip warning if it's been suppressed
     if (isWarningSuppressed('delete-streams')) {
       return executeDeleteStreams();
     }
@@ -962,17 +921,15 @@ const StreamsTable = ({ onReady }) => {
     }
   };
 
-  // Single channel creation functions
   const handleCreateChannelFromStream = async (stream) => {
-    // Set default profile selection based on current profile filter
+
     const defaultProfileIds =
       selectedProfileId === '0' ? ['all'] : [selectedProfileId];
     setSingleSelectedProfileIds(defaultProfileIds);
 
-    // Check if user has suppressed the single channel numbering dialog
     const actionKey = 'single-channel-numbering-choice';
     if (isWarningSuppressed(actionKey)) {
-      // Use the remembered settings or default to 'provider' mode
+
       const savedMode =
         localStorage.getItem('single-channel-numbering-mode') || 'provider';
       const savedChannelNumber =
@@ -989,13 +946,12 @@ const StreamsTable = ({ onReady }) => {
         defaultProfileIds
       );
     } else {
-      // Show the modal to let user choose
+
       setCurrentStreamForChannel(stream);
       setSingleChannelModalOpen(true);
     }
   };
 
-  // Separate function to actually execute single channel creation
   const executeSingleChannelCreation = async (
     stream,
     channelNumber = null,
@@ -1014,9 +970,8 @@ const StreamsTable = ({ onReady }) => {
     await requeryChannels();
   };
 
-  // Handle confirming the single channel numbering modal
   const handleSingleChannelNumberingConfirm = async () => {
-    // Save the choice if user wants to remember it
+
     if (rememberSingleChoice) {
       suppressWarning('single-channel-numbering-choice');
       localStorage.setItem('single-channel-numbering-mode', singleChannelMode);
@@ -1028,7 +983,6 @@ const StreamsTable = ({ onReady }) => {
       }
     }
 
-    // Convert mode to API value
     const channelNumberValue = getChannelNumberValue(
       singleChannelMode,
       specificChannelNumber
@@ -1047,7 +1001,7 @@ const StreamsTable = ({ onReady }) => {
   };
 
   const handleAddStreamsToChannel = async () => {
-    // Look up full stream objects from the current page data
+
     const selectedIdSet = new Set(selectedStreamIds);
     const newStreams = data.filter((s) => selectedIdSet.has(s.id));
     await addStreamsToChannel(
@@ -1102,7 +1056,7 @@ const StreamsTable = ({ onReady }) => {
           },
         ]);
       } else {
-        // Reset to default sort (name ascending) instead of clearing
+
         setSorting([{ id: 'name', desc: false }]);
       }
     } else {
@@ -1334,9 +1288,6 @@ const StreamsTable = ({ onReady }) => {
     },
   });
 
-  /**
-   * useEffects
-   */
   useEffect(() => {
     let cancelled = false;
     if (!existenceRequestRef.current) {
@@ -1358,7 +1309,6 @@ const StreamsTable = ({ onReady }) => {
     };
   }, []);
 
-  // Mutation-triggered requeries update the table store directly.
   useEffect(() => {
     if (totalCount !== previousTotalCount.current && totalCount > 0) {
       streamsExistRef.current = true;
@@ -1368,13 +1318,10 @@ const StreamsTable = ({ onReady }) => {
   }, [totalCount]);
 
   useEffect(() => {
-    // Load page rows independently, don't wait for logos or other data
+
     fetchPageData();
   }, [fetchPageData]);
 
-  // The full ID list and filter options only depend on filters, not pagination
-  // or sort order, so they get their own effects to avoid refetching on every
-  // page change or sort toggle.
   useEffect(() => {
     const params = buildFilterParams();
     const paramsString = params.toString();
@@ -1427,11 +1374,10 @@ const StreamsTable = ({ onReady }) => {
     };
   }, [buildFilterParams]);
 
-  // Refetch page rows when video player closes to update stream stats
   const prevVideoVisible = useRef(false);
   useEffect(() => {
     if (prevVideoVisible.current && !videoIsVisible) {
-      // Video was closed, refetch to get updated stream stats
+
       fetchPageData({ showLoader: false });
     }
     prevVideoVisible.current = videoIsVisible;
@@ -1485,9 +1431,8 @@ const StreamsTable = ({ onReady }) => {
     setPaginationString(`${startItem} to ${endItem} of ${totalCount}`);
   }, [pagination.pageIndex, pagination.pageSize, totalCount]);
 
-  // Clear dependent filters if selected values are no longer in filtered options
   useEffect(() => {
-    // Clear group filter if the selected groups are no longer available
+
     if (filters.channel_group) {
       const selectedGroups = filters.channel_group.split(',').filter(Boolean);
       const stillValid = selectedGroups.filter((group) =>
@@ -1502,7 +1447,6 @@ const StreamsTable = ({ onReady }) => {
       }
     }
 
-    // Clear M3U filter if the selected M3Us are no longer available
     if (filters.m3u_account) {
       const selectedIds = filters.m3u_account.split(',').filter(Boolean);
       const availableIds = m3uOptions.map((opt) => opt.value);
@@ -1551,7 +1495,7 @@ const StreamsTable = ({ onReady }) => {
           backgroundColor: '#27272A',
         }}
       >
-        {/* Top toolbar with Remove, Assign, Auto-match, and Add buttons */}
+        {}
         <Flex
           justify="space-between"
           align="center"
@@ -1789,7 +1733,7 @@ const StreamsTable = ({ onReady }) => {
                 <Title order={3} style={{ color: '#d4d4d8' }}>
                   Getting started
                 </Title>
-                <Text size="sm" color="dimmed">
+                <Text size="sm" c="dimmed">
                   In order to get started, add your M3U or start <br />
                   adding custom streams.
                 </Text>
@@ -1898,7 +1842,7 @@ const StreamsTable = ({ onReady }) => {
         onClose={closeStreamForm}
       />
 
-      {/* Bulk Channel Creation Modal */}
+      {}
       <CreateChannelModal
         opened={channelNumberingModalOpen}
         onClose={() => setChannelNumberingModalOpen(false)}
@@ -1916,7 +1860,7 @@ const StreamsTable = ({ onReady }) => {
         channelProfiles={channelProfiles ? Object.values(channelProfiles) : []}
       />
 
-      {/* Single Channel Creation Modal */}
+      {}
       <CreateChannelModal
         opened={singleChannelModalOpen}
         onClose={() => setSingleChannelModalOpen(false)}

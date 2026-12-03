@@ -48,7 +48,6 @@ def get_client_identifier(request):
     client_ip = get_client_ip(request) or "unknown"
     user_agent = request.META.get("HTTP_USER_AGENT", "unknown")
 
-    # Create a hash for a shorter cache key
     client_str = f"{client_ip}:{user_agent}"
     client_id_hash = hashlib.md5(client_str.encode()).hexdigest()[:12]
 
@@ -102,7 +101,6 @@ def _direct_m3u_provider_url(streams, allowed_m3u_profiles):
 def m3u_endpoint(request, profile_name=None, user=None):
     logger.debug("m3u_endpoint called: method=%s, profile=%s", request.method, profile_name)
     if not network_access_allowed(request, "M3U_EPG"):
-        # Log blocked M3U download
         from core.utils import log_system_event
         client_ip = get_client_ip(request) or "unknown"
         user_agent = request.META.get('HTTP_USER_AGENT', 'unknown')
@@ -115,7 +113,6 @@ def m3u_endpoint(request, profile_name=None, user=None):
         )
         return JsonResponse({"error": "Forbidden"}, status=403)
 
-    # Handle HEAD requests efficiently without generating content
     if request.method == "HEAD":
         logger.debug("Handling HEAD request for M3U")
         response = HttpResponse(content_type="audio/x-mpegurl")
@@ -127,7 +124,6 @@ def m3u_endpoint(request, profile_name=None, user=None):
 def epg_endpoint(request, profile_name=None, user=None):
     logger.debug("epg_endpoint called: method=%s, profile=%s", request.method, profile_name)
     if not network_access_allowed(request, "M3U_EPG"):
-        # Log blocked EPG download
         from core.utils import log_system_event
         client_ip = get_client_ip(request) or "unknown"
         user_agent = request.META.get('HTTP_USER_AGENT', 'unknown')
@@ -140,7 +136,6 @@ def epg_endpoint(request, profile_name=None, user=None):
         )
         return JsonResponse({"error": "Forbidden"}, status=403)
 
-    # Handle HEAD requests efficiently without generating content
     if request.method == "HEAD":
         logger.debug("Handling HEAD request for EPG")
         response = HttpResponse(content_type="application/xml")
@@ -158,14 +153,12 @@ def generate_m3u(request, profile_name=None, user=None):
     The stream URL points to the live TS proxy (``/proxy/ts/stream/``).
     Supports both GET and POST methods for compatibility with IPTVSmarters.
     """
-    # Check if this is a POST request and the body is not empty (which we don't want to allow)
     logger.debug("Generating M3U for profile: %s, user: %s, method: %s", profile_name, user.username if user else "Anonymous", request.method)
 
     if request.method == "POST" and request.body:
         if request.body.decode() != '{}':
             return HttpResponseForbidden("POST requests with body are not allowed.")
 
-    # Check cache for recent identical request (helps with double-GET from browsers)
     from django.core.cache import cache
 
     request_origin = build_absolute_uri_with_port(request, "")
@@ -203,9 +196,6 @@ def generate_m3u(request, profile_name=None, user=None):
         else:
             base_qs = Channel.objects.select_related('channel_group', 'logo')
 
-    # Resolve effective (override | provider) values at SQL level so ordering,
-    # naming, and logo resolution honor user overrides. `exclude(hidden_from_output=True)`
-    # is the consumer-facing hide guarantee.
     from apps.channels.managers import with_effective_values
     channels = (
         with_effective_values(base_qs, select_related_fks=True)
@@ -213,30 +203,19 @@ def generate_m3u(request, profile_name=None, user=None):
         .order_by("effective_channel_number")
     )
 
-    # Check if the request wants to use direct logo URLs instead of cache
     use_cached_logos = request.GET.get('cachedlogos', 'true').lower() != 'false'
 
-    # Output profile ID to append to proxy stream URLs (triggers pre-delivery transcode)
     output_profile_id = request.GET.get('output_profile')
 
-    # Output format to append to proxy stream URLs (native ?output_format= or XC-style ?output=)
     output_format_param = request.GET.get('output_format') or request.GET.get('output')
 
-    # Get the source to use for tvg-id value
-    # Options: 'channel_number' (default), 'tvg_id', 'gracenote'
     tvg_id_source = request.GET.get('tvg_id_source', 'channel_number').lower()
 
-    # Build EPG URL with query parameters if needed
-    # Check if this is an XC API request (has username/password in GET params and user is authenticated)
     xc_username = request.GET.get('username')
     xc_password = request.GET.get('password')
     is_xc_request = user is not None and xc_username and xc_password
     _base_url = request_origin
 
-    # Raw provider URLs (`direct=true`) are for trusted/local use.
-    # Non-XC /output/m3u: always allowed (IP-locked self-host surface).
-    # XC playlists: only admins (user_level >= 10). Streamers must keep
-    # /live/... URLs so provider credentials never appear in their lineup.
     want_direct = request.GET.get('direct', 'false').lower() == 'true'
     use_direct_urls = want_direct and (
         not is_xc_request
@@ -248,7 +227,6 @@ def generate_m3u(request, profile_name=None, user=None):
 
         allowed_m3u_profiles = get_allowed_m3u_profiles(user)
 
-    # Prefetch streams only when direct URLs are requested (avoids N+1 per channel)
     if use_direct_urls:
         channels = channels.prefetch_related(
             Prefetch(
@@ -260,9 +238,7 @@ def generate_m3u(request, profile_name=None, user=None):
         )
 
     if is_xc_request:
-        # This is an XC API request - use XC-style EPG URL
         epg_url = f"{_base_url}/xmltv.php?username={xc_username}&password={xc_password}"
-        # Build the query-string suffix for stream URLs once - it's the same for every channel
         xc_qs = {}
         if output_profile_id:
             xc_qs['output_profile'] = output_profile_id
@@ -270,18 +246,15 @@ def generate_m3u(request, profile_name=None, user=None):
             xc_qs['output_format'] = output_format_param
         xc_qs_suffix = f"?{urlencode(xc_qs)}" if xc_qs else ""
     else:
-        # Pre-compute proxy query-string suffix (same for every channel in this request)
         proxy_qs = {}
         if output_profile_id:
             proxy_qs['output_profile'] = output_profile_id
         if output_format_param:
             proxy_qs['output_format'] = output_format_param
         proxy_qs_suffix = f"?{urlencode(proxy_qs)}" if proxy_qs else ""
-        # Regular request - use standard EPG endpoint
         epg_path = reverse('output:epg_endpoint', args=[profile_name]) if profile_name else reverse('output:epg_endpoint')
         epg_base_url = f"{_base_url}{epg_path}"
 
-        # Optionally preserve certain query parameters
         preserved_params = ['tvg_id_source', 'cachedlogos', 'days', 'prev_days']
         query_params = {k: v for k, v in request.GET.items() if k in preserved_params}
         if query_params:
@@ -289,11 +262,6 @@ def generate_m3u(request, profile_name=None, user=None):
         else:
             epg_url = epg_base_url
 
-    # Add x-tvg-url and url-tvg attribute for EPG URL. catchup-timezone is the
-    # IANA zone Dispatcharr's timeshift endpoints expect for wall-clock
-    # placeholders (same as player_api server_info.timezone). Only on the XC
-    # /live/ playlist: direct provider URLs use the provider's own local time,
-    # and plain /proxy/ts/stream output does not advertise catch-up.
     catchup_allowed = is_catchup_enabled(user=user)
     catchup_header_attrs = ""
     if catchup_allowed and is_xc_request and not use_direct_urls:
@@ -303,8 +271,6 @@ def generate_m3u(request, profile_name=None, user=None):
         f"{catchup_header_attrs}\n"
     ]
 
-    # Host/port/scheme are constant per request; precompute URL prefixes once.
-    # XC without direct has no proxy fallback; admin XC+direct may fall back.
     _stream_url_prefix = (
         None
         if is_xc_request and not use_direct_urls
@@ -315,8 +281,6 @@ def generate_m3u(request, profile_name=None, user=None):
     _logo_url_prefix = _base_url + _logo_prefix_raw + "/"
     _logo_url_suffix = "/" + _logo_suffix_raw
 
-    # XC playlist: catchup="default" + catchup-source. Direct: catchup="xc".
-    # Plain proxy has no catch-up entry point.
     _catchup_source_prefix = None
     _catchup_source_suffix = "&utc={utc}&duration={duration:60}"
     if catchup_allowed and is_xc_request and not use_direct_urls:
@@ -325,7 +289,6 @@ def generate_m3u(request, profile_name=None, user=None):
             f"{_base_url}/streaming/timeshift.php?{_catchup_qs}&stream="
         )
 
-    # Start building M3U content
     channel_count = 0
     for channel in channels:
         direct_provider_url = None
@@ -335,9 +298,6 @@ def generate_m3u(request, profile_name=None, user=None):
             direct_provider_url, direct_stream_is_catchup, direct_stream_catchup_days = (
                 _direct_m3u_provider_url(channel.streams.all(), allowed_m3u_profiles)
             )
-            # Allowlisted users only get channels they can actually open with a
-            # permitted provider profile. Unrestricted direct keeps the old
-            # first-stream / proxy-fallback behavior when no URL is resolved.
             if allowed_m3u_profiles is not None and not direct_provider_url:
                 continue
 
@@ -353,13 +313,11 @@ def generate_m3u(request, profile_name=None, user=None):
 
         formatted_channel_number = format_channel_number(effective_number)
 
-        # Determine the tvg-id based on the selected source
         if tvg_id_source == 'tvg_id' and effective_tvg_id_val:
             tvg_id = effective_tvg_id_val
         elif tvg_id_source == 'gracenote' and effective_tvc_guide:
             tvg_id = effective_tvc_guide
         else:
-            # Default to channel number (original behavior)
             tvg_id = str(formatted_channel_number) if formatted_channel_number != "" else str(channel.id)
 
         tvg_name = effective_name
@@ -369,24 +327,18 @@ def generate_m3u(request, profile_name=None, user=None):
             if use_cached_logos:
                 tvg_logo = f"{_logo_url_prefix}{effective_logo.id}{_logo_url_suffix}"
             else:
-                # Try to find direct logo URL from channel's streams
                 direct_logo = effective_logo.url if effective_logo.url.startswith(('http://', 'https://')) else None
-                # If direct logo found, use it; otherwise fall back to cached version
                 if direct_logo:
                     tvg_logo = direct_logo
                 else:
                     tvg_logo = f"{_logo_url_prefix}{effective_logo.id}{_logo_url_suffix}"
 
-        # create possible gracenote id insertion
         tvc_guide_stationid = ""
         if effective_tvc_guide:
             tvc_guide_stationid = (
                 f'tvc-guide-stationid="{effective_tvc_guide}" '
             )
 
-        # Match the tag to the URL emitted below: stream flags for a direct
-        # provider URL, channel rollup for /live/ (same as XC tv_archive),
-        # nothing for the proxy fallback.
         catchup_attrs = ""
         if catchup_allowed:
             catchup_days = 0
@@ -398,8 +350,6 @@ def generate_m3u(request, profile_name=None, user=None):
             if catchup_days > 0 and use_direct_urls:
                 catchup_attrs = f'catchup="xc" catchup-days="{catchup_days}" '
             elif catchup_days > 0 and _catchup_source_prefix is not None:
-                # Wall-clock placeholders are local; {utc} is epoch seconds (UTC).
-                # Param is utc= so players that set ?utc=<epoch> themselves still match.
                 catchup_source = (
                     f"{_catchup_source_prefix}{channel.id}{_catchup_source_suffix}"
                 )
@@ -415,11 +365,9 @@ def generate_m3u(request, profile_name=None, user=None):
             f'tvg-chno="{formatted_channel_number}" {radio_attr}{tvc_guide_stationid}{catchup_attrs}group-title="{group_title}",{effective_name}\n'
         )
 
-        # Determine the stream URL based on request type
         if use_direct_urls:
             if direct_provider_url:
                 stream_url = direct_provider_url
-                # Restore VLC-style @ for multicast UDP
                 if stream_url.startswith("udp://") and "udp://@" not in stream_url:
                     try:
                         if ip_address(urlparse(stream_url).hostname).is_multicast:
@@ -427,22 +375,18 @@ def generate_m3u(request, profile_name=None, user=None):
                     except ValueError:
                         pass
             else:
-                # Fall back to proxy URL if no direct URL available
                 stream_url = f"{_stream_url_prefix}{channel.uuid}"
         elif is_xc_request:
             stream_url = f"{_base_url}/live/{xc_username}/{xc_password}/{channel.id}{xc_qs_suffix}"
         else:
-            # Standard behavior - use proxy URL
             stream_url = f"{_stream_url_prefix}{channel.uuid}{proxy_qs_suffix}"
 
         m3u_lines.append(extinf_line + stream_url + "\n")
 
     m3u_content = "".join(m3u_lines)
 
-    # Cache the generated content for 2 seconds to handle double-GET requests
     cache.set(content_cache_key, m3u_content, 2)
 
-    # Log system event for M3U download (with deduplication based on client)
     client_id, client_ip, user_agent = get_client_identifier(request)
     event_cache_key = f"m3u_download:{user.username if user else 'anonymous'}:{profile_name or 'all'}:{client_id}"
     if not cache.get(event_cache_key):
@@ -454,7 +398,7 @@ def generate_m3u(request, profile_name=None, user=None):
             client_ip=client_ip,
             user_agent=user_agent,
         )
-        cache.set(event_cache_key, True, 2)  # Prevent duplicate events for 2 seconds
+        cache.set(event_cache_key, True, 2)
 
     response = HttpResponse(m3u_content, content_type="audio/x-mpegurl")
     response["Content-Disposition"] = 'attachment; filename="channels.m3u"'
@@ -472,7 +416,6 @@ def _build_xc_server_info(request, hostname, port):
     XC clients use ``server_info.timezone`` to interpret EPG start/end strings.
     Provider-local conversion happens in the timeshift proxy at request time.
     """
-    # datetime.timezone.utc, not ZoneInfo("UTC"); avoids mis-set Docker /etc/timezone.
     return {
         "url": hostname,
         "server_protocol": request.scheme,
@@ -588,8 +531,6 @@ def xc_player_api(request, full=False):
     elif action == "get_vod_info":
         return JsonResponse(xc_get_vod_info(request, user, request.GET.get("vod_id")), safe=False)
     else:
-        # For any other action (including get_account_info or unknown actions),
-        # return server_info/account_info to match provider behavior
         return JsonResponse(xc_get_info(request, user), safe=False)
 
 
@@ -623,9 +564,6 @@ def xc_get_live_categories(user):
 
     response = []
 
-    # Rank categories by the minimum EFFECTIVE channel number across their
-    # visible (not hidden_from_output) channels so overridden numbers drive the
-    # ordering, not the underlying provider values.
     effective_min = Min(
         Coalesce("channels__override__channel_number", "channels__channel_number")
     )
@@ -686,15 +624,11 @@ def _xc_live_streams_setup(request, user, category_id):
             )[0].id
         return _default_group_id
 
-    # Build collision-free integer channel number mapping.
-    # Channels with integer effective numbers are assigned immediately; those with
-    # fractional numbers are deferred until all integers are known, then assigned
-    # the nearest available integer to avoid collisions.
     channel_num_map = {}
     used_numbers = set()
-    float_channels = []  # (channel.id, effective_num) for deferred resolution
+    float_channels = []
 
-    for channel in channels:  # evaluates and caches the queryset
+    for channel in channels:
         effective_num = channel.effective_channel_number
         if effective_num is None:
             float_channels.append((channel.id, None))
@@ -715,8 +649,6 @@ def _xc_live_streams_setup(request, user, category_id):
         channel_num_map[channel_id] = candidate
         used_numbers.add(candidate)
 
-    # Precompute base URL and logo path template once for the entire response
-    # to avoid calling reverse() + build_absolute_uri_with_port() per channel.
     _base_url = build_absolute_uri_with_port(request, "")
     _sample_logo_path = reverse("api:channels:logo-cache", args=[0])
     _logo_prefix_raw, _, _logo_suffix_raw = _sample_logo_path.partition("/0/")
@@ -834,11 +766,6 @@ def xc_get_epg(request, user, short=False):
 
     prefetch_streams_for_stream_named_sources([channel])
 
-    # Calculate the collision-free integer channel number for this channel
-    # This must match the logic in xc_get_live_streams to ensure consistency.
-    # The category channels must be filtered by the channel's EFFECTIVE group
-    # (an override can move a channel into a different group), then annotated
-    # so the comparison runs on effective numbers.
     effective_group = channel.effective_channel_group_obj
     category_channels = (
         with_effective_values(
@@ -851,7 +778,6 @@ def xc_get_epg(request, user, short=False):
     channel_num_map = {}
     used_numbers = set()
 
-    # First pass: assign integers for channels that already have integer effective numbers
     for ch in category_channels:
         effective_num = ch.effective_channel_number
         if effective_num is not None and effective_num == int(effective_num):
@@ -859,7 +785,6 @@ def xc_get_epg(request, user, short=False):
             channel_num_map[ch.id] = num
             used_numbers.add(num)
 
-    # Second pass: assign integers for channels with float effective numbers
     for ch in category_channels:
         effective_num = ch.effective_channel_number
         if effective_num is not None and effective_num != int(effective_num):
@@ -869,7 +794,6 @@ def xc_get_epg(request, user, short=False):
             channel_num_map[ch.id] = candidate
             used_numbers.add(candidate)
 
-    # Get the mapped integer for this specific channel
     channel_num_int = channel_num_map.get(
         channel.id,
         int(channel.effective_channel_number) if channel.effective_channel_number is not None else 0,
@@ -880,8 +804,6 @@ def xc_get_epg(request, user, short=False):
     num_days, prev_days = window.forward_days, window.prev_days
     now = django_timezone.now()
 
-    # The resolved window is the guide. Catch-up advertising and has_archive
-    # still follow the channel archive.
     catchup_allowed = is_catchup_enabled(user=user)
     channel_is_catchup = getattr(channel, "is_catchup", False)
     _channel_catchup_days = getattr(channel, "catchup_days", 0) or 0
@@ -892,12 +814,10 @@ def xc_get_epg(request, user, short=False):
     effective_epg_data = channel.effective_epg_data_obj
     effective_name = channel.effective_name
 
-    # Short EPG: current/upcoming only, stop after `limit` programmes (XC default 4).
     dummy_lookback = now if short else lookback_cutoff
     dummy_max_programs = limit if short else None
 
     if effective_epg_data:
-        # Check if this is a dummy EPG that generates on-demand
         if effective_epg_data.epg_source and effective_epg_data.epg_source.source_type == 'dummy':
             if not effective_epg_data.programs.exists():
                 parse_name = resolve_channel_parse_name(
@@ -915,9 +835,7 @@ def xc_get_epg(request, user, short=False):
                     max_programs=dummy_max_programs,
                 )
             else:
-                # Has stored programs, use them
                 if short:
-                    # Short EPG: current and upcoming only (never historical), limited count
                     programs = effective_epg_data.programs.filter(
                         end_time__gt=now
                     ).order_by('start_time')[:limit]
@@ -927,9 +845,7 @@ def xc_get_epg(request, user, short=False):
                         qs = qs.filter(start_time__lt=forward_cutoff)
                     programs = qs.order_by('start_time')
         else:
-            # Regular EPG with stored programs
             if short:
-                # Short EPG: current and upcoming only (never historical), limited count
                 programs = effective_epg_data.programs.filter(
                     end_time__gt=now
                 ).order_by('start_time')[:limit]
@@ -939,7 +855,6 @@ def xc_get_epg(request, user, short=False):
                     qs = qs.filter(start_time__lt=forward_cutoff)
                 programs = qs.order_by('start_time')
     else:
-        # No EPG data assigned, generate default dummy
         programs = generate_dummy_programs(
             channel_id=channel_id,
             channel_name=effective_name,
@@ -966,16 +881,11 @@ def xc_get_epg(request, user, short=False):
         start = program["start_time"] if isinstance(program, dict) else program.start_time
         end = program["end_time"] if isinstance(program, dict) else program.end_time
 
-        # For database programs, use actual ID; for generated dummy programs, create synthetic ID
         if isinstance(program, dict):
-            # Generated dummy program - create unique ID from channel + timestamp
             program_id = str(abs(hash(f"{channel_id}_{int(start.timestamp())}")))
         else:
-            # Database program - use actual ID
             program_id = str(program.id)
 
-        # epg_id refers to the EPG source/channel mapping in XC panels
-        # Use the actual EPGData ID when available, otherwise fall back to 0
         epg_id = str(effective_epg_data.id) if effective_epg_data else "0"
 
         program_output = {
@@ -1010,7 +920,6 @@ XC_MOVIE_VALUE_FIELDS = (
     'movie__id', 'movie__name', 'movie__language', 'movie__rating', 'movie__created_at',
     'movie__tmdb_id', 'movie__imdb_id', 'movie__description', 'movie__genre',
     'movie__year', 'movie__is_adult', 'movie__custom_properties', 'movie__logo_id',
-    # Lean relation-artwork extracts (see _xc_annotate_relation_artwork).
     'rel_movie_image', 'rel_backdrop',
 )
 
@@ -1019,12 +928,10 @@ XC_SERIES_VALUE_FIELDS = (
     'series__id', 'series__name', 'series__language', 'series__description', 'series__genre',
     'series__year', 'series__rating', 'series__custom_properties', 'series__logo_id',
     'series__tmdb_id', 'series__imdb_id',
-    # Lean relation-artwork extracts (see _xc_annotate_relation_artwork).
     'rel_movie_image', 'rel_backdrop',
 )
 
 
-# Same key precedence get_relation_artwork uses for a single cover/still.
 XC_RELATION_IMAGE_KEYS = ('movie_image', 'cover_big', 'stream_icon', 'cover')
 
 
@@ -1053,8 +960,6 @@ def _xc_annotate_relation_artwork(qs):
 
     def backdrop_candidates(container):
         path = KeyTransform('backdrop_path', container)
-        # Nested NullIf so an empty array is not kept by the empty-string check
-        # (Coalesce would otherwise stop on [] because [] != '').
         return [
             NullIf(
                 NullIf(path, Value([], output_field=JSONField())),
@@ -1153,10 +1058,6 @@ def _xc_fetch_priority_distinct_relations(
             .values('pk')
         )
         with transaction.atomic():
-            # Optional: disable parallel gather for this DISTINCT ON query if Docker
-            # /dev/shm pressure causes worker OOM on very large VOD libraries.
-            #with connection.cursor() as cursor:
-            #    cursor.execute("SET LOCAL max_parallel_workers_per_gather = 0")
             winning_ids = list(winning_ids_qs.values_list('pk', flat=True))
             if not winning_ids:
                 return []
@@ -1183,7 +1084,6 @@ def xc_get_vod_categories(user):
 
     response = []
 
-    # Users with VOD access get it from all active M3U accounts
     categories = VODCategory.objects.filter(
         category_type='movie',
         m3umovierelation__m3u_account__is_active=True
@@ -1209,7 +1109,6 @@ def xc_get_vod_streams(request, user, category_id=None):
     rel_filters = {"m3u_account__is_active": True}
     if category_id:
         rel_filters["category_id"] = category_id
-    # Non-admins with Hide Mature Content skip adult VODs.
     if user.user_level < 10 and (user.custom_properties or {}).get('hide_adult_content', False):
         rel_filters["movie__is_adult"] = False
 
@@ -1222,7 +1121,6 @@ def xc_get_vod_streams(request, user, category_id=None):
     )
 
     _logo_url_parts = _xc_vodlogo_url_parts(request)
-    # One reverse for the fallback-icon proxy rewrites below.
     _movie_image_parts = vod_image_url_parts(request, "movie")
 
     streams = []
@@ -1281,7 +1179,6 @@ def xc_get_series_categories(user):
 
     response = []
 
-    # Users with VOD access get series from all active M3U accounts
     categories = VODCategory.objects.filter(
         category_type='series',
         m3useriesrelation__m3u_account__is_active=True
@@ -1317,7 +1214,6 @@ def xc_get_series(request, user, category_id=None):
     )
 
     _logo_url_parts = _xc_vodlogo_url_parts(request)
-    # One reverse for all series backdrop rewrites.
     _series_image_parts = vod_image_url_parts(request, "series")
 
     series_list = []
@@ -1380,7 +1276,6 @@ def xc_get_series_info(request, user, series_id):
     if not series_id:
         raise Http404()
 
-    # Users with VOD access get series from all active M3U accounts
     filters = {"series_id": series_id, "m3u_account__is_active": True}
 
     try:
@@ -1396,33 +1291,27 @@ def xc_get_series_info(request, user, series_id):
         raise Http404()
     series = series_relation.series
 
-    # Check if we need to refresh detailed info (similar to vod api_views pattern)
     try:
         should_refresh = (
             not series_relation.last_episode_refresh or
             series_relation.last_episode_refresh < django_timezone.now() - timedelta(hours=24)
         )
 
-        # Check if detailed data has been fetched
         custom_props = series_relation.custom_properties or {}
         episodes_fetched = custom_props.get('episodes_fetched', False)
         detailed_fetched = custom_props.get('detailed_fetched', False)
 
-        # Force refresh if episodes/details have never been fetched or time interval exceeded
         if not episodes_fetched or not detailed_fetched or should_refresh:
             from apps.vod.tasks import refresh_series_episodes
             account = series_relation.m3u_account
             if account and account.is_active:
                 refresh_series_episodes(account, series, series_relation.external_series_id)
-                # Refresh objects from database after task completion
                 series.refresh_from_db()
                 series_relation.refresh_from_db()
 
     except Exception as e:
         logger.error(f"Error refreshing series data for relation {series_relation.id}: {str(e)}")
 
-    # Include episodes from any active provider for this shared Series (XC clients
-    # see a unified catalog). Prefer the highest-priority account's stream metadata.
     from apps.vod.models import Episode, M3UEpisodeRelation
 
     episodes = list(
@@ -1443,13 +1332,10 @@ def xc_get_series_info(request, user, series_id):
         'custom_properties',
         'm3u_account__priority',
     ).order_by('episode_id', '-m3u_account__priority', 'id'):
-        # First row per episode wins due to priority/id ordering.
         if rel.episode_id not in relations_by_episode_id:
             relations_by_episode_id[rel.episode_id] = rel
 
-    # Group episodes by season
     seasons = {}
-    # One reverse for all episode image rewrites in this response.
     _episode_image_parts = vod_image_url_parts(request, "episode")
     for episode in episodes:
         season_num = (
@@ -1530,7 +1416,6 @@ def xc_get_series_info(request, user, series_id):
             }
         })
 
-    # Build response using potentially refreshed data
     series_data = {
         'name': series.name,
         'description': series.description or '',
@@ -1544,7 +1429,6 @@ def xc_get_series_info(request, user, series_id):
         'backdrop_path': [],
     }
 
-    # Add detailed info from custom_properties if available
     try:
         if series.custom_properties:
             custom_data = series.custom_properties
@@ -1556,22 +1440,18 @@ def xc_get_series_info(request, user, series_id):
                 'backdrop_path': custom_data.get('backdrop_path', []),
             })
 
-        # Check relation custom_properties for detailed_info
         if series_relation.custom_properties and 'detailed_info' in series_relation.custom_properties:
             detailed_info = series_relation.custom_properties['detailed_info']
 
-            # Override with detailed_info values where available
             for key in ['name', 'description', 'year', 'genre', 'rating']:
                 if detailed_info.get(key):
                     series_data[key] = detailed_info[key]
 
-            # Handle plot vs description
             if detailed_info.get('plot'):
                 series_data['description'] = detailed_info['plot']
             elif detailed_info.get('description'):
                 series_data['description'] = detailed_info['description']
 
-            # Update additional fields from detailed info
             series_data.update({
                 'cast': detailed_info.get('cast', series_data['cast']),
                 'director': detailed_info.get('director', series_data['director']),
@@ -1653,13 +1533,11 @@ def xc_get_vod_info(request, user, vod_id):
     if not vod_id:
         raise Http404()
 
-    # Users with VOD access get it from all active M3U accounts
     filters = {"movie_id": vod_id, "m3u_account__is_active": True}
     if user.user_level < 10 and (user.custom_properties or {}).get('hide_adult_content', False):
         filters["movie__is_adult"] = False
 
     try:
-        # Order by account priority to get the best relation when multiple exist
         movie_relation = M3UMovieRelation.objects.select_related('movie', 'movie__logo').filter(**filters).order_by('-m3u_account__priority', 'id').first()
         if not movie_relation:
             raise Http404()
@@ -1667,7 +1545,6 @@ def xc_get_vod_info(request, user, vod_id):
     except (M3UMovieRelation.DoesNotExist, M3UMovieRelation.MultipleObjectsReturned):
         raise Http404()
 
-    # Initialize basic movie data first
     movie_data = {
         'name': movie.name,
         'description': movie.description or '',
@@ -1688,9 +1565,7 @@ def xc_get_vod_info(request, user, vod_id):
         'audio': {},
     }
 
-    # Duplicate the provider_info logic for detailed information
     try:
-        # Check if we need to refresh detailed info (same logic as provider_info)
         detailed_fetched = (movie_relation.custom_properties or {}).get('detailed_fetched', False)
         should_refresh = (
             not detailed_fetched or
@@ -1699,21 +1574,15 @@ def xc_get_vod_info(request, user, vod_id):
         )
 
         if should_refresh:
-            # Trigger refresh of detailed info
             from apps.vod.tasks import refresh_movie_advanced_data
             refresh_movie_advanced_data(movie_relation.id)
-            # Refresh objects from database after task completion
             movie.refresh_from_db()
             movie_relation.refresh_from_db()
 
-        # Add detailed info from custom_properties if available
         if movie.custom_properties:
             custom_data = movie.custom_properties or {}
 
-            # Extract detailed info
-            #detailed_info = custom_data.get('detailed_info', {})
             detailed_info = movie_relation.custom_properties.get('detailed_info', {})
-            # Update movie_data with detailed info
             movie_data.update({
                 'director': custom_data.get('director') or detailed_info.get('director', ''),
                 'actors': custom_data.get('actors') or detailed_info.get('actors', ''),
@@ -1727,12 +1596,10 @@ def xc_get_vod_info(request, user, vod_id):
                 'audio': detailed_info.get('audio', {}),
             })
 
-            # Override with detailed_info values where available
             for key in ['name', 'description', 'year', 'genre', 'rating', 'tmdb_id', 'imdb_id']:
                 if detailed_info.get(key):
                     movie_data[key] = detailed_info[key]
 
-            # Handle plot vs description
             if detailed_info.get('plot'):
                 movie_data['description'] = detailed_info['plot']
             elif detailed_info.get('description'):
@@ -1741,9 +1608,6 @@ def xc_get_vod_info(request, user, vod_id):
     except Exception as e:
         logger.error(f"Failed to process movie data: {e}")
 
-    # Real XC servers return the same URL for cover_big and movie_image, so both
-    # are set from a single resolved cover: winning-provider still first, synced
-    # VODLogo only when the relation/object has no proxyable image.
     movie_artwork = prefer_relation_artwork(
         movie_relation.custom_properties,
         movie.custom_properties,
@@ -1764,7 +1628,6 @@ def xc_get_vod_info(request, user, vod_id):
     else:
         movie_cover = None
 
-    # Transform API response to XtreamCodes format
     info = {
         "info": {
             "name": xc_language_suffix(movie_data.get('name', movie.name), movie.language),

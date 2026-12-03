@@ -1,4 +1,3 @@
-# connect/utils.py
 import logging
 from django.template import Template, Context
 from .models import EventSubscription, DeliveryLog, SUPPORTED_EVENTS
@@ -29,7 +28,6 @@ def trigger_event(event_name, payload):
     count = subscriptions.count()
     logger.info(f"Found {count} connect subscription(s) for event '{event_name}'")
 
-    # First, fetch all subscriptions and trigger
     for sub in subscriptions:
         integration = sub.integration
         if not integration.enabled:
@@ -38,9 +36,6 @@ def trigger_event(event_name, payload):
             )
             continue
 
-        # apply optional payload template (only for webhook integrations)
-        # If the rendered template is valid JSON, use that object as the payload.
-        # Otherwise, pass the rendered string as-is.
         final_payload = payload
         if integration.type == 'webhook' and sub.payload_template:
             try:
@@ -127,7 +122,6 @@ def trigger_event(event_name, payload):
             action_id,
         )
         try:
-            # Fire-and-forget; nothing consumes the result either way.
             from apps.plugins.tasks import dispatch_plugin_action_task
             plugin = pm.get_plugin(key)
             action = next(

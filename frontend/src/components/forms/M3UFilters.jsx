@@ -54,7 +54,7 @@ const RowDragHandleCell = ({ rowId }) => {
         variant="transparent"
         size="xs"
         style={{
-          cursor: 'grab', // this is enough
+          cursor: 'grab',
         }}
       >
         <GripHorizontal color="white" />
@@ -63,7 +63,6 @@ const RowDragHandleCell = ({ rowId }) => {
   );
 };
 
-// Row Component
 const DraggableRow = ({ filter, editFilter, onDelete }) => {
   const theme = useMantineTheme();
   const { transform, transition, setNodeRef, isDragging } = useSortable({
@@ -71,7 +70,7 @@ const DraggableRow = ({ filter, editFilter, onDelete }) => {
   });
 
   const style = {
-    transform: CSS.Transform.toString(transform), //let dnd-kit do its thing
+    transform: CSS.Transform.toString(transform),
     transition: transition,
     opacity: isDragging ? 0.8 : 1,
     zIndex: isDragging ? 1 : 0,
@@ -179,12 +178,10 @@ const M3UFilters = ({ playlist, isOpen, onClose }) => {
   const onDelete = async (id) => {
     if (!playlist || !playlist.id) return;
 
-    // Get profile details for the confirmation dialog
     const filterObj = playlist.filters.find((p) => p.id === id);
     setFilterToDelete(filterObj);
     setDeleteTarget(id);
 
-    // Skip warning if it's been suppressed
     if (isWarningSuppressed('delete-filter')) {
       return deleteFilter(id);
     }
@@ -227,16 +224,13 @@ const M3UFilters = ({ playlist, isOpen, onClose }) => {
 
     setFilters(newFilters);
 
-    // Recalculate and compare order
     const updatedFilters = newFilters.map((filter, index) => ({
       ...filter,
       newOrder: index,
     }));
 
-    // Filter only those whose order actually changed
     const changedFilters = updatedFilters.filter((f) => f.order !== f.newOrder);
 
-    // Send updates
     try {
       await Promise.all(
         changedFilters.map((f) =>
@@ -249,7 +243,6 @@ const M3UFilters = ({ playlist, isOpen, onClose }) => {
     }
   };
 
-  // Don't render if modal is not open, or if playlist data is invalid
   if (!isOpen || !playlist || !playlist.id) {
     return <></>;
   }

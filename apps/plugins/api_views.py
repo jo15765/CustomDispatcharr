@@ -48,9 +48,6 @@ MAX_PLUGIN_IMPORT_FILES = getattr(settings, "DISPATCHARR_PLUGIN_IMPORT_MAX_FILES
 MAX_PLUGIN_IMPORT_BYTES = getattr(settings, "DISPATCHARR_PLUGIN_IMPORT_MAX_BYTES", 200 * 1024 * 1024)
 MAX_PLUGIN_IMPORT_FILE_BYTES = getattr(settings, "DISPATCHARR_PLUGIN_IMPORT_MAX_FILE_BYTES", 200 * 1024 * 1024)
 
-# Plugin "file" settings field uploads: deliberately far below the plugin-zip-import
-# ceilings above, since this is meant for small config/cert/image files, not binaries.
-# A plugin's own declared `max_size` can only lower these, never raise them.
 PLUGIN_FILE_UPLOAD_ALLOWED_EXTENSIONS = getattr(
     settings,
     "DISPATCHARR_PLUGIN_FILE_UPLOAD_ALLOWED_EXTENSIONS",
@@ -215,7 +212,6 @@ class PluginAuthMixin:
 class PluginsListAPIView(PluginAuthMixin, APIView):
     def get(self, request):
         pm = PluginManager.get()
-        # Prefer cached registry; reload explicitly via the reload endpoint
         pm.discover_plugins(sync_db=False, use_cache=True)
         plugins = pm.list_plugins()
         for plugin in plugins:
@@ -303,7 +299,6 @@ def _install_plugin_from_zip(
             with zf.open(member, "r") as src, open(dest_path, "wb") as dst:
                 shutil.copyfileobj(src, dst)
 
-        # Single walk: find candidate plugin dirs AND logo.png simultaneously
         candidates = []
         logo_candidates_raw = []
         for dirpath, dirnames, filenames in os.walk(tmp_root):
@@ -321,7 +316,6 @@ def _install_plugin_from_zip(
         candidates.sort()
         chosen = candidates[0][2]
 
-        # Determine plugin key
         base_name = os.path.splitext(file_name)[0]
         plugin_key = os.path.basename(chosen.rstrip(os.sep))
         if chosen.rstrip(os.sep) == tmp_root.rstrip(os.sep):
@@ -332,7 +326,6 @@ def _install_plugin_from_zip(
         if install_key:
             plugin_key = install_key
 
-        # Extract logo (prefer one inside the chosen plugin dir, then shallowest)
         logo_bytes = None
         try:
             chosen_abs = os.path.abspath(chosen)
@@ -355,7 +348,6 @@ def _install_plugin_from_zip(
         should_overwrite = (allow_overwrite_key and plugin_key == allow_overwrite_key) or allow_overwrite
         if os.path.exists(final_dir):
             if should_overwrite:
-                # Atomic swap: rename old to backup, move new in, delete backup
                 backup_dir = final_dir + ".__backup__"
                 try:
                     if os.path.exists(backup_dir):
@@ -376,11 +368,9 @@ def _install_plugin_from_zip(
                                 fh.write(logo_bytes)
                         except Exception:
                             pass
-                    # Success - remove backup
                     shutil.rmtree(backup_dir, ignore_errors=True)
                     return {"success": True, "plugin_key": plugin_key}
                 except Exception as e:
-                    # Rollback: restore backup
                     logger.exception("Failed to install updated plugin; rolling back")
                     shutil.rmtree(final_dir, ignore_errors=True)
                     try:
@@ -396,7 +386,6 @@ def _install_plugin_from_zip(
                 except Exception:
                     pass
 
-        # Move plugin files into final location
         if chosen.rstrip(os.sep) == tmp_root.rstrip(os.sep):
             os.makedirs(final_dir, exist_ok=True)
             for item in os.listdir(tmp_root):
@@ -635,7 +624,6 @@ def _unmanage_dropped_slugs(repo, new_manifest_data):
     current_slugs = set(plugin_entries.keys())
 
     dropped = PluginConfig.objects.filter(source_repo=repo).exclude(slug__in=current_slugs)
-    # Keep the slug as the data directory identity after removing the repo.
     count = dropped.update(source_repo=None, deprecated=False)
     if count:
         logger.info(
@@ -643,7 +631,6 @@ def _unmanage_dropped_slugs(repo, new_manifest_data):
             count, repo.name,
         )
 
-    # Sync deprecated flag for retained managed plugins
     for cfg in PluginConfig.objects.filter(source_repo=repo, slug__in=current_slugs):
         new_deprecated = bool(plugin_entries.get(cfg.slug, {}).get("deprecated", False))
         if cfg.deprecated != new_deprecated:
@@ -657,7 +644,6 @@ class PluginImportAPIView(PluginAuthMixin, APIView):
         if not file:
             return Response({"success": False, "error": "Missing 'file' upload"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Manual imports default to non-overwrite; require explicit flag to replace existing plugins
         overwrite_flag = bool(request.data.get("overwrite"))
 
         pm = PluginManager.get()
@@ -704,7 +690,6 @@ class PluginImportAPIView(PluginAuthMixin, APIView):
 
         plugin_key = result["plugin_key"]
 
-        # Ensure DB config exists (untrusted plugins are registered without loading)
         was_managed = False
         try:
             cfg, _ = PluginConfig.objects.get_or_create(
@@ -716,7 +701,6 @@ class PluginImportAPIView(PluginAuthMixin, APIView):
                     "settings": {},
                 },
             )
-            # Manual install always breaks the managed relationship
             if cfg and cfg.source_repo_id:
                 was_managed = True
                 cfg.source_repo = None
@@ -725,7 +709,6 @@ class PluginImportAPIView(PluginAuthMixin, APIView):
         except Exception:
             cfg = None
 
-        # Reload discovery to register the plugin (trusted plugins will load)
         pm.discover_plugins(force_reload=True)
         plugin_entry = None
         try:
@@ -859,8 +842,6 @@ class PluginFieldUploadAPIView(PluginAuthMixin, APIView):
         return Response({"success": True, "path": dest_path})
 
 
-# Bounded by real reverse-proxy/uWSGI timeouts, not a design choice
-# things expected to run longer than this must be marked "async" instead.
 PLUGIN_RUN_SYNC_TIMEOUT = int(os.environ.get("DISPATCHARR_PLUGIN_RUN_SYNC_TIMEOUT_SECONDS", 55))
 
 
@@ -873,7 +854,6 @@ class PluginRunAPIView(PluginAuthMixin, APIView):
         if not action:
             return Response({"success": False, "error": "Missing 'action'"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Respect plugin enabled flag
         try:
             cfg = PluginConfig.objects.get(key=key)
             if not cfg.enabled:
@@ -910,8 +890,6 @@ class PluginRunAPIView(PluginAuthMixin, APIView):
         return Response({"success": False, "error": str(exc)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     def _response_for_result(self, result):
-        # A plugin can self-dispatch via context['dispatch_task'] and return
-        # this shape; normalize it to the same contract _dispatch_async uses.
         if isinstance(result, dict) and result.get("status") == "started" and result.get("task_id"):
             return Response({"success": True, "status": "started", "task_id": result["task_id"]})
         return Response({"success": True, "result": result})
@@ -927,11 +905,8 @@ class PluginRunAPIView(PluginAuthMixin, APIView):
 
         async_result = run_plugin_action_task.apply_async(args=[key, action, params], queue="plugins")
         try:
-            # interval=1: Celery's 0.5s default poll would otherwise hit the
-            # result backend ~100+ times over the full timeout window.
             result = async_result.get(timeout=PLUGIN_RUN_SYNC_TIMEOUT, interval=1)
         except CeleryTimeoutError:
-            # Task keeps running on the worker; this just stops waiting.
             return Response(
                 {
                     "success": False,
@@ -1005,16 +980,12 @@ class PluginEnabledAPIView(PluginAuthMixin, APIView):
                     stopping = cfg.enabled and not enabled
                     if stopping:
                         pm.suspend_schedules(cfg)
-                        # stop() is not transactional; running it under the row lock keeps a
-                        # newer enable from being stopped by this older disable.
                         try:
                             pm.stop_plugin(key, reason="disable", release_leadership=False)
                         except Exception:
                             logger.exception("Failed to stop plugin '%s' on disable", key)
-                        # stop() can create a matching schedule in this transaction.
                         pm.suspend_schedules(cfg)
                     cfg.enabled = enabled
-                    # Mark that this plugin has been enabled at least once
                     if cfg.enabled and not cfg.ever_enabled:
                         cfg.ever_enabled = True
                     if enabled and unacknowledged:
@@ -1025,8 +996,6 @@ class PluginEnabledAPIView(PluginAuthMixin, APIView):
                         "enabled", "ever_enabled", "acknowledged_capabilities", "updated_at",
                     ])
                     if stopping:
-                        # Commit disabled state and advertise the reload before making the
-                        # lease acquirable by a follower.
                         transaction.on_commit(lambda: (
                             pm._touch_reload_token(),
                             pm._release_plugin_leadership(key),
@@ -1057,9 +1026,6 @@ class PluginEnabledAPIView(PluginAuthMixin, APIView):
 
 
 class PluginLogoAPIView(APIView):
-    # Single-purpose image endpoint (no action map), so skip Accept for the whole
-    # view. That covers both FileResponse success and JSON error bodies (403/400/404);
-    # without it, Accept: image/* would 406 before either path runs.
     content_negotiation_class = IgnoreClientContentNegotiation
 
     def get_permissions(self):
@@ -1094,7 +1060,6 @@ class PluginDeleteAPIView(PluginAuthMixin, APIView):
             lp = pm.get_plugin(key)
             plugin_path = getattr(lp, "path", None)
             target_dir = plugin_path if isinstance(plugin_path, str) and plugin_path else pm.get_plugin_path(key)
-            # Safety: ensure path inside plugins_dir
             abs_plugins = os.path.abspath(plugins_dir) + os.sep
             abs_target = os.path.abspath(target_dir)
             if not abs_target.startswith(abs_plugins):
@@ -1118,9 +1083,6 @@ class PluginDeleteAPIView(PluginAuthMixin, APIView):
                         pm.stop_plugin(key, reason="delete")
                     except Exception:
                         logger.exception("Failed to stop plugin '%s' before delete", key)
-                    # Keep ownership and schedules if file removal fails. If a later
-                    # DB operation fails, that retained ownership lets deletion retry
-                    # even though the plugin files have already been removed.
                     if os.path.isdir(target_dir):
                         shutil.rmtree(target_dir)
                     pm.delete_plugin_periodic_tasks(key, path=target_dir)
@@ -1142,17 +1104,13 @@ class PluginDeleteAPIView(PluginAuthMixin, APIView):
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 )
 
-            # Reload registry
             pm.discover_plugins(force_reload=True)
             return Response({"success": True})
 
 
-# ---------------------------------------------------------------------------
-# Plugin Repo (Hub / Store) views
-# ---------------------------------------------------------------------------
 
 MANIFEST_FETCH_TIMEOUT = 15
-PLUGIN_DETAIL_CACHE_TTL = 300  # seconds
+PLUGIN_DETAIL_CACHE_TTL = 300
 
 OFFICIAL_KEY_PATH = os.path.join(
     os.path.dirname(__file__), "keys", "dispatcharr-plugins.pub"
@@ -1279,7 +1237,6 @@ def _verify_manifest_signature(manifest_obj, signature_armored, public_key_text=
     if not signature_armored:
         return None
 
-    # Determine which key material to use
     key_text = None
     if public_key_text:
         key_text = _normalize_pgp_key(public_key_text)
@@ -1306,13 +1263,10 @@ def _verify_manifest_signature(manifest_obj, signature_armored, public_key_text=
             logger.warning("GPG key import failed (rc=%d)", rc)
             return None
 
-        # Must match what the signing script produces: jq -c '.manifest'
-        # which uses compact separators, preserves key order, and appends \n.
         manifest_bytes = (
             json.dumps(manifest_obj, separators=(",", ":")) + "\n"
         ).encode("utf-8")
 
-        # Write the PGP armored signature directly to file
         sig_path = os.path.join(tmp_home, "manifest.sig")
         with open(sig_path, "w") as sf:
             sf.write(signature_armored)
@@ -1363,7 +1317,6 @@ def _fetch_manifest(url, public_key_text=None):
         resp.raise_for_status()
         body = b"".join(resp.iter_content(8192))
     data = json.loads(body)
-    # Accept both top-level {manifest: {plugins: [...]}} and {plugins: [...]}
     if "manifest" in data and "plugins" in data["manifest"]:
         signature = data.get("signature")
         verified = _verify_manifest_signature(
@@ -1393,7 +1346,6 @@ class PluginRepoListCreateAPIView(PluginAuthMixin, APIView):
         serializer = PluginRepoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         repo = serializer.save(name="")
-        # Fetch manifest and validate + save
         try:
             key_text = repo.public_key if not repo.is_official else None
             data, verified = _fetch_manifest(repo.url, public_key_text=key_text)
@@ -1487,8 +1439,6 @@ class PluginRepoPreviewAPIView(PluginAuthMixin, APIView):
             )
         except (json.JSONDecodeError, ValueError) as e:
             msg = str(e)
-            # Pass through messages from get_with_validated_redirects / _fetch_manifest
-            # as-is; only substitute the generic JSON message for actual parse errors.
             if "missing" in msg.lower() and "plugins" in msg.lower():
                 friendly = msg
             elif any(kw in msg.lower() for kw in ("non-routable", "scheme", "hostname", "resolve")):
@@ -1519,8 +1469,6 @@ class PluginRepoDetailAPIView(PluginAuthMixin, APIView):
             return Response(
                 {"error": "Repo not found"}, status=status.HTTP_404_NOT_FOUND
             )
-        # Only public_key and enabled are mutable after creation.
-        # url, is_official, name, etc. must not be changed via the API.
         ALLOWED_FIELDS = {"public_key", "enabled"}
         update_data = {k: v for k, v in request.data.items() if k in ALLOWED_FIELDS}
         serializer = PluginRepoSerializer(repo, data=update_data, partial=True)
@@ -1610,12 +1558,8 @@ class AvailablePluginsAPIView(PluginAuthMixin, APIView):
     def get(self, request):
         repos = PluginRepo.objects.filter(enabled=True)
         configs = list(PluginConfig.objects.select_related("source_repo").all())
-        # Build lookup: slug -> (version, repo_id, repo_name) for managed plugins,
-        # plus key -> version for all plugins (legacy matching)
         installed_by_slug = {}
         installed_by_key = {}
-        # Secondary dict keyed by dash-to-underscore-normalized key, for backward compat
-        # with existing DB entries that were saved before normalization was enforced.
         installed_by_key_norm = {}
         for cfg in configs:
             installed_by_key[cfg.key] = cfg.version
@@ -1627,7 +1571,6 @@ class AvailablePluginsAPIView(PluginAuthMixin, APIView):
                     "source_repo_name": cfg.source_repo.name if cfg.source_repo else None,
                     "is_prerelease": cfg.installed_version_is_prerelease,
                 }
-                # Also index by normalized slug so a dash-variant in the manifest still matches
                 norm_slug = cfg.slug.replace("-", "_")
                 if norm_slug not in installed_by_slug:
                     installed_by_slug[norm_slug] = installed_by_slug[cfg.slug]
@@ -1642,7 +1585,6 @@ class AvailablePluginsAPIView(PluginAuthMixin, APIView):
             for p in repo_plugins:
                 slug = p.get("slug", "")
                 plugin_data = {**p}
-                # Resolve relative URLs; metadata and download assets use separate bases
                 if metadata_base_url:
                     for url_field in ("manifest_url", "icon_url"):
                         val = plugin_data.get(url_field, "")
@@ -1652,21 +1594,14 @@ class AvailablePluginsAPIView(PluginAuthMixin, APIView):
                     val = plugin_data.get("latest_url", "")
                     if val and not val.startswith(("http://", "https://")):
                         plugin_data["latest_url"] = f"{download_base_url}/{val}"
-                # Fallback icon_url: if metadata_base_url is explicitly set and manifest_url
-                # is known, assume logo.png lives in the same directory as the per-plugin
-                # manifest. Guard against root_url-only manifests to preserve the GitHub fallback.
                 if not plugin_data.get("icon_url") and manifest.get("metadata_base_url") and plugin_data.get("manifest_url"):
                     manifest_dir = plugin_data["manifest_url"].rsplit("/", 1)[0]
                     plugin_data["icon_url"] = f"{manifest_dir}/logo.png"
-                # Fallback icon_url from main branch when not provided
                 if not plugin_data.get("icon_url") and registry_url:
-                    # registry_url is e.g. https://github.com/Dispatcharr/Plugins
-                    # Convert to raw.githubusercontent.com URL for the main branch
                     raw_base = registry_url.replace(
                         "https://github.com/", "https://raw.githubusercontent.com/"
                     )
                     plugin_data["icon_url"] = f"{raw_base}/refs/heads/main/plugins/{slug}/logo.png"
-                # Determine install status
                 managed = installed_by_slug.get(slug) or installed_by_slug.get(slug.replace("-", "_"))
                 sanitized_slug = _sanitize_plugin_key(slug)
                 key_match = sanitized_slug in installed_by_key or sanitized_slug in installed_by_key_norm
@@ -1774,7 +1709,6 @@ class PluginDetailManifestAPIView(PluginAuthMixin, APIView):
                 repo.public_key if not repo.is_official else None
             )
 
-            # Resolve relative URLs in versions
             repo_manifest = repo.cached_manifest or {}
             inner = repo_manifest.get("manifest", repo_manifest)
             download_base_url, _ = _resolve_manifest_base_urls(inner)
@@ -1849,7 +1783,6 @@ class PluginInstallFromRepoAPIView(PluginAuthMixin, APIView):
                 {"error": "Repo not found"}, status=status.HTTP_404_NOT_FOUND
             )
 
-        # Version compatibility check against the running Dispatcharr version
         min_version = request.data.get("min_dispatcharr_version")
         max_version = request.data.get("max_dispatcharr_version")
         if min_version or max_version:
@@ -1878,8 +1811,6 @@ class PluginInstallFromRepoAPIView(PluginAuthMixin, APIView):
         existing_config = PluginConfig.objects.filter(source_repo=repo, slug=slug).exists()
         with _plugin_mutation_lock(pm.plugins_dir):
             existing_cfg = PluginConfig.objects.filter(source_repo=repo, slug=slug).first()
-            # Download and apply as one operation so a completed delete cannot be
-            # followed by an update that recreates its managed configuration.
             if existing_config and existing_cfg is None:
                 return Response(
                     {"error": "Plugin was deleted while its update was pending"},

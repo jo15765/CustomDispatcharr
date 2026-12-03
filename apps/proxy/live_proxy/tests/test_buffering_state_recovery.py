@@ -40,7 +40,6 @@ def _make_stream_manager(redis_client, buffering_timeout=1.0, buffering_speed=1.
     sm.buffering_speed = buffering_speed
     sm.buffering_start_time = 0.0
     sm.buffering_timeout_error_stream_id = StreamManager._NO_BUFFERING_TIMEOUT_ERROR
-    # Avoid the bitrate-to-DB flush path; these tests only care about state.
     sm.current_stream_id = None
     sm._bitrate_warmup_samples = 10
     sm._smoothed_output_bitrate = None
@@ -97,7 +96,6 @@ class BufferingTimeoutFailoverStateTests(TestCase):
                     "bitrate=500.0kbits/s speed=0.5x"
                 )
 
-        # New stream is healthy; recovery must not depend on self.buffering.
         sm._parse_ffmpeg_stats(
             "frame=200 fps=30 q=28.0 size=2048kB time=00:00:06.00 "
             "bitrate=700.0kbits/s speed=1.05x"
@@ -258,8 +256,6 @@ class BufferingTimeoutStableConnectionTests(TestCase):
         mock_alts.return_value = _alternates()
         mock_info.return_value = {"error": "no URL"}
 
-        # First attempt tries every alternate. The second finds them exhausted
-        # and arms the cooldown.
         self._parse(sm, 1020.0, 1021.0)
         self.assertEqual(sm._failover_rotation_passes, 1)
         cooldown_until = sm._rotation_cooldown_until
@@ -270,7 +266,6 @@ class BufferingTimeoutStableConnectionTests(TestCase):
         mock_update.assert_not_called()
         self.assertEqual(sm._failover_rotation_passes, 1)
         self.assertEqual(sm._rotation_cooldown_until, cooldown_until)
-        # One lookup per alternate on the first line, none once the cooldown holds.
         self.assertEqual(mock_info.call_count, len(ALTERNATE_IDS))
 
     @patch.object(StreamManager, "_update_ffmpeg_stats_in_redis")
@@ -290,19 +285,15 @@ class BufferingTimeoutStableConnectionTests(TestCase):
         mock_alts.return_value = _alternates()
         mock_info.return_value = {"error": "no URL"}
 
-        # First attempt tries every alternate. The second finds them exhausted
-        # and arms the cooldown.
         self._parse(sm, 1020.0, 1021.0)
         self.assertEqual(sm._failover_rotation_passes, 1)
         cooldown_until = sm._rotation_cooldown_until
         self.assertEqual(mock_alts.call_count, 2)
 
-        # Speed recovers, then a new episode starts and times out again.
         _parse_stats_at(sm, 1021.2, line=HEALTHY_STATS_LINE)
         self.assertFalse(sm.buffering)
         self._parse(sm, 1021.4, 1023.0)
 
-        # The third attempt ran, and left the rotation state alone.
         self.assertEqual(mock_alts.call_count, 3)
         mock_update.assert_not_called()
         self.assertEqual(sm._failover_rotation_passes, 1)
@@ -319,7 +310,6 @@ class BufferingTimeoutRetryThrottleTests(TestCase):
     """
 
     def _manager(self, redis_client=None):
-        # buffering_timeout is 1s and buffering began at t=0.
         sm = _make_stream_manager(redis_client or _DictRedis())
         sm.current_stream_id = 7
         return sm
@@ -336,7 +326,6 @@ class BufferingTimeoutRetryThrottleTests(TestCase):
     def test_failed_switch_is_retried_after_one_buffering_timeout(self, mock_try, _stats):
         _parse_stats_at(self._manager(), 10.0, 10.5, 11.0, 11.5, 12.0)
 
-        # Attempts at 10.0, 11.0 and 12.0.
         self.assertEqual(mock_try.call_count, 3)
 
     @patch.object(StreamManager, "_update_ffmpeg_stats_in_redis")
@@ -363,7 +352,6 @@ class BufferingTimeoutRetryThrottleTests(TestCase):
         _parse_stats_at(sm, 10.0, 10.5)
 
         self.assertTrue(sm.buffering)
-        # The buffering clock is the true onset; the retry delay must not move it.
         self.assertEqual(sm.buffering_start_time, 0.0)
         self.assertEqual(
             redis.hashes[metadata_key][ChannelMetadataField.STATE],
@@ -388,7 +376,6 @@ class BufferingTimeoutRetryThrottleTests(TestCase):
         self.assertEqual(mock_try.call_count, 2)
         self.assertFalse(sm.buffering)
         (failover,) = [c for c in events.call_args_list if c.args[0] == "channel_failover"]
-        # Measured from the onset of buffering, not from the last failed attempt.
         self.assertEqual(failover.kwargs["duration"], 11.0)
 
     @patch.object(StreamManager, "_update_ffmpeg_stats_in_redis")
@@ -399,7 +386,6 @@ class BufferingTimeoutRetryThrottleTests(TestCase):
         _parse_stats_at(sm, 10.0)
         self.assertEqual(mock_try.call_count, 1)
 
-        # Speed recovers, a new stall begins at 10.4 and times out at 11.5.
         _parse_stats_at(sm, 10.2, line=HEALTHY_STATS_LINE)
         _parse_stats_at(sm, 10.4, 11.5)
 

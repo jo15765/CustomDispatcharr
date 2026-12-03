@@ -117,7 +117,7 @@ class FMP4TTLRefreshTests(TestCase):
 
     def test_refresh_noop_without_redis(self):
         mgr, _ = _make_fmp4_manager(None)
-        mgr._refresh_redis_ttls()  # must not raise
+        mgr._refresh_redis_ttls()
 
 
 class ProfileTTLRefreshTests(TestCase):

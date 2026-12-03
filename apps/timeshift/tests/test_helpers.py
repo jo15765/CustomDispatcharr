@@ -22,8 +22,6 @@ from apps.timeshift.helpers import (
 
 
 def _make_creds():
-    # The builders consume resolved per-profile credentials, never an account
-    # object - get_transformed_credentials() produces these in the view.
     return TimeshiftCredentials("http://example.test", "user", "pass")
 
 
@@ -101,12 +99,10 @@ class TimestampFormatTests(TestCase):
         self.assertEqual(dt, datetime(2026, 6, 23, 4, 0, 0))
 
     def test_parse_colon_dash_with_dash_seconds(self):
-        # Some XC clients use HH-MM-SS (dash throughout time).
         dt = parse_catchup_timestamp("2026-07-13:00-00-00")
         self.assertEqual(dt, datetime(2026, 7, 13, 0, 0, 0))
 
     def test_parse_colon_dash_with_mixed_seconds_separator(self):
-        # Some clients emit dash between hour/minute and colon before seconds.
         dt = parse_catchup_timestamp("2026-07-17:10-30:00")
         self.assertEqual(dt, datetime(2026, 7, 17, 10, 30, 0))
 
@@ -161,7 +157,6 @@ class TimestampFormatTests(TestCase):
         )
 
     def test_format_underscore_idempotent(self):
-        # Underscore input → underscore output (no change)
         self.assertEqual(
             format_timestamp_as_underscore("2026-05-21_12-55"),
             "2026-05-21_12-55",
@@ -215,16 +210,13 @@ class CandidateOrderingTests(TestCase):
         urls = build_timeshift_candidate_urls(self.creds, "22372", "2026-05-12:19-00", 40)
         path_indices = [i for i, u in enumerate(urls) if self._is_path_form(u)]
         query_indices = [i for i, u in enumerate(urls) if self._is_query_form(u)]
-        # Each URL is classified as exactly one form.
         self.assertEqual(len(path_indices) + len(query_indices), len(urls))
         self.assertTrue(path_indices and query_indices)
-        # The last PATH candidate still comes before the first QUERY candidate.
         self.assertLess(max(path_indices), min(query_indices))
 
     def test_first_candidate_is_path_form_with_canonical_dash_timestamp(self):
         urls = build_timeshift_candidate_urls(self.creds, "22372", "2026-05-12:19-00", 40)
         self.assertTrue(self._is_path_form(urls[0]))
-        # Canonical colon-dash timestamp, passed through unchanged.
         self.assertIn("/40/2026-05-12:19-00/22372.ts", urls[0])
 
     def test_accepts_colon_seconds_input_timestamp(self):
@@ -236,7 +228,6 @@ class CandidateOrderingTests(TestCase):
         self.assertIn("/40/2026-06-23:04:00:00/22372.ts", urls[2])
 
     def test_accepts_underscore_input_timestamp(self):
-        # Client may send the underscore shape; PATH form still leads.
         urls = build_timeshift_candidate_urls(self.creds, "22372", "2026-05-12_19-00", 40)
         self.assertTrue(self._is_path_form(urls[0]))
 
@@ -247,21 +238,18 @@ class ConvertTimestampToProviderTzTests(TestCase):
     DST-correct, and is a no-op when the zone is UTC/unknown/missing."""
 
     def test_utc_to_brussels_summer_is_plus_two(self):
-        # June → CEST (+02:00): 17:00 UTC == 19:00 Brussels (the 19h JT case).
         self.assertEqual(
             convert_timestamp_to_provider_tz("2026-06-08:17-00", "Europe/Brussels"),
             "2026-06-08:19-00",
         )
 
     def test_utc_to_brussels_winter_is_plus_one(self):
-        # January → CET (+01:00): 17:00 UTC == 18:00 Brussels (DST handled).
         self.assertEqual(
             convert_timestamp_to_provider_tz("2026-01-08:17-00", "Europe/Brussels"),
             "2026-01-08:18-00",
         )
 
     def test_day_rollover(self):
-        # 23:30 UTC + 2h (CEST) crosses midnight into the next day.
         self.assertEqual(
             convert_timestamp_to_provider_tz("2026-06-08:23-30", "Europe/Brussels"),
             "2026-06-09:01-30",
@@ -323,7 +311,6 @@ class GetProgrammeDurationTests(TestCase):
 
     def test_duration_is_programme_length_plus_buffer(self):
         from apps.timeshift.helpers import get_programme_duration
-        # 40-minute programme + 5-minute buffer.
         self.assertEqual(
             get_programme_duration(self._channel_with_programme(40), "2026-06-08:17-00"),
             45,
@@ -376,7 +363,6 @@ class ClientDurationTests(TestCase):
     def test_resolve_prefers_client_hint(self):
         from unittest.mock import MagicMock
         from apps.timeshift.helpers import resolve_catchup_duration
-        # EPG would say 120 (no programme), but a valid hint wins.
         channel = MagicMock(epg_data=None)
         self.assertEqual(
             resolve_catchup_duration(channel, "2026-06-08:17-00", client_hint="30"),

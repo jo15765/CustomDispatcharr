@@ -2,18 +2,15 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/logos', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Hook mocks ─────────────────────────────────────────────────────────────────
 vi.mock('../../../hooks/useBrowserStorage', () => ({
   readStoredJSON: (key, defaultValue) => defaultValue,
   writeStoredJSON: vi.fn(),
   default: vi.fn(),
 }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -26,7 +23,6 @@ vi.mock('../../../utils/tables/LogosTableUtils.js', () => ({
   getFilteredLogos: vi.fn(),
 }));
 
-// ── Child component mocks ──────────────────────────────────────────────────────
 vi.mock('../../forms/Logo', () => ({
   default: ({ isOpen, onClose, logo, onSuccess }) =>
     isOpen ? (
@@ -110,7 +106,6 @@ vi.mock('../CustomTable', () => ({
   useTable: vi.fn(),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled, color }) => (
     <button data-testid="action-icon" data-color={color} onClick={onClick} disabled={disabled}>
@@ -229,7 +224,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ExternalLink: () => <svg data-testid="icon-external-link" />,
   SquareMinus: () => <svg data-testid="icon-square-minus" />,
@@ -238,7 +232,6 @@ vi.mock('lucide-react', () => ({
   Trash: () => <svg data-testid="icon-trash" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useLogosStore from '../../../store/logos';
 import useWarningsStore from '../../../store/warnings';
 import useBrowserStorage from '../../../hooks/useBrowserStorage';
@@ -247,7 +240,6 @@ import * as LogosTableUtils from '../../../utils/tables/LogosTableUtils.js';
 import { useTable } from '../CustomTable';
 import LogosTable from '../LogosTable';
 
-// ── Factories ──────────────────────────────────────────────────────────────────
 const makeLogo = (overrides = {}) => ({
   id: 1,
   name: 'Test Logo',
@@ -305,7 +297,6 @@ const setupMocks = ({
   return { mockFetchAllLogos, mockUpdateLogo, mockAddLogo };
 };
 
-// ── Column helpers ─────────────────────────────────────────────────────────────
 const getActionsCell = (logo) => {
   const col = capturedTableOptions.columns.find((c) => c.id === 'actions');
   return col.cell({ row: { id: logo.id, original: logo } });
@@ -321,10 +312,6 @@ const getSelectHeader = () => {
   return col.header({ table: {} });
 };
 
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
-
 describe('LogosTable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -337,8 +324,6 @@ describe('LogosTable', () => {
     });
     window.open = vi.fn();
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the name filter input', () => {
@@ -435,8 +420,6 @@ describe('LogosTable', () => {
     });
   });
 
-  // ── Add Logo ───────────────────────────────────────────────────────────────
-
   describe('Add Logo', () => {
     it('opens logo form with no selected logo when "Add Logo" is clicked', () => {
       setupMocks();
@@ -454,8 +437,6 @@ describe('LogosTable', () => {
       expect(screen.queryByTestId('logo-form')).not.toBeInTheDocument();
     });
   });
-
-  // ── Edit Logo ──────────────────────────────────────────────────────────────
 
   describe('Edit Logo', () => {
     it('opens the logo form populated with the logo when edit action is clicked', () => {
@@ -482,8 +463,6 @@ describe('LogosTable', () => {
       expect(screen.queryByTestId('logo-form')).not.toBeInTheDocument();
     });
   });
-
-  // ── onLogoSuccess ──────────────────────────────────────────────────────────
 
   describe('onLogoSuccess', () => {
     it('calls updateLogo when result type is "update"', () => {
@@ -524,8 +503,6 @@ describe('LogosTable', () => {
       expect(mockFetchAllLogos).not.toHaveBeenCalled();
     });
   });
-
-  // ── Delete single logo ─────────────────────────────────────────────────────
 
   describe('Delete single logo', () => {
     it('opens "Delete Logo" confirmation dialog when delete action icon is clicked', () => {
@@ -662,8 +639,6 @@ describe('LogosTable', () => {
     });
   });
 
-  // ── Bulk delete ────────────────────────────────────────────────────────────
-
   describe('Bulk delete', () => {
     it('"Delete" button is disabled when no rows are selected', () => {
       setupMocks();
@@ -772,8 +747,6 @@ describe('LogosTable', () => {
     });
   });
 
-  // ── Cleanup unused ─────────────────────────────────────────────────────────
-
   describe('Cleanup unused', () => {
     const withUnused = () => ({ logos: { 1: makeLogo({ is_used: false }) } });
 
@@ -872,8 +845,6 @@ describe('LogosTable', () => {
     });
   });
 
-  // ── Name filter (debounced) ────────────────────────────────────────────────
-
   describe('name filter (debounced)', () => {
     it('reflects the typed value in the filter input immediately', () => {
       setupMocks();
@@ -920,8 +891,6 @@ describe('LogosTable', () => {
     });
   });
 
-  // ── Usage filter ───────────────────────────────────────────────────────────
-
   describe('usage filter', () => {
     it('calls getFilteredLogos with "used" when filter is changed to "Used only"', () => {
       const logos = { 1: makeLogo() };
@@ -945,8 +914,6 @@ describe('LogosTable', () => {
       expect(LogosTableUtils.getFilteredLogos).toHaveBeenCalledWith(logos, '', 'unused');
     });
   });
-
-  // ── Column cell renderers ──────────────────────────────────────────────────
 
   describe('column cell renderers', () => {
     it('renders the preview image with cache_url as src and /logo.png as fallback', () => {
@@ -1036,8 +1003,6 @@ describe('LogosTable', () => {
       expect(window.open).toHaveBeenCalledWith('http://example.com/logo.png', '_blank');
     });
   });
-
-  // ── Pagination controls ────────────────────────────────────────────────────
 
   describe('pagination controls', () => {
     it('updates pagination when page size is changed', () => {

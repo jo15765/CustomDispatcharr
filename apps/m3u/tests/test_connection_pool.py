@@ -155,7 +155,6 @@ class ExtractCredentialsTests(TestCase):
             "https://provider.example/alice/secret123/99999.ts",
             "http://host:8080/alice/secret123/42.m3u8",
             "https://provider.example/alice/secret123/99999?token=abc",
-            # M3U providers may use non-numeric ids and uncommon extensions.
             "https://provider.example/alice/secret123/channel-abc",
             "https://provider.example/alice/secret123/espn1",
             "https://provider.example/alice/secret123/99999.flv",
@@ -172,7 +171,6 @@ class ExtractCredentialsTests(TestCase):
             "https://cdn.example.com/a/b/c/12345.ts",
             "https://provider.example/live/alice/99999",
             "https://provider.example/movie/alice/99999.mkv",
-            # Empty path segments (trailing slash or "//") are not collapsed.
             "https://provider.example/alice/secret123/99999/",
             "https://provider.example/alice/secret123/99999.ts/",
             "https://provider.example/alice/secret123/",
@@ -244,7 +242,6 @@ class ShortFormServerGroupPoolTests(TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(get_credential_connection_count(profile, self.redis), 1)
 
-        # Limit is 2, so a second stream on the same login still fits.
         reserved_again, count_again, reason_again = reserve_profile_slot(
             profile, self.redis
         )
@@ -703,7 +700,6 @@ class PoolEnforcementTests(TestCase):
             self.assertFalse(reserved)
             self.assertEqual(failure_reason, "credential_full")
             self.assertEqual(get_credential_connection_count(profile, self.redis), 0)
-            # Profile-level counter must be rolled back too, not left incremented.
             self.assertEqual(
                 self.redis._data.get(profile_connections_key(profile.id), 0), 0
             )

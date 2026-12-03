@@ -21,7 +21,8 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { AutoSizer, List } from 'react-virtualized';
+import { List } from 'react-virtualized';
+import { AutoSizer } from 'react-virtualized-auto-sizer';
 import 'react-virtualized/styles.css';
 import API from '../api';
 import DownloadLogButton from '../components/DownloadLogButton';
@@ -38,7 +39,6 @@ const COLORS = {
   level: '#e4e4e7',
 };
 
-// [\s\S] because '.' drops \r.
 const RECORD_TOKENS =
   /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}(?: [+-]\d{4})?) ([A-Z]+) (\S+)( ?)([\s\S]*)$/;
 
@@ -59,22 +59,21 @@ const FIRST_PARTY = new Set([
   'proxy',
 ]);
 
-// Anything neither first-party nor a plugin is Services.
 const parseSource = (source) => {
   if (source.startsWith('apps.')) {
     const module = source.split('.')[1] || source;
-    // apps.plugins is the plugin system itself, not a third-party plugin.
+
     if (module === 'plugins') return { module: 'plugin_sys', tier: 'plugins' };
     return { module, tier: 'app' };
   }
   if (source.startsWith('plugins.'))
     return { module: source.split('.')[1] || source, tier: 'plugins' };
-  // Disk-loaded plugins import as _dispatcharr_plugin_<key>.
+
   if (source.startsWith('_dispatcharr_plugin_')) {
     const head = source.split('.')[0];
     return { module: head.slice(20) || head, tier: 'plugins' };
   }
-  // First-party DB pool code logs under a django namespace.
+
   if (source.startsWith('django.geventpool'))
     return { module: 'geventpool', tier: 'app' };
   const head = source.split('.')[0] || source;
@@ -123,7 +122,6 @@ const levelColor = (level) => {
   return severityColor(level) || COLORS.level;
 };
 
-// The bar marks what rises above the floor, not everything severe.
 const barColor = (level, minRank) => {
   const color = severityColor(level);
   if (!color) return 'transparent';
@@ -135,12 +133,10 @@ const RECORD_START =
 
 const SEARCH_DEBOUNCE_MS = 200;
 
-// Bytes hold one full response from the API; lines bound the entry overhead.
 const MAX_BUFFER_BYTES = 24 * 1024 * 1024;
 const MAX_BUFFER_LINES = 300000;
 const EMPTY_BUFFER = { entries: [], bytes: 0, truncated: false };
 
-// How close to the live edge still counts as watching it.
 const FOLLOW_SLACK_PX = 50;
 
 const LEVEL_COL_MAX = 12;
@@ -160,13 +156,10 @@ const LEVEL_OPTIONS = [
   { value: '40', label: 'Error' },
 ];
 
-// Mirrors the collector's continuation rules.
 const TRACEBACK_HEAD = 'Traceback';
 
-// Ids survive the head slice and the reversal, so React inserts only new rows.
 let nextEntryId = 0;
 
-// Returns the traceback state so the next chunk can resume inside a split one.
 const classifyLines = (lines, inTraceback = false) => {
   const entries = [];
   for (const line of lines) {
@@ -190,7 +183,6 @@ const classifyLines = (lines, inTraceback = false) => {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// A record and the continuations trailing it are kept or dropped together.
 const filterEntries = (entries, minRank, category, matcher) => {
   const out = [];
   let start = 0;
@@ -217,7 +209,6 @@ const filterEntries = (entries, minRank, category, matcher) => {
   return out;
 };
 
-// whiteSpace and textIndent inherit from the hanging block; reset them here.
 const columnStyle = (width) => ({
   display: 'inline-block',
   width: `${width}ch`,
@@ -226,7 +217,6 @@ const columnStyle = (width) => ({
   verticalAlign: 'bottom',
 });
 
-// One table per column layout and floor, so a few objects cover every row.
 const buildStyles = (stampW, levelW, moduleW, indent, minLevel) => {
   const cache = new Map();
   return {
@@ -243,7 +233,7 @@ const buildStyles = (stampW, levelW, moduleW, indent, minLevel) => {
       paddingLeft: 8,
       color: COLORS.stamp,
     },
-    // Built on first sight of a level, so an unexpected one still renders.
+
     forLevel: (level) => {
       let style = cache.get(level);
       if (!style) {
@@ -253,7 +243,7 @@ const buildStyles = (stampW, levelW, moduleW, indent, minLevel) => {
             borderLeft: `2px solid ${barColor(level, minLevel)}`,
             paddingLeft: 8,
           },
-          // Continuations start under the message column.
+
           continuation: {
             borderLeft: `2px solid ${barColor(level, minLevel)}`,
             paddingLeft: `calc(8px + ${indent}ch)`,
@@ -281,7 +271,6 @@ const byteLength = (entries) => {
   return bytes;
 };
 
-// Drops from the head until both bounds hold, paying only for what it drops.
 const trimBuffer = (entries, bytes, truncated) => {
   let drop = 0;
   while (
@@ -318,7 +307,6 @@ const buildBlocks = (entries) => {
   return blocks;
 };
 
-// One row per line; a continuation keeps its record's level for colour.
 const flattenBlocks = (blocks) => {
   const rows = [];
   for (const block of blocks) {
@@ -336,15 +324,13 @@ const flattenBlocks = (blocks) => {
   return rows;
 };
 
-// One visual line per row.
 const ROW_HEIGHT = 18;
 
-// Set on the list container; every row inherits the metrics.
 const BODY_FONT = {
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   fontSize: 12,
   lineHeight: `${ROW_HEIGHT}px`,
-  // The scroller owns the gutter, so the scrollbar stays at the panel edge.
+
   paddingInline: 'var(--mantine-spacing-sm)',
 };
 
@@ -355,7 +341,6 @@ const CLIPPED = {
   whiteSpace: 'pre',
 };
 
-// anywhere breaks unbroken tokens like URLs and SQL dumps.
 const WRAPPED = {
   flex: '1 1 auto',
   minWidth: 0,
@@ -394,7 +379,7 @@ const LogRow = React.memo(
     const textRef = useRef(null);
     const [hidden, setHidden] = useState(0);
     const cut = hidden > 0;
-    // Collapsed, a row reads widths only.
+
     useLayoutEffect(() => {
       if (expanded) {
         onMeasure(row.id, frameRef.current.offsetHeight);
@@ -477,16 +462,15 @@ const LogBody = React.memo(
   }) => {
     const listRef = useRef(null);
     const rows = useMemo(() => flattenBlocks(blocks), [blocks]);
-    // Expanded row id -> its hidden count; only these rows are ever taller.
+
     const [expanded, setExpanded] = useState(() => new Map());
     const heightsRef = useRef(new Map());
-    // Follow the live edge until the reader scrolls away or toggles a row.
+
     const [following, setFollowing] = useState(true);
     const followingRef = useRef(true);
-    // The grid opens at the top and reports it, which is not the reader moving.
+
     const reachedRef = useRef(false);
 
-    // A flipped order pins the other end, which has to be reached in turn.
     useEffect(() => {
       reachedRef.current = false;
     }, [newestFirst, name]);
@@ -496,14 +480,13 @@ const LogBody = React.memo(
       heightsRef.current.clear();
     }, [name]);
 
-    // Summed from rowHeight, not the DOM.
     const resize = useCallback(() => {
       listRef.current?.recomputeRowHeights();
       listRef.current?.measureAllRows();
     }, []);
     const resizedRef = useRef(false);
     useEffect(() => {
-      // Nothing expanded now or before: every row is ROW_HEIGHT already.
+
       if (!expanded.size && !resizedRef.current) return;
       resizedRef.current = expanded.size > 0;
       resize();
@@ -536,20 +519,19 @@ const LogBody = React.memo(
       [rows, expanded]
     );
 
-    // Newest sits at whichever end the order puts it.
     const onScroll = useCallback(
       ({ clientHeight, scrollHeight, scrollTop }) => {
-        // A list shorter than its viewport cannot say where the reader is.
+
         if (scrollHeight <= clientHeight) return;
         const next = newestFirst
           ? scrollTop <= FOLLOW_SLACK_PX
           : scrollHeight - scrollTop - clientHeight <= FOLLOW_SLACK_PX;
-        // Until the pin has landed once, a report is the list catching up.
+
         if (!reachedRef.current) {
           reachedRef.current = next;
           return;
         }
-        // A ref first: scrolling fires far more often than the answer changes.
+
         if (next === followingRef.current) return;
         followingRef.current = next;
         setFollowing(next);
@@ -563,6 +545,14 @@ const LogBody = React.memo(
           ? 0
           : rows.length - 1
         : undefined;
+
+    useEffect(() => {
+      if (pinned === undefined) return;
+      listRef.current?.scrollToRow({
+        index: pinned,
+        align: newestFirst ? 'start' : 'end',
+      });
+    }, [pinned, rows, newestFirst, expanded]);
 
     if (loading && empty) return <Loader ml="sm" />;
     if (empty && loadError) {
@@ -581,46 +571,46 @@ const LogBody = React.memo(
     if (!rows.length) return emptyState('(no records match the filters)');
 
     return (
-      <AutoSizer>
-        {({ height, width }) => (
-          <List
-            className="log-body"
-            // Every collapsed row is exactly this height.
-            estimatedRowSize={ROW_HEIGHT}
-            height={height}
-            onScroll={onScroll}
-            overscanRowCount={12}
-            ref={listRef}
-            rowCount={rows.length}
-            rowHeight={rowHeight}
-            rowRenderer={({ index, key, style }) => (
-              <div key={key} style={style}>
-                <LogRow
-                  key={rows[index].id}
-                  row={rows[index]}
-                  styles={styles}
-                  width={width}
-                  expanded={expanded.has(rows[index].id)}
-                  opened={expanded.get(rows[index].id)}
-                  onToggle={toggle}
-                  onMeasure={measure}
-                />
-              </div>
-            )}
-            scrollToAlignment={newestFirst ? 'start' : 'end'}
-            scrollToIndex={pinned}
-            style={BODY_FONT}
-            width={width}
-          />
-        )}
-      </AutoSizer>
+      <AutoSizer
+        style={{ height: '100%', width: '100%' }}
+        renderProp={({ height, width }) =>
+          height == null || width == null ? null : (
+            <List
+              className="log-body"
+              estimatedRowSize={ROW_HEIGHT}
+              height={height}
+              onScroll={onScroll}
+              overscanRowCount={12}
+              ref={listRef}
+              rowCount={rows.length}
+              rowHeight={rowHeight}
+              rowRenderer={({ index, key, style }) => (
+                <div key={key} style={style}>
+                  <LogRow
+                    key={rows[index].id}
+                    row={rows[index]}
+                    styles={styles}
+                    width={width}
+                    expanded={expanded.has(rows[index].id)}
+                    opened={expanded.get(rows[index].id)}
+                    onToggle={toggle}
+                    onMeasure={measure}
+                  />
+                </div>
+              )}
+              style={BODY_FONT}
+              width={width}
+            />
+          )
+        }
+      />
     );
   }
 );
 
 const LogFileViewPage = () => {
   const { name } = useParams();
-  // The byte total rides with the entries so trimming never rescans them.
+
   const [buffer, setBuffer] = useState(EMPTY_BUFFER);
   const entries = buffer.entries;
   const [loading, setLoading] = useState(true);
@@ -628,7 +618,7 @@ const LogFileViewPage = () => {
     'log-viewer-refresh-interval',
     0
   );
-  // A stored value outside the options would render an empty select.
+
   const refreshSeconds = REFRESH_INTERVAL_OPTIONS.some(
     (option) => option.value === String(refreshSetting)
   )
@@ -658,7 +648,7 @@ const LogFileViewPage = () => {
       ? categorySetting
       : null;
   const [search, setSearch] = useState('');
-  // The box keeps up with typing; the filter waits for a pause.
+
   const query = useDebounce(search.trim(), SEARCH_DEBOUNCE_MS);
   const matcher = useMemo(
     () => (query ? new RegExp(escapeRegExp(query), 'i') : null),
@@ -669,12 +659,11 @@ const LogFileViewPage = () => {
   const loadingRef = useRef(false);
   const failuresRef = useRef(0);
   const cursorRef = useRef(null);
-  // Overlapping loads carry the same cursor; only the newest may land.
+
   const requestRef = useRef(0);
-  // classifyLines resumes from here so a split traceback keeps its tail.
+
   const tracebackRef = useRef(false);
 
-  // Widths come from every record; the filtered set would shift on each keystroke.
   const cols = useMemo(() => {
     let stamp = 0;
     let level = 0;
@@ -687,7 +676,7 @@ const LogFileViewPage = () => {
     }
     return {
       stamp,
-      // Floored at ERROR's width so the column stays put while tailing.
+
       level: Math.min(Math.max(level, 5), LEVEL_COL_MAX),
       module: Math.min(module, MODULE_COL_MAX),
     };
@@ -695,32 +684,28 @@ const LogFileViewPage = () => {
 
   const blocks = useMemo(() => {
     const kept = filterEntries(entries, minLevel, category, matcher);
-    // Reversed as blocks, not entries, so continuations stay with their record.
+
     const built = buildBlocks(kept);
     if (newestFirst) built.reverse();
     return built;
   }, [entries, newestFirst, minLevel, category, matcher]);
 
-  // Wrapped lines and continuations hang under the message column.
   const messageIndent = cols.stamp + cols.level + cols.module + 3;
 
-  // Keyed off the primitives so the style identities survive a poll.
   const styles = useMemo(
     () =>
       buildStyles(cols.stamp, cols.level, cols.module, messageIndent, minLevel),
     [cols.stamp, cols.level, cols.module, messageIndent, minLevel]
   );
 
-  // What is held, not what either cap says: both ends can do the trimming.
   const notice = buffer.truncated
     ? `Showing the last ${formatBytes(buffer.bytes)} of the log`
     : null;
 
-  // A reset replaces the buffer; a delta is classified alone and appended.
   const applyResponse = useCallback((response) => {
     cursorRef.current = response.cursor || null;
     const lines = response.content ? response.content.split('\n') : [];
-    // The body ends on a newline, so the split leaves a trailing empty line.
+
     if (lines[lines.length - 1] === '') lines.pop();
     if (response.reset !== false) {
       const { entries: next, inTraceback } = classifyLines(lines);
@@ -753,15 +738,15 @@ const LogFileViewPage = () => {
           silent,
           cursor: cursorRef.current,
         });
-        // Superseded by a newer load that already carried this delta.
+
         if (version !== requestRef.current) return true;
-        // Silent polls resolve to undefined on failure.
+
         if (!response) return false;
         applyResponse(response);
         if (!silent) setLoadError(false);
         return true;
       } catch {
-        // getLogFile has already toasted.
+
         if (!silent) setLoadError(true);
         return false;
       } finally {
@@ -773,7 +758,7 @@ const LogFileViewPage = () => {
   );
 
   useEffect(() => {
-    // Offsets belong to one file, and a stale in-flight response must not land here.
+
     requestRef.current += 1;
     cursorRef.current = null;
     tracebackRef.current = false;
@@ -905,7 +890,7 @@ const LogFileViewPage = () => {
         </Box>
 
         <Box
-          // Without minHeight:0 a flex item will not shrink below its content.
+
           style={{ flex: '1 1 auto', overflow: 'hidden', minHeight: '0px' }}
         >
           <LogBody

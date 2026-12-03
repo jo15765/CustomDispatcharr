@@ -110,7 +110,6 @@ class ComputePlaybackPositionTests(TestCase):
         self.assertAlmostEqual(pos, 1830.0)
 
     def test_url_offset_plus_elapsed(self):
-        # Seeked to 14:19 (19 min into a 14:00 programme), stream opened 30s ago.
         pos = compute_playback_position_secs(
             "2026-07-10:14-19",
             self.EPG_START,
@@ -196,7 +195,6 @@ class ByteRangePlaybackTests(TestCase):
         self.assertEqual(anchor, "2000.0")
 
     def test_resolve_near_eof_probe_keeps_existing_position(self):
-        # Clients probe ~1.88MB from EOF for duration; must not flash to end.
         total = 8_783_238_116
         base, anchor = resolve_stats_playback_fields(
             timestamp_utc="2026-07-14:14-59",

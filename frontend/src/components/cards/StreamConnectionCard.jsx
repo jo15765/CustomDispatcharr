@@ -55,7 +55,6 @@ import {
 import useVideoStore from '../../store/useVideoStore';
 import { buildLiveStreamUrl } from '../../utils/components/FloatingVideoUtils.js';
 
-// Create a separate component for each channel card to properly handle the hook
 const StreamConnectionCard = ({
   channel,
   clients,
@@ -69,28 +68,25 @@ const StreamConnectionCard = ({
   const [availableStreams, setAvailableStreams] = useState([]);
   const [isLoadingStreams, setIsLoadingStreams] = useState(false);
   const [activeStreamId, setActiveStreamId] = useState(null);
-  const [currentM3UProfile, setCurrentM3UProfile] = useState(null); // Add state for current M3U profile
+  const [currentM3UProfile, setCurrentM3UProfile] = useState(null);
   const [data, setData] = useState([]);
   const [previewedStream, setPreviewedStream] = useState(null);
 
   const theme = useMantineTheme();
 
-  // Get M3U account data from the playlists store
   const m3uAccounts = usePlaylistsStore((s) => s.playlists);
   const m3uProfiles = usePlaylistsStore((s) => s.profiles);
-  // Get users for resolving user_id → username on client rows
+
   const users = useUsersStore((s) => s.users);
-  // Get settings for speed threshold and environment mode
+
   const settings = useSettingsStore((s) => s.settings);
   const env_mode =
     useSettingsStore((s) => s.environment?.env_mode) || 'production';
-  // Get video preview function
+
   const showVideo = useVideoStore((s) => s.showVideo);
 
-  // Get user's date/time format preferences
   const { fullDateTimeFormat } = useDateTimeFormat();
 
-  // Flat map of profile id -> profile for quick lookup
   const m3uProfilesById = useMemo(() => {
     const map = {};
     Object.values(m3uProfiles).forEach((profileList) => {
@@ -103,12 +99,10 @@ const StreamConnectionCard = ({
     return map;
   }, [m3uProfiles]);
 
-  // Create a map of M3U account IDs to names for quick lookup
   const m3uAccountsMap = useMemo(() => {
     return getM3uAccountsMap(m3uAccounts);
   }, [m3uAccounts]);
 
-  // Create a map of user IDs to usernames for quick lookup
   const usersMap = useMemo(() => {
     const map = {};
     users.forEach((u) => {
@@ -117,7 +111,6 @@ const StreamConnectionCard = ({
     return map;
   }, [users]);
 
-  // Update M3U profile information when channel data changes
   useEffect(() => {
     if (
       channel.m3u_profile ||
@@ -143,20 +136,17 @@ const StreamConnectionCard = ({
     m3uProfilesById,
   ]);
 
-  // Fetch available streams for this channel
   useEffect(() => {
     const fetchStreams = async () => {
       setIsLoadingStreams(true);
       try {
-        // Get channel ID from UUID
+
         const channelId = channelsByUUID[channel.channel_id];
         if (channelId) {
           const streamData = await getChannelStreams(channelId);
 
-          // Use streams in the order returned by the API without sorting
           setAvailableStreams(streamData);
 
-          // Match by server-reported stream_id.
           if (channel.stream_id && streamData.length > 0) {
             const matchingStream = streamData.find(
               (s) => s.id.toString() === channel.stream_id.toString()
@@ -238,7 +228,6 @@ const StreamConnectionCard = ({
           const updatedStreamData = await getChannelStreams(channelId);
           console.log('Channel streams after switch:', updatedStreamData);
 
-          // Update current stream information with fresh data
           const updatedStream = getSelectedStream(updatedStreamData, streamId);
           if (updatedStream?.m3u_profile) {
             setCurrentM3UProfile(updatedStream.m3u_profile);
@@ -250,37 +239,31 @@ const StreamConnectionCard = ({
     };
   };
 
-  // Handle stream switching
   const handleStreamChange = async (streamId) => {
     try {
       console.log('Switching to stream ID:', streamId);
-      // Find the selected stream in availableStreams for debugging
+
       const selectedStream = getSelectedStream(availableStreams, streamId);
       console.log('Selected stream details:', selectedStream);
 
-      // Make sure we're passing the correct ID to the API
       const response = await switchStream(channel, streamId);
       console.log('Stream switch API response:', response);
 
-      // Update the local active stream ID immediately
       setActiveStreamId(streamId);
 
-      // Update M3U profile information if available in the response
       if (response?.m3u_profile) {
         setCurrentM3UProfile(response.m3u_profile);
       } else if (selectedStream && selectedStream.m3u_profile) {
-        // Fallback to the profile from the selected stream
+
         setCurrentM3UProfile(selectedStream.m3u_profile);
       }
 
-      // Show detailed notification with stream name
       showNotification({
         title: 'Stream switching',
         message: `Switching to "${selectedStream?.name}" for ${channel.name}`,
         color: 'blue.5',
       });
 
-      // After a short delay, fetch streams again to confirm the switch
       setTimeout(checkStreamsAfterChange(streamId), 2000);
     } catch (error) {
       console.error('Stream switch error:', error);
@@ -327,7 +310,7 @@ const StreamConnectionCard = ({
           </Text>
         ),
       },
-      // Updated Connected column with tooltip
+
       {
         id: 'connected',
         header: 'Connected',
@@ -349,7 +332,7 @@ const StreamConnectionCard = ({
           </Tooltip>
         ),
       },
-      // Update Duration column with tooltip showing exact seconds
+
       {
         id: 'duration',
         header: 'Duration',
@@ -423,14 +406,14 @@ const StreamConnectionCard = ({
       return (
         <Box p="xs">
           <Group spacing="xs" align="flex-start">
-            <Text size="xs" fw={500} color="dimmed">
+            <Text size="xs" fw={500} c="dimmed">
               User Agent:
             </Text>
             <Text size="xs">{row.original.user_agent || 'Unknown'}</Text>
           </Group>
           {row.original.output_format && (
             <Group spacing="xs" align="flex-start" mt={4}>
-              <Text size="xs" fw={500} color="dimmed">
+              <Text size="xs" fw={500} c="dimmed">
                 Container:
               </Text>
               <Text size="xs">{row.original.output_format}</Text>
@@ -438,7 +421,7 @@ const StreamConnectionCard = ({
           )}
           {outputProfileName && (
             <Group spacing="xs" align="flex-start" mt={4}>
-              <Text size="xs" fw={500} color="dimmed">
+              <Text size="xs" fw={500} c="dimmed">
                 Output Profile:
               </Text>
               <Text size="xs">{outputProfileName}</Text>
@@ -467,7 +450,7 @@ const StreamConnectionCard = ({
 
   useEffect(() => {
     let isMounted = true;
-    // Only fetch if we have a stream_id and NO channel.name
+
     if (!channel.name && channel.stream_id) {
       getStreamsByIds(channel.stream_id).then((streams) => {
         if (isMounted && streams && streams.length > 0) {
@@ -492,17 +475,14 @@ const StreamConnectionCard = ({
   const avgBitrate = channel.avg_bitrate || '0 Kbps';
   const streamProfileName = channel.stream_profile?.name || 'Unknown Profile';
 
-  // Use currentM3UProfile if available, otherwise fall back to channel data
   const m3uProfileName =
     currentM3UProfile?.name ||
     channel.m3u_profile?.name ||
     channel.m3u_profile_name ||
     'Unknown M3U Profile';
 
-  // Create select options for available streams
   const streamOptions = getStreamOptions(availableStreams, m3uAccountsMap);
 
-  // Handle preview channel button click
   const handlePreviewChannel = () => {
     const channelDbId = channelsByUUID[channel.channel_id];
     if (!channelDbId) return;
@@ -523,7 +503,6 @@ const StreamConnectionCard = ({
     return <></>;
   }
 
-  // Safety check - if channel doesn't have required data, don't render
   if (!channel || !channel.channel_id) {
     return null;
   }
@@ -588,7 +567,7 @@ const StreamConnectionCard = ({
           </Group>
         </Group>
 
-        {/* Stream Profile on right - absolutely positioned */}
+        {}
         <Box pos="absolute" top={65} right={16} style={{ zIndex: 1 }}>
           <Tooltip label="Active Stream Profile">
             <Group gap={5}>
@@ -598,7 +577,7 @@ const StreamConnectionCard = ({
           </Tooltip>
         </Box>
 
-        {/* M3U Profile on right - absolutely positioned */}
+        {}
         <Box pos="absolute" top={95} right={16} style={{ zIndex: 1 }}>
           <Group gap={5}>
             <HardDriveUpload size="18" />
@@ -608,19 +587,19 @@ const StreamConnectionCard = ({
           </Group>
         </Box>
 
-        {/* Channel Name on left */}
+        {}
         <Box mt={4}>
           <Text fw={500}>{channelName}</Text>
         </Box>
 
-        {/* Display current program on its own line */}
+        {}
         {currentProgram && (
           <Box mt={-9}>
             <ProgramPreview program={currentProgram} />
           </Box>
         )}
 
-        {/* Add stream selection dropdown and preview button */}
+        {}
         {availableStreams.length > 0 && (
           <Box mt={-10}>
             <Group align="flex-end" gap="xs">
@@ -658,7 +637,7 @@ const StreamConnectionCard = ({
           </Box>
         )}
 
-        {/* Add stream information badges */}
+        {}
         <Group gap="xs" mt="5">
           {channel.resolution && (
             <Tooltip label="Video resolution">

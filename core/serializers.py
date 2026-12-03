@@ -1,4 +1,3 @@
-# core/serializers.py
 import json
 import ipaddress
 
@@ -163,7 +162,6 @@ class CoreSettingsSerializer(serializers.ModelSerializer):
                         invalid[key].append(cidr)
 
             if errors:
-                # Perform CIDR validation
                 raise serializers.ValidationError(
                     {
                         "message": "Invalid CIDRs",
@@ -171,7 +169,6 @@ class CoreSettingsSerializer(serializers.ModelSerializer):
                     }
                 )
 
-        # The UI constrains these; the raw API is the gap, and a bad payload wedges the log collector.
         if instance.key == SYSTEM_SETTINGS_KEY:
             value = validated_data.get("value")
             if isinstance(value, dict):
@@ -211,9 +208,6 @@ class CoreSettingsSerializer(serializers.ModelSerializer):
             value["header"] = header
             value["enabled"] = bool(value.get("enabled"))
 
-        # Sanitize series_rules when DVR settings are saved through the
-        # generic settings API (e.g. Settings page round-trip) to prevent
-        # corrupted non-dict entries from persisting.
         if instance.key == DVR_SETTINGS_KEY:
             value = validated_data.get("value")
             if isinstance(value, dict) and "series_rules" in value:
@@ -226,8 +220,6 @@ class CoreSettingsSerializer(serializers.ModelSerializer):
 
         result = super().update(instance, validated_data)
 
-        # Note: Cache invalidation and notification sync is handled by post_save signal
-        # in core/signals.py to ensure it happens even if settings are updated elsewhere
 
         return result
 

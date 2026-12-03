@@ -1,11 +1,7 @@
 import { SourceMapConsumer } from 'source-map-js';
 
-// Matches V8 ("at name (url:line:col)") and JSC/Safari ("name@url:line:col")
-// stack frames.
 const FRAME_RE = /(https?:\/\/[^\s)]+\.js):(\d+):(\d+)/g;
 
-// Module-scoped and shared across calls: a bundle's map never changes for a
-// given hashed filename.
 const consumerCache = new Map();
 
 async function loadConsumer(scriptUrl) {
@@ -20,8 +16,6 @@ async function loadConsumer(scriptUrl) {
   return consumerPromise;
 }
 
-// Resolves each minified stack frame in `text` to its original file:line:col.
-// Leaves a frame unresolved (rather than throwing) if its map is unavailable.
 export async function symbolicateText(text) {
   if (!text) return text;
 

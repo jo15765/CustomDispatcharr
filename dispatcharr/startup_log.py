@@ -37,7 +37,6 @@ class DisplayTimezoneFormatter(_StandaloneFormatter):
     def format(self, record):
         line = logging.Formatter.format(self, record)
         if self._fronted:
-            # Indent embedded newlines: the collector reads leading whitespace as a continuation.
             return line.replace("\n", "\n ")
         return line
 
@@ -48,7 +47,6 @@ def configure_early_logging(level):
         level = logging.getLevelNamesMapping().get(level, logging.INFO)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(DisplayTimezoneFormatter())
-    # basicConfig only installs on a bare root, so a second caller just tightens the level.
     logging.basicConfig(handlers=[handler])
     logging.getLogger().setLevel(level)
     logging.captureWarnings(True)

@@ -93,17 +93,11 @@ def epg_first_start(start_times, cutoff):
     return min(in_window) if in_window else None
 
 
-# Matches patterns like "S12 E6", "S3E21", "S8 E8 P2/2"
 _ONSCREEN_RE = re.compile(r'S(\d+)\s*E(\d+)', re.IGNORECASE)
 
-# Ordered patterns for extracting season/episode from the start of description text.
-# Only used as a fallback when <episode-num> XML elements don't provide S/E.
 _DESC_SE_PATTERNS = [
-    # S01E01, S01 E01, S1E1, S1 E1
     re.compile(r'^[\s\-:]*S(\d+)\s*E(\d+)[\s\-:.]*', re.IGNORECASE),
-    # Season 1 Episode 1, Season1 Episode1, Season1Episode1
     re.compile(r'^[\s\-:]*Season\s*(\d+)\s*Episode\s*(\d+)[\s\-:.]*', re.IGNORECASE),
-    # 1x01 format (requires 2+ digit episode to avoid false positives)
     re.compile(r'^[\s\-:]*(\d+)x(\d{2,})[\s\-:.]*'),
 ]
 
@@ -166,7 +160,6 @@ def extract_season_episode(cp, description=None):
                 season = int(match.group(1))
             if episode is None:
                 episode = int(match.group(2))
-    # Third fallback: extract S/E from description text
     if (season is None or episode is None) and description:
         d_season, d_episode, _ = extract_season_episode_from_description(description)
         if season is None:
@@ -220,7 +213,6 @@ def send_epg_update(source_id, action, progress, **kwargs):
     }
     data.update(kwargs)
 
-    # High-frequency program parsing needs more aggressive memory management
     collect_garbage = action == "parsing_programs" and progress % 10 == 0
     send_websocket_update('updates', 'update', data, collect_garbage=collect_garbage)
 

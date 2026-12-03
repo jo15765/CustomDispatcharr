@@ -36,8 +36,6 @@ class XcPasswordMatchesTests(TestCase):
         self.assertTrue(xc_password_matches(user, 12345))
 
     def test_non_ascii_password_is_a_mismatch_not_an_error(self):
-        # compare_digest raises TypeError on non-ASCII str, and the supplied
-        # password comes straight from the URL, so it must not escape as a 500.
         user = User(custom_properties={"xc_password": "secret"})
         self.assertFalse(xc_password_matches(user, "caf\u00e9"))
 
@@ -71,8 +69,6 @@ class AuthorizeXcClientTests(SimpleTestCase):
         return User(username="alice", custom_properties={"xc_password": "secret"})
 
     def _authorize(self, username, password, network, key="XC_API"):
-        # Patch rate-limit helpers so these unit tests stay about auth order,
-        # not Redis budgets (covered in test_xc_auth_rate_limit).
         with (
             patch(
                 "apps.accounts.xc_auth.network_access_allowed", side_effect=network

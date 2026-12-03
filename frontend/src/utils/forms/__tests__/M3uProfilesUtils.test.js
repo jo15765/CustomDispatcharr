@@ -6,10 +6,8 @@ import {
   profileSortComparator,
 } from '../M3uProfilesUtils.js';
 
-// ── Fixed "now" for deterministic tests ───────────────────────────────────────
 const NOW = new Date('2024-06-01T12:00:00Z');
 
-// Unix timestamp helpers
 const unixSecondsFromNow = (offsetMs) =>
   String(Math.floor((NOW.getTime() + offsetMs) / 1000));
 
@@ -28,8 +26,6 @@ describe('M3uProfilesUtils', () => {
     vi.useRealTimers();
   });
 
-  // ── parseExpirationDate ────────────────────────────────────────────────────
-
   describe('parseExpirationDate', () => {
     const makeProfile = (expDate) => ({
       custom_properties: { user_info: { exp_date: expDate } },
@@ -42,7 +38,7 @@ describe('M3uProfilesUtils', () => {
     });
 
     it('returns the correct date for a known unix timestamp', () => {
-      // 2024-06-02T12:00:00Z = NOW + 1 day
+
       const expUnix = unixSecondsFromNow(MS.day);
       const result = parseExpirationDate(makeProfile(expUnix));
       expect(result.getTime()).toBeCloseTo(NOW.getTime() + MS.day, -3);
@@ -83,8 +79,6 @@ describe('M3uProfilesUtils', () => {
     });
   });
 
-  // ── isAccountExpired ───────────────────────────────────────────────────────
-
   describe('isAccountExpired', () => {
     const makeProfile = (expDate) => ({
       custom_properties: { user_info: { exp_date: expDate } },
@@ -101,8 +95,7 @@ describe('M3uProfilesUtils', () => {
     });
 
     it('returns true when expiration date is exactly now (expired at boundary)', () => {
-      // The exp date equals NOW exactly; NOW < NOW is false, so not expired
-      // Using -1ms to ensure it's strictly in the past
+
       const pastUnix = unixSecondsFromNow(-1000);
       expect(isAccountExpired(makeProfile(pastUnix))).toBe(true);
     });
@@ -123,8 +116,6 @@ describe('M3uProfilesUtils', () => {
       expect(isAccountExpired(makeProfile(''))).toBe(false);
     });
   });
-
-  // ── getExpirationInfo ──────────────────────────────────────────────────────
 
   describe('getExpirationInfo', () => {
     const makeProfile = (expDate) => ({
@@ -196,7 +187,7 @@ describe('M3uProfilesUtils', () => {
     });
 
     it('returns "0h" when expiration is imminent (minutes away)', () => {
-      const expUnix = unixSecondsFromNow(30 * 60 * 1000); // 30 minutes
+      const expUnix = unixSecondsFromNow(30 * 60 * 1000);
       const result = getExpirationInfo(makeProfile(expUnix));
       expect(result.color).toBe('red');
       expect(result.text).toBe('0h');
@@ -209,8 +200,6 @@ describe('M3uProfilesUtils', () => {
       expect(result.color).toBe('red');
     });
   });
-
-  // ── profileSortComparator ──────────────────────────────────────────────────
 
   describe('profileSortComparator', () => {
     const makeProfile = (name, isDefault = false) => ({

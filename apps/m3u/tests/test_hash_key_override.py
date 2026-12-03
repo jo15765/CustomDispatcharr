@@ -110,8 +110,6 @@ class GetEffectiveHashKeysTests(TestCase):
         self.assertEqual(account.get_effective_hash_keys(), ["name", "url"])
 
     def test_all_invalid_override_falls_back_to_global(self):
-        # Defensive: a stored invalid value must not collapse every stream
-        # onto one empty hash.
         account = M3UAccount.objects.create(
             name="Bogus Override Account",
             custom_properties={"hash_key": "bogus"},
@@ -203,7 +201,6 @@ class M3UAccountSerializerHashKeyTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         updated = serializer.save()
 
-        # Clearing removes the key entirely rather than storing null/empty.
         self.assertNotIn("hash_key", updated.custom_properties or {})
         self.assertEqual(
             updated.get_effective_hash_keys(),
@@ -298,8 +295,6 @@ class RehashStreamsScopingTests(TestCase):
 
     def setUp(self):
         _set_global_hash_key("name,url")
-        # Stream pre_save assigns the locked "custom" account when m3u_account
-        # is omitted. Keepdb runs can lose that migration row.
         M3UAccount.objects.get_or_create(
             name=CUSTOM_M3U_ACCOUNT_NAME,
             locked=True,
@@ -327,7 +322,6 @@ class RehashStreamsScopingTests(TestCase):
         )
         old_hash = stream.stream_hash
 
-        # Simulate the global default changing to something else.
         _set_global_hash_key("name,url,group")
         new_global_keys = parse_m3u_hash_keys(CoreSettings.get_m3u_hash_key())
 
@@ -400,9 +394,6 @@ class RehashStreamsScopingTests(TestCase):
         )
         old_plain_hash = plain_stream.stream_hash
 
-        # Simulate a concurrent refresh holding the lock for the override
-        # account. Since override accounts are skipped entirely by the
-        # unscoped run, this must not block the rest of the rehash.
         self.assertTrue(
             acquire_task_lock("refresh_single_m3u_account", override_account.id)
         )
@@ -419,8 +410,6 @@ class RehashStreamsScopingTests(TestCase):
             release_task_lock("refresh_single_m3u_account", override_account.id)
 
     def test_scoped_rehash_still_locks_and_rewrites_an_override_account(self):
-        # The per-account save path (account_id set) is unchanged: it always
-        # locks and rehashes exactly the target account, override or not.
         override_account = M3UAccount.objects.create(
             name="Directly Scoped Override Account",
             is_active=True,
@@ -616,7 +605,6 @@ class HashKeySaveLockGateTests(TestCase):
 
     def test_hash_key_change_queues_rehash_with_preacquired_locks(self):
         def fake_delay(*args, **kwargs):
-            # Simulate the Celery task releasing the locks it was handed.
             for aid in kwargs.get("preacquired_lock_ids") or []:
                 release_task_lock("refresh_single_m3u_account", aid)
 
@@ -659,7 +647,6 @@ class HashKeySaveLockGateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         mock_delay.assert_not_called()
         self.account.refresh_from_db()
-        # Serializer still normalizes order from the typed field write.
         self.assertEqual(
             self.account.custom_properties.get("hash_key"), "url,name"
         )
@@ -943,7 +930,6 @@ class RehashConflictAndConcurrencyTests(TestCase):
         )
 
     def test_rehash_merges_duplicate_hashes_and_keeps_channel_stream(self):
-        # Same name, different URLs: distinct under name+url, collide under name.
         kept = self._stream("Dup Name", "http://keep", ["name", "url"])
         dropped = self._stream("Dup Name", "http://drop", ["name", "url"])
         channel = Channel.objects.create(name="Dup Channel", channel_number=101)
@@ -969,8 +955,6 @@ class RehashConflictAndConcurrencyTests(TestCase):
         )
 
     def test_rehash_moves_channel_link_when_orphan_is_canonical_first(self):
-        # Process order is by stream id. Create the orphan first so it is the
-        # first hash owner; the channel-linked stream must still win the merge.
         orphan = self._stream("Dup Name 2", "http://orphan", ["name", "url"])
         linked = self._stream("Dup Name 2", "http://linked", ["name", "url"])
         channel = Channel.objects.create(name="Dup Channel 2", channel_number=102)
@@ -1051,8 +1035,6 @@ class RehashConflictAndConcurrencyTests(TestCase):
         self.assertEqual(self.account.custom_properties.get("hash_key"), "tvg_id")
 
     def test_two_preacquired_rehashes_second_confirm_blocks(self):
-        # Simulate two saves that both thought they could proceed: the first
-        # task still owns the token; the second confirm must abort.
         first_ids, blocked, token1 = try_acquire_rehash_locks(
             account_id=self.account.id
         )
@@ -1062,14 +1044,12 @@ class RehashConflictAndConcurrencyTests(TestCase):
             self.assertEqual(owned, [self.account.id])
             self.assertEqual(stolen, [])
 
-            # A second acquire fails while the first token still owns the key.
             second_ids, blocked2, token2 = try_acquire_rehash_locks(
                 account_id=self.account.id
             )
             self.assertEqual(second_ids, [])
             self.assertEqual(blocked2, [self.account.id])
 
-            # Confirm with a different token against the held key blocks.
             owned2, blocked3 = confirm_preacquired_rehash_locks(
                 [self.account.id], token2
             )
@@ -1087,8 +1067,6 @@ class RehashConflictAndConcurrencyTests(TestCase):
         channel = Channel.objects.create(name="Live Dup Channel", channel_number=103)
         ChannelStream.objects.create(channel=channel, stream=kept, order=0)
 
-        # Real save path acquires locks, then we run the queued rehash body
-        # with those preacquired locks (Celery is not eager in tests).
         captured = {}
 
         def capture_delay(*args, **kwargs):

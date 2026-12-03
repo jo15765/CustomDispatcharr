@@ -1,6 +1,3 @@
-# Cap the muxer's interleave window on the locked profiles that map every
-# input stream. The default 10s window keeps that much media queued whenever
-# a mapped stream (often an empty timed-ID3 PID) never sends a packet.
 
 from django.db import migrations
 

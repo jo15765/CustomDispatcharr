@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import LogoForm from '../Logo';
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/LogoUtils.js', () => ({
   LOGO_NAME_MAX_LENGTH: 255,
   createLogo: vi.fn(),
@@ -20,7 +19,6 @@ vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Mantine dropzone ───────────────────────────────────────────────────────────
 vi.mock('@mantine/dropzone', () => ({
   Dropzone: vi.fn(({ children, onDrop }) => (
     <div data-testid="dropzone" onClick={() => onDrop([])}>
@@ -36,7 +34,6 @@ vi.mock('@mantine/dropzone', () => ({
   DropzoneIdle: ({ children }) => <div data-testid="dz-idle">{children}</div>,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Box: ({ children }) => <div>{children}</div>,
   Button: ({ children, onClick, type, loading, variant }) => (
@@ -98,20 +95,15 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   FileImage: () => <svg data-testid="icon-file-image" />,
   Upload: () => <svg data-testid="icon-upload" />,
   X: () => <svg data-testid="icon-x" />,
 }));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Imports after mocks
-// ──────────────────────────────────────────────────────────────────────────────
 import * as LogoUtils from '../../../utils/forms/LogoUtils.js';
 import { showNotification } from '../../../utils/notificationUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeLogo = (overrides = {}) => ({
   id: 1,
   name: 'My Logo',
@@ -130,8 +122,6 @@ const defaultProps = (overrides = {}) => ({
 
 const makeFile = (name = 'test-logo.png', size = 1024) =>
   new File(['content'], name, { type: 'image/png', size });
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('LogoForm', () => {
   beforeEach(() => {
@@ -160,8 +150,6 @@ describe('LogoForm', () => {
   afterEach(() => {
     delete URL.createObjectURL;
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true', () => {
@@ -236,8 +224,6 @@ describe('LogoForm', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Create logo ────────────────────────────────────────────────────────────
 
   describe('creating a logo via URL', () => {
     it('calls createLogo with entered values on submit', async () => {
@@ -333,8 +319,6 @@ describe('LogoForm', () => {
     });
   });
 
-  // ── Update logo ────────────────────────────────────────────────────────────
-
   describe('updating an existing logo', () => {
     it('calls updateLogo on submit', async () => {
       render(<LogoForm {...defaultProps({ logo: makeLogo() })} />);
@@ -386,13 +370,10 @@ describe('LogoForm', () => {
     });
   });
 
-  // ── File upload ────────────────────────────────────────────────────────────
-
   describe('file upload via dropzone', () => {
     it('calls uploadLogo with the selected file on submit', async () => {
       const file = makeFile('my-logo.png');
 
-      // Override dropzone to pass our test file
       const { Dropzone } = await import('@mantine/dropzone');
       vi.mocked(Dropzone).mockImplementation(({ children, onDrop }) => (
         <div data-testid="dropzone" onClick={() => onDrop([file])}>
@@ -417,7 +398,6 @@ describe('LogoForm', () => {
     it('shows error notification when file is too large', async () => {
       vi.mocked(LogoUtils.validateFileSize).mockReturnValue(false);
 
-      // Override dropzone to pass a file
       const file = makeFile('big.png', 10 * 1024 * 1024);
       const { Dropzone } = await import('@mantine/dropzone');
       vi.mocked(Dropzone).mockImplementationOnce(({ children, onDrop }) => (
@@ -459,8 +439,6 @@ describe('LogoForm', () => {
       });
     });
   });
-
-  // ── URL input behaviour ────────────────────────────────────────────────────
 
   describe('URL input behaviour', () => {
     it('updates preview when a valid http URL is entered', () => {

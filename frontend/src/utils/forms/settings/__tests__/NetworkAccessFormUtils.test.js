@@ -139,7 +139,6 @@ describe('NetworkAccessFormUtils', () => {
         NetworkAccessFormUtils.getNetworkAccessFormValidation();
       const validator = validation['network-access-admin'];
 
-      // Empty values are allowed — defaults are substituted on submit
       expect(validator([])).toBe(null);
       expect(validator(null)).toBe(null);
     });

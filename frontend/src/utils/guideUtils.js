@@ -15,14 +15,14 @@ import {
 import API from '../api.js';
 
 export const PROGRAM_HEIGHT = 90;
-/** Layout constants */
-export const CHANNEL_WIDTH = 120; // Width of the channel/logo column
-export const HOUR_WIDTH = 450; // Increased from 300 to 450 to make each program wider
-export const MINUTE_INCREMENT = 15; // For positioning programs every 15 min
+
+export const CHANNEL_WIDTH = 120;
+export const HOUR_WIDTH = 450;
+export const MINUTE_INCREMENT = 15;
 export const MINUTE_BLOCK_WIDTH = HOUR_WIDTH / (60 / MINUTE_INCREMENT);
-/** Pixels per millisecond on the guide timeline. */
+
 export const PX_PER_MS = MINUTE_BLOCK_WIDTH / (MINUTE_INCREMENT * 60000);
-/** Gap in pixels between adjacent program cards. */
+
 export const PROGRAM_GAP_PX = 2;
 
 export function buildChannelIdMap(channels, tvgsById, epgs = {}) {
@@ -32,20 +32,18 @@ export function buildChannelIdMap(channels, tvgsById, epgs = {}) {
       ? tvgsById[channel.epg_data_id]
       : null;
 
-    // For dummy EPG sources, ALWAYS use channel UUID to ensure unique programs per channel
-    // This prevents multiple channels with the same dummy EPG from showing identical data
     let tvgId;
     if (tvgRecord?.epg_source) {
       const epgSource = epgs[tvgRecord.epg_source];
       if (epgSource?.source_type === 'dummy') {
-        // Dummy EPG: use channel UUID for uniqueness
+
         tvgId = channel.uuid;
       } else {
-        // Regular EPG: use tvg_id from EPG data, or fall back to channel UUID
+
         tvgId = tvgRecord.tvg_id ?? channel.uuid;
       }
     } else {
-      // No EPG data: use channel UUID
+
       tvgId = channel.uuid;
     }
 
@@ -83,12 +81,11 @@ export const mapProgramsByChannel = (programs, channelIdByTvgId) => {
       endMs,
       programStart: initializeTime(startMs),
       programEnd: initializeTime(endMs),
-      // Precompute live/past status
+
       isLive: nowMs >= startMs && nowMs < endMs,
       isPast: nowMs >= endMs,
     };
 
-    // Add this program to all channels that share the same TVG ID
     channelIds.forEach((channelId) => {
       if (!map.has(channelId)) {
         map.set(channelId, []);
@@ -130,7 +127,7 @@ export const fetchPrograms = async (params = new URLSearchParams()) => {
 };
 
 export const sortChannels = (channels) => {
-  // Include ALL channels, sorted by channel number - don't filter by EPG data
+
   const sortedChannels = Object.values(channels).sort(
     (a, b) => (a.channel_number || Infinity) - (b.channel_number || Infinity)
   );
@@ -147,18 +144,16 @@ export const filterGuideChannels = (
   profiles
 ) => {
   return guideChannels.filter((channel) => {
-    // Search filter
+
     if (searchQuery) {
       if (!channel.name.toLowerCase().includes(searchQuery.toLowerCase()))
         return false;
     }
 
-    // Channel group filter
     if (selectedGroupId !== 'all') {
       if (channel.channel_group_id !== parseInt(selectedGroupId)) return false;
     }
 
-    // Profile filter
     if (selectedProfileId !== 'all') {
       const profileChannels = profiles[selectedProfileId]?.channels || [];
       const enabledChannelIds = Array.isArray(profileChannels)
@@ -220,7 +215,7 @@ export const mapRecordingsByProgramId = (recordings) => {
   (recordings || []).forEach((recording) => {
     const programId = recording?.custom_properties?.program?.id;
     const status = recording?.custom_properties?.status;
-    // Only show indicator for pending/active recordings, not terminal ones
+
     if (programId != null && !_terminalStatuses.has(status)) {
       map.set(programId, recording);
     }
@@ -239,10 +234,10 @@ export const formatTime = (time, dateFormat) => {
   } else if (isSame(day, tomorrow, 'day')) {
     return 'Tomorrow';
   } else if (isBefore(day, weekLater)) {
-    // Within a week, show day name
+
     return format(time, 'dddd');
   } else {
-    // Beyond a week, show month and day
+
     return format(time, dateFormat);
   }
 };
@@ -253,7 +248,7 @@ export const calculateHourTimeline = (start, end, formatDayLabel) => {
   let currentDay = null;
 
   while (isBefore(current, end)) {
-    // Check if we're entering a new day
+
     const day = startOfDay(current);
     const isNewDay = !currentDay || !isSame(day, currentDay, 'day');
 
@@ -261,7 +256,6 @@ export const calculateHourTimeline = (start, end, formatDayLabel) => {
       currentDay = day;
     }
 
-    // Add day information to our hour object
     hours.push({
       time: current,
       isNewDay,
@@ -293,7 +287,7 @@ export const matchChannelByTvgId = (channelIdByTvgId, channelById, tvgId) => {
   if (!channelIds || channelIds.length === 0) {
     return null;
   }
-  // Return the first channel that matches this TVG ID
+
   return channelById.get(channelIds[0]) || null;
 };
 
@@ -365,17 +359,17 @@ export const getGroupOptions = (channelGroups, guideChannels) => {
   const options = [{ value: 'all', label: 'All Channel Groups' }];
 
   if (channelGroups && guideChannels.length > 0) {
-    // Get unique channel group IDs from the channels that have program data
+
     const usedGroupIds = new Set();
     guideChannels.forEach((channel) => {
       if (channel.channel_group_id) {
         usedGroupIds.add(channel.channel_group_id);
       }
     });
-    // Only add groups that are actually used by channels in the guide
+
     Object.values(channelGroups)
       .filter((group) => usedGroupIds.has(group.id))
-      .sort((a, b) => a.name.localeCompare(b.name)) // Sort alphabetically
+      .sort((a, b) => a.name.localeCompare(b.name))
       .forEach((group) => {
         options.push({
           value: group.id.toString(),
@@ -392,7 +386,7 @@ export const getProfileOptions = (profiles) => {
   if (profiles) {
     Object.values(profiles).forEach((profile) => {
       if (profile.id !== '0') {
-        // Skip the 'All' default profile
+
         options.push({
           value: profile.id.toString(),
           label: profile.name,

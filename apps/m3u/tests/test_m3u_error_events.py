@@ -188,21 +188,17 @@ class FullRefreshErrorMessagePropagationTests(SimpleTestCase):
         mock_get_account.return_value = account
         account.filters.order_by.return_value = []
 
-        # Simulate refresh_m3u_groups returning None, None (failure)
         mock_refresh_groups.return_value = (None, None)
 
         with patch("apps.m3u.tasks.M3UAccount") as mock_model:
             mock_model.Status = M3UAccount.Status
             qs = MagicMock()
             mock_model.objects.filter.return_value = qs
-            # Account is already in ERROR because fetch_m3u_lines failed earlier
             qs.values_list.return_value.first.return_value = M3UAccount.Status.ERROR
 
             result = _refresh_single_m3u_account_impl(5)
 
             self.assertEqual(result, "Failed to update m3u account - download failed or other error")
-            # _set_m3u_account_status should only have been called for initial FETCHING,
-            # not called to overwrite with generic message
             for call in mock_set_status.call_args_list:
                 status_arg = call[0][1] if len(call[0]) > 1 else call[1].get("status")
                 self.assertNotEqual(
@@ -231,7 +227,6 @@ class FullRefreshErrorMessagePropagationTests(SimpleTestCase):
         account.name = "Empty Playlist"
         mock_get_account.return_value = account
         account.filters.order_by.return_value = []
-        # Successful groups refresh, but no streams
         mock_refresh_groups.return_value = ([], {"News": 1})
 
         with patch("apps.m3u.tasks.M3UAccount") as mock_model:

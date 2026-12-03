@@ -1,23 +1,9 @@
 #!/bin/bash
-#
-# Integration tests for worker RLIMIT_NOFILE after su -/pam_limits in entrypoint.sh.
-#
-# Prerequisites: Docker; ~5 minutes for a full run (image build).
-#
-# Usage:
-#   bash docker/tests/test-nofile-limit.sh [--skip-build] [--keep-on-fail] [scenario_name]
-#
-# Scenarios: default_limit, pam_reset, env_override, above_hard_limit, compose_ulimits
 
 set -uo pipefail
 
-# Prevent Git Bash (MINGW) from converting Unix paths when passing arguments to
-# docker exec.
 export MSYS_NO_PATHCONV=1
 
-###############################################################################
-# Configuration
-###############################################################################
 IMAGE_NAME="dispatcharr:nofile-test"
 TEST_PREFIX="nofile_test"
 STARTUP_TIMEOUT=180
@@ -30,7 +16,6 @@ FAIL=0
 SKIP=0
 ERRORS=()
 
-# Colors (disabled if not a terminal)
 if [ -t 1 ]; then
     RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
     CYAN='\033[0;36m'; BOLD='\033[1m'; NC='\033[0m'
@@ -38,9 +23,6 @@ else
     RED=''; GREEN=''; YELLOW=''; CYAN=''; BOLD=''; NC=''
 fi
 
-###############################################################################
-# Parse arguments
-###############################################################################
 for arg in "$@"; do
     case "$arg" in
         --skip-build)   SKIP_BUILD=true ;;
@@ -50,9 +32,6 @@ for arg in "$@"; do
     esac
 done
 
-###############################################################################
-# Helpers
-###############################################################################
 CURRENT_SCENARIO=""
 CLEANUP_ITEMS=()
 
@@ -96,7 +75,6 @@ should_run() {
     [ -z "$SINGLE_SCENARIO" ] || [ "$SINGLE_SCENARIO" = "$1" ]
 }
 
-# Wait until uwsgi has spawned its daphne attach-daemon.
 wait_for_workers() {
     local name="$1"
     local waited=0
@@ -117,7 +95,6 @@ wait_for_workers() {
     return 1
 }
 
-# Soft RLIMIT_NOFILE of the first process matching a pgrep pattern.
 soft_nofile_of() {
     local name="$1" pattern="$2"
     docker exec "$name" bash -c "
@@ -153,9 +130,6 @@ start_aio() {
     track_container "$name"
 }
 
-###############################################################################
-# Build
-###############################################################################
 if [ "$SKIP_BUILD" = false ]; then
     echo -e "${BOLD}━━━ Building $IMAGE_NAME ━━━${NC}"
     if ! docker build -f docker/Dockerfile -t "$IMAGE_NAME" . ; then
@@ -166,9 +140,6 @@ else
     log_info "Skipping build (--skip-build)"
 fi
 
-###############################################################################
-# Scenario: default_limit
-###############################################################################
 if should_run default_limit; then
     section "default_limit"
     name="${TEST_PREFIX}_default"
@@ -182,10 +153,6 @@ if should_run default_limit; then
     cleanup_scenario
 fi
 
-###############################################################################
-# Scenario: pam_reset
-# Regression: su - used to leave workers at soft 1024 via pam_limits.
-###############################################################################
 if should_run pam_reset; then
     section "pam_reset"
     name="${TEST_PREFIX}_pam"
@@ -209,9 +176,6 @@ if should_run pam_reset; then
     cleanup_scenario
 fi
 
-###############################################################################
-# Scenario: env_override
-###############################################################################
 if should_run env_override; then
     section "env_override"
     name="${TEST_PREFIX}_override"
@@ -224,12 +188,6 @@ if should_run env_override; then
     cleanup_scenario
 fi
 
-###############################################################################
-# Scenario: above_hard_limit
-# DISPATCHARR_NOFILE above hard must not abort startup (entrypoint uses set -e).
-# After su -/pam_limits soft is 1024; the failed raise leaves that PAM soft in
-# place (not the pre-su Docker soft of 4096).
-###############################################################################
 if should_run above_hard_limit; then
     section "above_hard_limit"
     name="${TEST_PREFIX}_toohigh"
@@ -247,10 +205,6 @@ if should_run above_hard_limit; then
     cleanup_scenario
 fi
 
-###############################################################################
-# Scenario: compose_ulimits
-# Raise soft via DISPATCHARR_NOFILE up to a compose-provided hard limit.
-###############################################################################
 if should_run compose_ulimits; then
     section "compose_ulimits"
     name="${TEST_PREFIX}_ulimits"
@@ -262,9 +216,6 @@ if should_run compose_ulimits; then
     cleanup_scenario
 fi
 
-###############################################################################
-# Summary
-###############################################################################
 echo -e "\n${BOLD}━━━ Summary ━━━${NC}"
 echo -e "  ${GREEN}Passed: $PASS${NC}   ${RED}Failed: $FAIL${NC}   ${YELLOW}Skipped: $SKIP${NC}"
 if [ "$FAIL" -gt 0 ]; then

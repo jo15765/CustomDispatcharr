@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import useTablePreferences from '../useTablePreferences';
 
-// Mock localStorage
 const localStorageMock = (() => {
   let store = {};
 
@@ -26,12 +25,11 @@ describe('useTablePreferences', () => {
   let consoleErrorSpy;
 
   beforeEach(() => {
-    // Spy on console.error
+
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     localStorageMock.clear();
 
-    // Mock window.addEventListener and removeEventListener
     vi.spyOn(window, 'addEventListener');
     vi.spyOn(window, 'removeEventListener');
   });
@@ -176,7 +174,7 @@ describe('useTablePreferences', () => {
     });
 
     it('should handle localStorage errors gracefully', () => {
-      localStorageMock.setItem('table-preferences', JSON.stringify({})); // Ensure it exists
+      localStorageMock.setItem('table-preferences', JSON.stringify({}));
       localStorageMock.setItem.mockImplementationOnce(() => {
         throw new Error('Storage error');
       });
@@ -257,7 +255,7 @@ describe('useTablePreferences', () => {
     });
 
     it('should handle localStorage errors gracefully', () => {
-      localStorageMock.setItem('table-preferences', JSON.stringify({})); // Ensure it exists
+      localStorageMock.setItem('table-preferences', JSON.stringify({}));
       localStorageMock.setItem.mockImplementationOnce(() => {
         throw new Error('Storage error');
       });
@@ -361,7 +359,6 @@ describe('useTablePreferences', () => {
     it('should handle complete workflow', () => {
       const { result } = renderHook(() => useTablePreferences());
 
-      // Update headerPinned
       act(() => {
         result.current.setHeaderPinned(true);
       });
@@ -372,7 +369,6 @@ describe('useTablePreferences', () => {
         JSON.stringify({ headerPinned: true })
       );
 
-      // Update tableSize
       act(() => {
         result.current.setTableSize('compact');
       });
@@ -383,7 +379,6 @@ describe('useTablePreferences', () => {
         JSON.stringify({ headerPinned: true, tableSize: 'compact' })
       );
 
-      // Verify both preferences are maintained
       expect(result.current.headerPinned).toBe(true);
       expect(result.current.tableSize).toBe('compact');
     });
@@ -392,12 +387,10 @@ describe('useTablePreferences', () => {
       const { result: result1 } = renderHook(() => useTablePreferences());
       const { result: result2 } = renderHook(() => useTablePreferences());
 
-      // Update from first instance
       act(() => {
         result1.current.setHeaderPinned(true);
       });
 
-      // Second instance should receive the event
       act(() => {
         const event = new CustomEvent('table-preferences-changed', {
           detail: { headerPinned: true },

@@ -41,7 +41,6 @@ class UserPreferencesAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["custom_properties"]["navOrder"], nav_order)
 
-        # Verify database was updated
         self.user.refresh_from_db()
         self.assertEqual(self.user.custom_properties["navOrder"], nav_order)
 
@@ -54,10 +53,8 @@ class UserPreferencesAPITests(TestCase):
             }
         }
 
-        # Update
         self.client.patch(self.me_url, data, format="json")
 
-        # Fetch again
         response = self.client.get(self.me_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -65,14 +62,12 @@ class UserPreferencesAPITests(TestCase):
 
     def test_patch_me_partial_update_preserves_other_properties(self):
         """Test partial update merges into existing custom_properties, preserving other keys"""
-        # Set initial custom_properties
         self.user.custom_properties = {
             "theme": "dark",
             "someOtherSetting": True
         }
         self.user.save()
 
-        # Update only navOrder - send delta, not full object
         nav_order = ["channels", "vods"]
         data = {
             "custom_properties": {
@@ -83,7 +78,6 @@ class UserPreferencesAPITests(TestCase):
         response = self.client.patch(self.me_url, data, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # Backend merge semantics: existing keys are preserved
         self.assertEqual(response.data["custom_properties"]["navOrder"], nav_order)
         self.assertEqual(response.data["custom_properties"]["theme"], "dark")
         self.assertEqual(response.data["custom_properties"]["someOtherSetting"], True)
@@ -157,7 +151,6 @@ class UserPreferencesAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
-        # Stripped from input; existing False preserved. Other props still update.
         self.assertFalse(self.user.custom_properties.get("catchup_enabled"))
         self.assertEqual(self.user.custom_properties.get("theme"), "light")
 

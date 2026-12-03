@@ -1,11 +1,9 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// ── Store mocks ────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels.jsx', () => ({ default: vi.fn() }));
 vi.mock('../../../store/epgs.jsx', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────
 vi.mock('../../../utils.js', () => ({
   useDebounce: vi.fn((val) => val),
 }));
@@ -49,7 +47,6 @@ vi.mock(
   }
 );
 
-// ── Mantine core ───────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Alert: ({ children, color }) => (
     <div data-testid="alert" data-color={color}>
@@ -161,7 +158,6 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────
 import SeriesRuleEditorModal from '../SeriesRuleEditorModal';
 import useChannelsStore from '../../../store/channels.jsx';
 import useEPGsStore from '../../../store/epgs.jsx';
@@ -179,7 +175,6 @@ import {
   formatRange,
 } from '../../../utils/forms/SeriesRuleEditorModalUtils.js';
 
-// ── Shared test data ───────────────────────────────────────────────────────
 const mockTvgs = [
   { id: 1, tvg_id: 'tvg-1', name: 'Channel One' },
   { id: 2, tvg_id: 'tvg-2', name: 'Channel Two' },
@@ -217,7 +212,6 @@ const mockPreviewResponse = {
   epg_found: true,
 };
 
-// ── Setup helper ───────────────────────────────────────────────────────────
 const setupMocks = () => {
   const mockFetchRecordings = vi.fn().mockResolvedValue(undefined);
 
@@ -225,7 +219,6 @@ const setupMocks = () => {
     selector({ tvgs: mockTvgs, tvgsById: mockTvgsById, epgs: {} })
   );
 
-  // Mock getState for the imperative call in handleSave
   useChannelsStore.getState = vi.fn().mockReturnValue({
     fetchRecordings: mockFetchRecordings,
   });
@@ -245,7 +238,6 @@ const setupMocks = () => {
   return { mockFetchRecordings };
 };
 
-// ──────────────────────────────────────────────────────────────────────────
 describe('SeriesRuleEditorModal', () => {
   let defaultProps;
 
@@ -264,8 +256,6 @@ describe('SeriesRuleEditorModal', () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── Rendering ────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when opened is true', () => {
@@ -335,8 +325,6 @@ describe('SeriesRuleEditorModal', () => {
     });
   });
 
-  // ── State hydration from initialRule ─────────────────────────────────────
-
   describe('state hydration', () => {
     const initialRule = {
       tvg_id: 'tvg-1',
@@ -397,7 +385,7 @@ describe('SeriesRuleEditorModal', () => {
       render(
         <SeriesRuleEditorModal {...defaultProps} initialRule={{ title: 'X' }} />
       );
-      // "All" segmented button should be active (data-active=true)
+
       const allBtn = screen
         .getAllByText('All')
         .find((el) => el.closest('[data-testid="segmented-control"]'));
@@ -427,8 +415,6 @@ describe('SeriesRuleEditorModal', () => {
     });
   });
 
-  // ── Channel loading ───────────────────────────────────────────────────────
-
   describe('channel loading', () => {
     it('calls getChannelsSummary when modal opens', async () => {
       render(<SeriesRuleEditorModal {...defaultProps} />);
@@ -447,14 +433,12 @@ describe('SeriesRuleEditorModal', () => {
         new Error('Network error')
       );
       render(<SeriesRuleEditorModal {...defaultProps} />);
-      // Should not throw; channel options just empty
+
       await waitFor(() => {
         expect(getChannelsSummary).toHaveBeenCalled();
       });
     });
   });
-
-  // ── TVG options ───────────────────────────────────────────────────────────
 
   describe('EPG channel options', () => {
     it('keeps a user station pick after the channel summary resolves', async () => {
@@ -511,8 +495,6 @@ describe('SeriesRuleEditorModal', () => {
       expect(getTvgOptions).toHaveBeenCalledWith(mockTvgs, {}, expect.any(Set));
     });
   });
-
-  // ── Preview ───────────────────────────────────────────────────────────────
 
   describe('preview', () => {
     it('does not call previewSeriesRule when title, description, and tvg_id are all empty', async () => {
@@ -684,8 +666,6 @@ describe('SeriesRuleEditorModal', () => {
     });
   });
 
-  // ── handleSave ────────────────────────────────────────────────────────────
-
   describe('handleSave', () => {
     const renderWithTitle = () => {
       render(<SeriesRuleEditorModal {...defaultProps} />);
@@ -852,8 +832,6 @@ describe('SeriesRuleEditorModal', () => {
     });
   });
 
-  // ── Cancel button ─────────────────────────────────────────────────────────
-
   describe('Cancel button', () => {
     it('calls onClose when Cancel is clicked', () => {
       render(<SeriesRuleEditorModal {...defaultProps} />);
@@ -861,8 +839,6 @@ describe('SeriesRuleEditorModal', () => {
       expect(defaultProps.onClose).toHaveBeenCalled();
     });
   });
-
-  // ── SegmentedControl interactions ─────────────────────────────────────────
 
   describe('SegmentedControl', () => {
     it('changes title mode when SegmentedControl is clicked', () => {
@@ -872,13 +848,13 @@ describe('SeriesRuleEditorModal', () => {
           .getAllByText('Contains')
           .find((el) => el.closest('[data-testid="segmented-control"]'))
       );
-      // No error thrown; state updated without crash
+
     });
 
     it('changes episode mode to "New only"', () => {
       render(<SeriesRuleEditorModal {...defaultProps} />);
       fireEvent.click(screen.getByText('New only'));
-      // Payload mode becomes 'new'; verify via save
+
       fireEvent.change(screen.getByTestId('input-title'), {
         target: { value: 'Test' },
       });

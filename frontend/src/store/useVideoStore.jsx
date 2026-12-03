@@ -1,14 +1,11 @@
-// frontend/src/store/useVideoStore.js
+
 import { create } from 'zustand';
 
-/**
- * Global store to track whether a floating video is visible and which URL is playing.
- */
 const useVideoStore = create((set) => ({
   isVisible: false,
   streamUrl: null,
-  contentType: 'live', // 'live' for MPEG-TS streams, 'vod' for MP4/MKV files
-  metadata: null, // Store additional metadata for VOD content
+  contentType: 'live',
+  metadata: null,
 
   showVideo: (url, type = 'live', metadata = null) =>
     set({

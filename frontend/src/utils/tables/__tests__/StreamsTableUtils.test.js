@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as StreamsTableUtils from '../StreamsTableUtils';
 
-// ── Dependency mocks ────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     addStreamsToChannel: vi.fn(),
@@ -22,7 +21,6 @@ import API from '../../../api.js';
 describe('StreamsTableUtils', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // ── API wrappers ────────────────────────────────────────────────────────────
   describe('API wrappers', () => {
     it('addStreamsToChannel calls API with correct args', () => {
       const mockReturn = Promise.resolve(undefined);
@@ -117,7 +115,6 @@ describe('StreamsTableUtils', () => {
     });
   });
 
-  // ── getStatsTooltip ─────────────────────────────────────────────────────────
   describe('getStatsTooltip', () => {
     it('returns "-" compact display for empty stats', () => {
       const { compactDisplay } = StreamsTableUtils.getStatsTooltip({});
@@ -249,12 +246,11 @@ describe('StreamsTableUtils', () => {
       const { compactDisplay } = StreamsTableUtils.getStatsTooltip({
         resolution: 'unknown',
       });
-      // No 'x' separator — height is undefined, so no height part added
+
       expect(compactDisplay).toBe('-');
     });
   });
 
-  // ── appendFetchPageParams ───────────────────────────────────────────────────
   describe('appendFetchPageParams', () => {
     it('appends page incremented by 1 from pageIndex', () => {
       const params = new URLSearchParams();
@@ -338,7 +334,6 @@ describe('StreamsTableUtils', () => {
     });
   });
 
-  // ── getChannelProfileIds ────────────────────────────────────────────────────
   describe('getChannelProfileIds', () => {
     it('returns [] when profileIds includes "none"', () => {
       expect(StreamsTableUtils.getChannelProfileIds(['none'], '0')).toEqual([]);
@@ -367,7 +362,6 @@ describe('StreamsTableUtils', () => {
     });
   });
 
-  // ── getChannelNumberValue ───────────────────────────────────────────────────
   describe('getChannelNumberValue', () => {
     it('returns null for "provider" mode', () => {
       expect(
@@ -394,7 +388,6 @@ describe('StreamsTableUtils', () => {
     });
   });
 
-  // ── getFilterParams ─────────────────────────────────────────────────────────
   describe('getFilterParams', () => {
     it('returns empty URLSearchParams for empty filters', () => {
       const result = StreamsTableUtils.getFilterParams({});

@@ -1,4 +1,4 @@
-// Modal.js
+
 import React, { useEffect, useState } from 'react';
 import useUserAgentsStore from '../../store/userAgents';
 import useServerGroupsStore from '../../store/serverGroups';
@@ -69,8 +69,6 @@ const M3U = ({
 
   const { timeFormat: timeformat, dateYearFormat } = useDateTimeFormat();
 
-  // Keep expiration in sync when the default profile is edited (store refreshes).
-  // Do not rebind the whole form to the live playlist or unsaved edits are wiped.
   const accountId = playlist?.id ?? m3uAccount?.id;
   const storeExpDate = usePlaylistsStore((s) => {
     if (!accountId) return undefined;
@@ -145,7 +143,6 @@ const M3U = ({
       );
       setExpDate(expDateFromPlaylist(m3uAccount.exp_date));
 
-      // Determine schedule type from existing data
       setScheduleType(
         m3uAccount.cron_expression && m3uAccount.cron_expression.trim() !== ''
           ? 'cron'
@@ -158,7 +155,7 @@ const M3U = ({
       setExpDate(null);
       setHasHashKeyOverride(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [m3uAccount]);
 
   useEffect(() => {
@@ -227,7 +224,7 @@ const M3U = ({
 
   const closeGroupFilter = () => {
     setGroupFilterModalOpen(false);
-    // After group filter setup for a new account, reset everything
+
     form.reset();
     setFile(null);
     setPlaylist(null);
@@ -534,10 +531,10 @@ const M3U = ({
                   </Button>
                   <Button
                     variant="filled"
-                    // color={theme.custom.colors.buttonPrimary}
+
                     size="sm"
                     onClick={() => {
-                      // If this is an XC account with VOD enabled, fetch VOD categories
+
                       if (
                         m3uAccount?.account_type === 'XC' &&
                         m3uAccount?.enable_vod
@@ -551,7 +548,7 @@ const M3U = ({
                   </Button>
                   <Button
                     variant="filled"
-                    // color={theme.custom.colors.buttonPrimary}
+
                     size="sm"
                     onClick={() => setProfileModalOpen(true)}
                   >

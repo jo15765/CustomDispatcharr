@@ -9,14 +9,12 @@ import {
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ChannelStreams from '../ChannelTableStreams';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channelsTable', () => ({ default: vi.fn() }));
 vi.mock('../../../store/playlists', () => ({ default: vi.fn() }));
 vi.mock('../../../store/useVideoStore', () => ({ default: vi.fn() }));
 vi.mock('../../../store/settings', () => ({ default: vi.fn() }));
 vi.mock('../../../store/auth', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils', () => ({
   copyToClipboard: vi.fn().mockResolvedValue(true),
 }));
@@ -39,7 +37,6 @@ vi.mock('../../../utils/tables/ChannelTableStreamsUtils.js', () => ({
   reorderChannelStreams: vi.fn().mockResolvedValue(undefined),
 }));
 
-// ── @dnd-kit mocks ─────────────────────────────────────────────────────────────
 vi.mock('@dnd-kit/core', () => ({
   closestCenter: vi.fn(),
   DndContext: vi.fn(({ children, onDragEnd }) => (
@@ -86,12 +83,10 @@ vi.mock('@dnd-kit/utilities', () => ({
   CSS: { Transform: { toString: vi.fn(() => '') } },
 }));
 
-// ── zustand/shallow ────────────────────────────────────────────────────────────
 vi.mock('zustand/shallow', () => ({
   shallow: (a, b) => a === b,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, ...rest }) => (
     <button data-testid="action-icon" onClick={onClick} {...rest}>
@@ -137,7 +132,6 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   ChevronDown: () => <svg data-testid="icon-chevron-down" />,
   ChevronRight: () => <svg data-testid="icon-chevron-right" />,
@@ -153,7 +147,6 @@ vi.mock('lucide-react', () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsTableStore from '../../../store/channelsTable';
 import usePlaylistsStore from '../../../store/playlists';
 import useVideoStore from '../../../store/useVideoStore';
@@ -164,8 +157,6 @@ import * as ChannelTableStreamsUtils from '../../../utils/tables/ChannelTableStr
 import { copyToClipboard } from '../../../utils';
 import { DndContext } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
-
-// ── Factories ──────────────────────────────────────────────────────────────────
 
 const makeStream = (overrides = {}) => ({
   id: 's-1',
@@ -188,7 +179,6 @@ const makeChannel = (streams = [makeStream()]) => ({
 
 const makePlaylists = () => [{ id: 'acc-1', name: 'My M3U' }];
 
-/** Wire all store mocks with sensible defaults */
 const setupMocks = ({
   streams = [makeStream()],
   playlists = makePlaylists(),
@@ -215,7 +205,7 @@ const setupMocks = ({
     const state = { showVideo: mockShowVideo, isVisible: isVideoVisible };
     return sel(state);
   });
-  // Also expose getState for the ref-based metadata read
+
   useVideoStore.getState = vi.fn(() => ({ metadata: null }));
 
   vi.mocked(useSettingsStore).mockImplementation((sel) =>
@@ -228,10 +218,6 @@ const setupMocks = ({
 
   return { mockShowVideo, mockPatchChannelStreamStats };
 };
-
-// ══════════════════════════════════════════════════════════════════════════════
-// Tests
-// ══════════════════════════════════════════════════════════════════════════════
 
 describe('ChannelStreams', () => {
   beforeEach(() => {
@@ -250,8 +236,6 @@ describe('ChannelStreams', () => {
       other: {},
     });
   });
-
-  // ── Rendering ────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders stream name', () => {
@@ -341,8 +325,6 @@ describe('ChannelStreams', () => {
     });
   });
 
-  // ── Stats fetching on mount ───────────────────────────────────────────────
-
   describe('stats fetching', () => {
     it('calls getChannelStreamStats on mount', async () => {
       setupMocks();
@@ -417,8 +399,6 @@ describe('ChannelStreams', () => {
     });
   });
 
-  // ── Preview stream (Eye button) ───────────────────────────────────────────
-
   describe('preview stream', () => {
     it('calls showVideo with correct url when Eye button is clicked', () => {
       const { mockShowVideo } = setupMocks();
@@ -469,8 +449,6 @@ describe('ChannelStreams', () => {
     });
   });
 
-  // ── URL badge copy-to-clipboard ───────────────────────────────────────────
-
   describe('URL badge copy to clipboard', () => {
     it('calls copyToClipboard with the stream url when URL badge is clicked', async () => {
       setupMocks();
@@ -484,8 +462,6 @@ describe('ChannelStreams', () => {
       });
     });
   });
-
-  // ── Remove stream ─────────────────────────────────────────────────────────
 
   describe('remove stream', () => {
     it('removes stream from the list when remove icon is clicked', async () => {
@@ -518,8 +494,6 @@ describe('ChannelStreams', () => {
       });
     });
   });
-
-  // ── Stream stats display ──────────────────────────────────────────────────
 
   describe('basic stream stats', () => {
     it('renders video stats section when video_codec is present', () => {
@@ -606,13 +580,11 @@ describe('ChannelStreams', () => {
       ];
       setupMocks({ streams });
       render(<ChannelStreams channel={makeChannel(streams)} />);
-      // Expand advanced stats first so the timestamp is visible
+
       fireEvent.click(screen.getByText('Show Advanced Stats'));
       expect(screen.getByText(/Last updated:/)).toBeInTheDocument();
     });
   });
-
-  // ── Advanced stats toggle ─────────────────────────────────────────────────
 
   describe('advanced stats toggle', () => {
     const makeStreamWithAdvancedStats = () =>
@@ -682,8 +654,6 @@ describe('ChannelStreams', () => {
     });
   });
 
-  // ── DnD reorder ───────────────────────────────────────────────────────────
-
   describe('drag and drop reorder', () => {
     it('calls reorderChannelStreams with new order after drag end', async () => {
       const streams = [
@@ -698,7 +668,6 @@ describe('ChannelStreams', () => {
       });
       setupMocks({ streams });
 
-      // Capture the onDragEnd handler from DndContext
       let capturedOnDragEnd;
       vi.mocked(DndContext).mockImplementation(({ children, onDragEnd }) => {
         capturedOnDragEnd = onDragEnd;
@@ -761,8 +730,6 @@ describe('ChannelStreams', () => {
     });
   });
 
-  // ── m3u account map ───────────────────────────────────────────────────────
-
   describe('m3u account map', () => {
     it('handles null playlists gracefully', () => {
       setupMocks({ playlists: null });
@@ -779,8 +746,6 @@ describe('ChannelStreams', () => {
       expect(screen.getByText('Unknown')).toBeInTheDocument();
     });
   });
-
-  // ── stale row ─────────────────────────────────────────────────────────────
 
   describe('stale stream row', () => {
     it('applies stale-stream-row class when is_stale is true', () => {

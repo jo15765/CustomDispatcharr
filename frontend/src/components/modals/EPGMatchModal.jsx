@@ -26,21 +26,17 @@ const EPGMatchModal = ({ opened, onClose, selectedChannelIds = [] }) => {
   const [loading, setLoading] = useState(false);
   const [settingsMode, setSettingsMode] = useState('default');
 
-  // Compute form values directly from settings - memoized for performance
   const storedValues = useMemo(
     () => parseGroupSettings(settings, EPG_GROUP),
     [settings]
   );
 
-  // Local form state
   const [formValues, setFormValues] = useState(storedValues);
 
-  // Track previous opened state to detect transitions
   const prevOpened = useRef(false);
 
-  // Reset to stored values and mode only when modal opens (not on storedValues changes)
   useEffect(() => {
-    // Only reset when transitioning from closed to open
+
     if (opened && !prevOpened.current) {
       setFormValues(storedValues);
       setSettingsMode(storedValues.epg_match_mode);
@@ -51,8 +47,7 @@ const EPGMatchModal = ({ opened, onClose, selectedChannelIds = [] }) => {
   const handleConfirm = async () => {
     setLoading(true);
     try {
-      // Save mode and settings (backend will ignore custom settings if mode is 'default').
-      // Only the match fields: epg_settings also holds the guide-history fields.
+
       const settingsToSave = {
         epg_match_mode: settingsMode,
         epg_match_ignore_prefixes: formValues.epg_match_ignore_prefixes,
@@ -68,7 +63,6 @@ const EPGMatchModal = ({ opened, onClose, selectedChannelIds = [] }) => {
         await saveGroupSettings(settings, EPG_GROUP, changedSettings);
       }
 
-      // Then trigger auto-match
       if (selectedChannelIds.length > 0) {
         await API.matchEpg(selectedChannelIds);
         notifications.show({

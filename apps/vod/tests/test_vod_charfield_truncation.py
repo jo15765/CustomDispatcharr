@@ -63,8 +63,6 @@ class MovieCharFieldTruncationTests(TestCase):
         )
 
     def test_long_genre_does_not_abort_movie_batch(self):
-        # One over-long genre used to raise DataError inside transaction.atomic
-        # and roll back the entire 1,000-movie chunk.
         long_genre = 'G' * (self.genre_max + 100)
         self._process([
             self._row(2001, 'Long Genre Film', genre=long_genre, tmdb_id='92001'),

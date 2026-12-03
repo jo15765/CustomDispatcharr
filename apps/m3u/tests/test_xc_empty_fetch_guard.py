@@ -45,8 +45,6 @@ class XCEmptyFetchGuardTests(TransactionTestCase):
             auto_sync_channel_start=100,
             custom_properties={"xc_id": "123"},
         )
-        # A pre-existing stream and the auto-created channel built from it on a
-        # prior healthy refresh -- this is exactly what the bug deletes.
         stream = Stream.objects.create(
             name="ESPN",
             url="http://example.com/espn.m3u8",
@@ -71,19 +69,14 @@ class XCEmptyFetchGuardTests(TransactionTestCase):
         self, mock_refresh_groups, _mock_collect, mock_sync
     ):
         account, group, stream, channel = self._setup_xc_account_with_auto_channel()
-        # XC refresh: empty extinf_data is normal, groups must be present.
         mock_refresh_groups.return_value = ([], {"Sports": group.id})
 
         result = _refresh_single_m3u_account_impl(account.id)
 
-        # The refresh aborts, so auto channel sync never runs.
         mock_sync.assert_not_called()
-        # The auto-created channel survives the empty fetch.
         self.assertTrue(Channel.objects.filter(pk=channel.pk).exists())
-        # The stream is not marked stale (stale-marking is skipped on abort).
         stream.refresh_from_db()
         self.assertFalse(stream.is_stale)
-        # The account is surfaced as errored, not silently "successful".
         account.refresh_from_db()
         self.assertEqual(account.status, M3UAccount.Status.ERROR)
         self.assertIn("no streams returned from provider", result)
@@ -105,8 +98,6 @@ class XCEmptyFetchGuardTests(TransactionTestCase):
         _mock_ws,
         _mock_log,
     ):
-        # The guard must not fire on a healthy refresh: a non-empty fetch
-        # proceeds to auto channel sync as before.
         account, group, _stream, _channel = self._setup_xc_account_with_auto_channel()
         mock_refresh_groups.return_value = ([], {"Sports": group.id})
         mock_sync.return_value = {

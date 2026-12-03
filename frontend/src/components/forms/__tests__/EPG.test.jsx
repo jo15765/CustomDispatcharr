@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 global.fetch = vi.fn().mockResolvedValue({
   json: () => Promise.resolve({}),
 });
@@ -25,7 +24,6 @@ vi.mock('../../../utils/forms/DummyEpgUtils.js', () => ({
   updateEPG: vi.fn(),
 }));
 
-// ── Mantine form ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/form', () => ({
   isNotEmpty: vi.fn(() => (val) => (val ? null : 'Required')),
   useForm: vi.fn(() => {
@@ -41,7 +39,7 @@ vi.mock('@mantine/form', () => ({
     };
     return {
       key: vi.fn(),
-      // Return the live object — no spread — so setFieldValue mutations are visible
+
       getValues: vi.fn(() => values),
       setValues: vi.fn((v) => Object.assign(values, v)),
       setFieldValue: vi.fn((field, value) => {
@@ -62,7 +60,6 @@ vi.mock('@mantine/form', () => ({
   }),
 }));
 
-// ── ScheduleInput mock ─────────────────────────────────────────────────────────
 vi.mock('../ScheduleInput', () => ({
   default: ({
     scheduleType,
@@ -96,7 +93,6 @@ vi.mock('../ScheduleInput', () => ({
   ),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   Box: ({ children, style }) => <div style={style}>{children}</div>,
   Button: ({ children, onClick, disabled, loading, type, color, variant }) => (
@@ -269,12 +265,10 @@ vi.mock('@mantine/core', async () => ({
   ),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import EPG from '../EPG';
 import * as DummyEpgUtils from '../../../utils/forms/DummyEpgUtils.js';
 import { useForm } from '@mantine/form';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeEPG = (overrides = {}) => ({
   id: 1,
   name: 'Test EPG',
@@ -295,17 +289,12 @@ const defaultProps = (overrides = {}) => ({
   ...overrides,
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
 describe('EPG', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(DummyEpgUtils.addEPG).mockResolvedValue(undefined);
     vi.mocked(DummyEpgUtils.updateEPG).mockResolvedValue(undefined);
   });
-
-  // ── Rendering ──────────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the modal when isOpen is true', () => {
@@ -360,8 +349,6 @@ describe('EPG', () => {
       ).toBeInTheDocument();
     });
   });
-
-  // ── Form initialization ────────────────────────────────────────────────────
 
   describe('form initialization', () => {
     it('calls setValues with epg fields when epg prop is provided', () => {
@@ -437,8 +424,6 @@ describe('EPG', () => {
     });
   });
 
-  // ── Source type ────────────────────────────────────────────────────────────
-
   describe('source type', () => {
     it('defaults source type to "xmltv"', () => {
       render(<EPG {...defaultProps()} />);
@@ -463,8 +448,6 @@ describe('EPG', () => {
       expect(screen.getByTestId('input-password')).toBeInTheDocument();
     });
   });
-
-  // ── Schedule type toggling ─────────────────────────────────────────────────
 
   describe('schedule type toggling', () => {
     it('scheduleType starts as "interval" for new EPG', () => {
@@ -491,8 +474,6 @@ describe('EPG', () => {
       );
     });
   });
-
-  // ── Form submission — add ──────────────────────────────────────────────────
 
   describe('form submission (add)', () => {
     it('calls addEPG when submitting a new EPG', async () => {
@@ -534,8 +515,6 @@ describe('EPG', () => {
       });
     });
   });
-
-  // ── Form submission — update ───────────────────────────────────────────────
 
   describe('form submission (update)', () => {
     it('calls updateEPG when submitting an existing EPG', async () => {
@@ -586,7 +565,7 @@ describe('EPG', () => {
       fireEvent.click(screen.getByText('Update EPG Source'));
 
       await waitFor(() => {
-        const [values] = vi.mocked(DummyEpgUtils.updateEPG).mock.calls[0]; // first arg
+        const [values] = vi.mocked(DummyEpgUtils.updateEPG).mock.calls[0];
         expect(values.refresh_interval).toBe(0);
         expect(values.cron_expression).toBe('0 * * * *');
       });
@@ -636,8 +615,6 @@ describe('EPG', () => {
     });
   });
 
-  // ── Modal close ────────────────────────────────────────────────────────────
-
   describe('modal close', () => {
     it('calls onClose when the modal close button is clicked', () => {
       const onClose = vi.fn();
@@ -679,8 +656,6 @@ describe('EPG', () => {
       });
     });
   });
-
-  // ── Active checkbox ────────────────────────────────────────────────────────
 
   describe('active checkbox', () => {
     it('renders the Active checkbox', () => {

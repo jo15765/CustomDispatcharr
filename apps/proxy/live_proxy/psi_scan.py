@@ -87,7 +87,6 @@ class PsiScanCache:
             if key in self._items:
                 self._items.move_to_end(key)
                 return self._items[key]
-        # Outside the lock. Two readers of one chunk both compute the same answer.
         located = locate_psi_packets(data, pmt_pid)
         with self._lock:
             self._items[key] = located

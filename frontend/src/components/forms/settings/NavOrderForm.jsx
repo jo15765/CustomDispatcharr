@@ -100,7 +100,7 @@ const DraggableNavItem = ({ item, isHidden, canHide, onToggleVisibility }) => {
 };
 
 const NavOrderForm = ({ active }) => {
-  // All store selectors grouped together
+
   const user = useAuthStore((s) => s.user);
   const getNavOrder = useAuthStore((s) => s.getNavOrder);
   const setNavOrder = useAuthStore((s) => s.setNavOrder);
@@ -117,7 +117,6 @@ const NavOrderForm = ({ active }) => {
   const [items, setItems] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Refs for debouncing
   const saveTimeoutRef = useRef(null);
   const pendingOrderRef = useRef(null);
 
@@ -135,7 +134,6 @@ const NavOrderForm = ({ active }) => {
     }
   }, [active, isAdmin, userCanViewDvr, userCanViewVod, getNavOrder]);
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (saveTimeoutRef.current) {
@@ -144,18 +142,15 @@ const NavOrderForm = ({ active }) => {
     };
   }, []);
 
-  // Debounced save function
   const debouncedSave = useCallback(
     async (newOrder) => {
-      // Clear any pending save
+
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
       }
 
-      // Store the pending order
       pendingOrderRef.current = newOrder;
 
-      // Schedule save after 800ms of inactivity
       saveTimeoutRef.current = setTimeout(async () => {
         const orderToSave = pendingOrderRef.current;
         if (!orderToSave) return;
@@ -170,7 +165,7 @@ const NavOrderForm = ({ active }) => {
             autoClose: 2000,
           });
         } catch {
-          // Revert on failure
+
           const savedOrder = getNavOrder();
           const orderedItems = getOrderedNavItems(savedOrder, isAdmin, [], {
             canViewDvr: userCanViewDvr,
@@ -198,15 +193,12 @@ const NavOrderForm = ({ active }) => {
     const newIndex = items.findIndex((item) => item.id === over.id);
     const newItems = arrayMove(items, oldIndex, newIndex);
 
-    // Optimistic update
     setItems(newItems);
 
-    // Debounced save to backend
     const newOrder = newItems.map((item) => item.id);
     debouncedSave(newOrder);
   };
 
-  // Wrapped visibility toggle with error handling
   const handleToggleVisibility = useCallback(
     async (itemId) => {
       try {
@@ -229,7 +221,7 @@ const NavOrderForm = ({ active }) => {
   );
 
   const handleReset = async () => {
-    // Cancel any pending debounced save
+
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       pendingOrderRef.current = null;
@@ -264,7 +256,6 @@ const NavOrderForm = ({ active }) => {
     return null;
   }
 
-  // Cache hiddenNav before render loop to avoid calling getter N times
   const hiddenNav = getHiddenNav();
 
   return (

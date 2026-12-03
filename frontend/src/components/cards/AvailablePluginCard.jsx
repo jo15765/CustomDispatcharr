@@ -196,7 +196,7 @@ const AvailablePluginCard = ({
   const [installing, setInstalling] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [restartPromptOpen, setRestartPromptOpen] = useState(false);
-  const [installAction, setInstallAction] = useState(null); // 'installed' | 'updated' | 'downgraded'
+  const [installAction, setInstallAction] = useState(null);
   const [pendingInstall, setPendingInstall] = useState(null);
   const [installedKey, setInstalledKey] = useState(null);
   const [installedPlugin, setInstalledPlugin] = useState(null);
@@ -360,7 +360,7 @@ const AvailablePluginCard = ({
     setDetailOpen(true);
     if (detailLoading) return;
     if (!plugin.manifest_url) {
-      // No per-plugin manifest: synthesize from the top-level repo entry (latest only)
+
       setDetail({
         manifest: {
           description: plugin.description,
@@ -405,7 +405,7 @@ const AvailablePluginCard = ({
 
   React.useEffect(() => {
     if (autoOpenDetail) handleMoreInfo();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   const latestInstallParams = {
@@ -482,30 +482,7 @@ const AvailablePluginCard = ({
           })()}
         {meetsVersion && hasDownloadCount && (
           <Group className="available-plugin-card__activity" gap={4} align="center" wrap="nowrap">
-            {/* Keep the update date available for a future card layout.
-            {plugin.last_updated && (
-              <CollapsedTooltip label={`Updated: ${new Date(plugin.last_updated).toLocaleDateString()}`} textSelector=".available-plugin-card__updated-text">
-              <Group
-                className="available-plugin-card__updated"
-                gap={4}
-                align="center"
-                wrap="nowrap"
-                tabIndex={0}
-                aria-label={`Updated: ${new Date(plugin.last_updated).toLocaleDateString()}`}
-              >
-                <CalendarClock
-                  size={12}
-                  color="var(--mantine-color-dimmed)"
-                />
-                <Text className="available-plugin-card__updated-text" size="xs" c="dimmed">
-                  {new Date(plugin.last_updated).toLocaleDateString()}
-                </Text>
-              </Group>
-              </CollapsedTooltip>
-            )}
-            {hasDownloadCount && plugin.last_updated && (
-              <Text className="available-plugin-card__action-separator" size="xs" c="dimmed">•</Text>
-            )} */}
+            {}
             {hasDownloadCount && (
               <Group className="available-plugin-card__downloads" gap={3} align="center" wrap="nowrap">
                 <Download size={12} color="var(--mantine-color-dimmed)" />
@@ -619,7 +596,7 @@ const AvailablePluginCard = ({
         </Group>
       </Group>
 
-      {/* Detail Modal */}
+      {}
       <Modal
         opened={detailOpen}
         onClose={() => {
@@ -736,7 +713,7 @@ const AvailablePluginCard = ({
         }
       />
 
-      {/* Unified install confirmation modal */}
+      {}
       {(() => {
         const { isDowngrade, isUpdate, isBadSig } = getInstallInfo(
           pendingInstall,
@@ -882,7 +859,7 @@ const AvailablePluginCard = ({
         zIndex={300}
       />}
 
-      {/* Post-uninstall notice */}
+      {}
       <Modal
         opened={uninstallDoneOpen}
         onClose={() => setUninstallDoneOpen(false)}
@@ -914,7 +891,7 @@ const AvailablePluginCard = ({
         </Stack>
       </Modal>
 
-      {/* Post-install restart prompt */}
+      {}
       <Modal
         opened={restartPromptOpen}
         onClose={() => setRestartPromptOpen(false)}

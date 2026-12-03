@@ -15,8 +15,6 @@ from django.test import SimpleTestCase, TestCase
 from apps.m3u.models import M3UAccount
 from apps.m3u.tasks import _open_m3u_text_source, fetch_m3u_lines
 
-# One Latin-1 byte (0xee, "î") inside an otherwise valid playlist, mirroring
-# a provider logo URL observed in production.
 BAD_LINE = b'#EXTINF:-1 tvg-logo="http://cdn.example.com/cha\xeene.png",Some Channel\n'
 SAMPLE_BAD_M3U = b"#EXTM3U\n" + BAD_LINE + b"http://example.com/stream1\n"
 EXPECTED_LOGO_URL = "http://cdn.example.com/chane.png"

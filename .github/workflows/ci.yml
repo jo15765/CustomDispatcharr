@@ -16,7 +16,6 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    # compute a single timestamp, version, and repo metadata for the entire workflow
     outputs:
       repo_owner: ${{ steps.meta.outputs.repo_owner }}
       repo_name: ${{ steps.meta.outputs.repo_name }}
@@ -81,7 +80,6 @@ jobs:
           - platform: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # no per-job outputs here; shared metadata comes from the `prepare` job
     steps:
       - uses: actions/checkout@v7
         with:
@@ -147,12 +145,7 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
-          # Build only the platform for this matrix job to avoid running amd64
-          # stages under qemu on an arm64 runner (and vice-versa). This makes
-          # the matrix runner's platform the one built by buildx.
           platforms: linux/${{ matrix.platform }}
-          # push arch-specific tags from each matrix job (they will be combined
-          # into a multi-arch manifest in a follow-up job)
           tags: |
             ghcr.io/${{ needs.prepare.outputs.repo_owner }}/${{ needs.prepare.outputs.repo_name }}:${{ needs.prepare.outputs.branch_tag }}-${{ matrix.platform }}
             ghcr.io/${{ needs.prepare.outputs.repo_owner }}/${{ needs.prepare.outputs.repo_name }}:${{ needs.prepare.outputs.version }}-${{ needs.prepare.outputs.timestamp }}-${{ matrix.platform }}
@@ -169,7 +162,6 @@ jobs:
           file: ./docker/Dockerfile
 
   create-manifest:
-    # wait for prepare and all matrix builds to finish
     needs: [prepare, docker]
     runs-on: ubuntu-24.04
     if: ${{ github.event_name != 'pull_request' }}
@@ -202,9 +194,6 @@ jobs:
 
           echo "Creating multi-arch manifest for ${OWNER}/${REPO}"
 
-          # ghcr.io: both the branch tag (e.g. dev) and the version+timestamp tag
-          # point to the same manifest by using multiple --tag flags in one call,
-          # which prevents orphaned untagged images on each new build
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.title=${{ needs.prepare.outputs.repo_name }}" \
             --annotation "index:org.opencontainers.image.description=Your ultimate IPTV & stream Management companion." \
@@ -223,7 +212,6 @@ jobs:
             --tag ghcr.io/${OWNER}/${REPO}:${VERSION}-${TIMESTAMP} \
             ghcr.io/${OWNER}/${REPO}:${BRANCH_TAG}-amd64 ghcr.io/${OWNER}/${REPO}:${BRANCH_TAG}-arm64
 
-          # Docker Hub: same single call with both tags
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.title=${{ needs.prepare.outputs.repo_name }}" \
             --annotation "index:org.opencontainers.image.description=Your ultimate IPTV & stream Management companion." \

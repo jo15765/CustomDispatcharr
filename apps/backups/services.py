@@ -42,7 +42,6 @@ def _get_pg_env() -> dict:
     else:
         env.pop("PGPASSWORD", None)
 
-    # Propagate TLS configuration from Django OPTIONS to libpq env vars.
     options = db_config.get("OPTIONS", {})
     _ssl_env_map = {
         "sslmode": "PGSSLMODE",
@@ -50,7 +49,6 @@ def _get_pg_env() -> dict:
         "sslcert": "PGSSLCERT",
         "sslkey": "PGSSLKEY",
     }
-    # Always strip inherited PGSSL* vars first, then set only what is explicitly configured
     for opt_key, env_key in _ssl_env_map.items():
         env.pop(env_key, None)
         value = options.get(opt_key)
@@ -78,8 +76,8 @@ def _dump_postgresql(output_file: Path) -> None:
     cmd = [
         "pg_dump",
         *_get_pg_args(),
-        "-Fc",  # Custom format for pg_restore
-        "-v",   # Verbose
+        "-Fc",
+        "-v",
         "-f", str(output_file),
     ]
 
@@ -101,7 +99,6 @@ def _clean_postgresql_schema() -> None:
     """Drop and recreate the public schema to ensure a completely clean restore."""
     logger.info("[PG_CLEAN] Dropping and recreating public schema...")
 
-    # Commands to drop and recreate schema
     sql_commands = "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;"
 
     cmd = [
@@ -129,7 +126,6 @@ def _restore_postgresql(dump_file: Path) -> None:
     logger.info("[PG_RESTORE] Starting pg_restore...")
     logger.info(f"[PG_RESTORE] Dump file: {dump_file}")
 
-    # Drop and recreate schema to ensure a completely clean restore
     _clean_postgresql_schema()
 
     pg_args = _get_pg_args()
@@ -137,9 +133,9 @@ def _restore_postgresql(dump_file: Path) -> None:
 
     cmd = [
         "pg_restore",
-        "--no-owner",  # Skip ownership commands (we already created schema)
+        "--no-owner",
         *pg_args,
-        "-v",  # Verbose
+        "-v",
         str(dump_file),
     ]
 
@@ -154,11 +150,7 @@ def _restore_postgresql(dump_file: Path) -> None:
 
     logger.info(f"[PG_RESTORE] Return code: {result.returncode}")
 
-    # pg_restore may return non-zero even on partial success
-    # Check for actual errors vs warnings
     if result.returncode != 0:
-        # Some errors during restore are expected (e.g., "does not exist" when cleaning)
-        # Only fail on critical errors
         stderr = result.stderr.lower()
         if "fatal" in stderr or "could not connect" in stderr:
             logger.error(f"[PG_RESTORE] Failed critically: {result.stderr}")
@@ -197,20 +189,15 @@ def _restore_sqlite(dump_file: Path) -> None:
     db_path = Path(settings.DATABASES["default"]["NAME"])
     backup_current = None
 
-    # Backup current database before overwriting
     if db_path.exists():
         backup_current = db_path.with_suffix(".db.bak")
         shutil.copy2(db_path, backup_current)
         logger.info(f"Backed up current database to {backup_current}")
 
-    # Ensure parent directory exists
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # The backup file from _dump_sqlite is a complete SQLite database file
-    # We can simply copy it over the existing database
     shutil.copy2(dump_file, db_path)
 
-    # Verify the restore worked by checking if the file is a readable SQLite database
     import sqlite3 as _sqlite3
     try:
         conn = _sqlite3.connect(str(db_path))
@@ -233,7 +220,6 @@ def create_backup() -> Path:
     """
     backup_dir = get_backup_dir()
 
-    # Use system timezone for filename (user-friendly), but keep internal timestamps as UTC
     system_tz_name = CoreSettings.get_system_time_zone()
     try:
         system_tz = pytz.timezone(system_tz_name)
@@ -251,7 +237,6 @@ def create_backup() -> Path:
     with tempfile.TemporaryDirectory(prefix="dispatcharr-backup-") as temp_dir:
         temp_path = Path(temp_dir)
 
-        # Determine database type and dump accordingly
         if _is_postgresql():
             db_dump_file = temp_path / "database.dump"
             _dump_postgresql(db_dump_file)
@@ -261,12 +246,9 @@ def create_backup() -> Path:
             _dump_sqlite(db_dump_file)
             db_type = "sqlite"
 
-        # Create ZIP archive with compression and ZIP64 support for large files
         with ZipFile(backup_file, "w", compression=ZIP_DEFLATED, allowZip64=True) as zip_file:
-            # Add database dump
             zip_file.write(db_dump_file, db_dump_file.name)
 
-            # Add metadata
             metadata = {
                 "format": "dispatcharr-backup",
                 "version": 2,
@@ -293,12 +275,10 @@ def restore_backup(backup_file: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="dispatcharr-restore-") as temp_dir:
         temp_path = Path(temp_dir)
 
-        # Extract backup
         logger.debug("Extracting backup archive...")
         with ZipFile(backup_file, "r") as zip_file:
             zip_file.extractall(temp_path)
 
-        # Read metadata
         metadata_file = temp_path / "metadata.json"
         if not metadata_file.exists():
             raise ValueError("Invalid backup: missing metadata.json")
@@ -306,7 +286,6 @@ def restore_backup(backup_file: Path) -> None:
         with open(metadata_file) as f:
             metadata = json.load(f)
 
-        # Restore database
         _restore_database(temp_path, metadata)
 
     logger.info("Restore completed successfully")
@@ -341,7 +320,6 @@ def list_backups() -> list[dict]:
     backups = []
 
     for backup_file in sorted(backup_dir.glob("dispatcharr-backup-*.zip"), reverse=True):
-        # Use UTC timezone so frontend can convert to user's local time
         created_time = datetime.datetime.fromtimestamp(backup_file.stat().st_mtime, datetime.UTC)
         backups.append({
             "name": backup_file.name,

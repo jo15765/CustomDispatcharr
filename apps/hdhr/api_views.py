@@ -15,7 +15,6 @@ from .serializers import HDHRDeviceSerializer
 from dispatcharr.utils import network_access_allowed
 from core.utils import build_absolute_uri_with_port
 
-# Configure logger
 logger = logging.getLogger(__name__)
 
 
@@ -29,7 +28,6 @@ def _hdhr_network_check(request):
     return None
 
 
-# 🔹 1) HDHomeRun Device API
 class HDHRDeviceViewSet(viewsets.ModelViewSet):
     """Handles CRUD operations for HDHomeRun devices"""
 
@@ -40,7 +38,6 @@ class HDHRDeviceViewSet(viewsets.ModelViewSet):
         return permissions_for_action(self)
 
 
-# 🔹 2) Discover API
 class DiscoverAPIView(APIView):
     """Returns device discovery information"""
     permission_classes = [AllowAny]
@@ -115,7 +112,6 @@ def _resolve_hdhr_output_profile_id(output_profile_id):
         return None
 
 
-# 🔹 3) Lineup API
 class LineupAPIView(APIView):
     """Returns available channel lineup"""
     permission_classes = [AllowAny]
@@ -154,7 +150,6 @@ class LineupAPIView(APIView):
         resolved_output_profile_id = _resolve_hdhr_output_profile_id(output_profile_id)
 
         _stream_url_prefix = build_absolute_uri_with_port(request, "/proxy/ts/stream/")
-        # Pin an explicit HDHR format when set; omit it to inherit Default Output Format.
         _qs_parts = []
         hdhr_output_format = CoreSettings.get_hdhr_output_format()
         if hdhr_output_format is not None:
@@ -184,7 +179,6 @@ class LineupAPIView(APIView):
         return JsonResponse(lineup, safe=False)
 
 
-# 🔹 4) Lineup Status API
 class LineupStatusAPIView(APIView):
     """Returns the current status of the HDHR lineup"""
     permission_classes = [AllowAny]
@@ -206,7 +200,6 @@ class LineupStatusAPIView(APIView):
         return JsonResponse(data)
 
 
-# 🔹 5) Device XML API
 class HDHRDeviceXMLAPIView(APIView):
     """Returns HDHomeRun device configuration in XML"""
     permission_classes = [AllowAny]

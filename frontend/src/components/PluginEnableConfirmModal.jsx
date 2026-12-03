@@ -9,12 +9,6 @@ import {
   PluginWarningBox,
 } from './PluginWarnings.jsx';
 
-// Shown the first time a plugin is enabled (gated by !plugin.ever_enabled at
-// each call site). Render this once per page that can enable a plugin
-// (Plugins.jsx, PluginDetail.jsx, PluginBrowse.jsx). State lives in
-// usePluginStore so every entry point (My Plugins grid, plugin detail page,
-// post-import "Enable now", post-install "Enable plugin") shares one dialog
-// instance instead of drifting.
 export default function PluginEnableConfirmModal() {
   const { opened, plugin, purpose } = usePluginStore((s) => s.enableConfirm);
   const resolveEnableConfirmation = usePluginStore(

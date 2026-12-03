@@ -35,7 +35,6 @@ class VLCAudioParserTests(SimpleTestCase):
         parsed = self.parser.parse_audio_stream(
             "ts demux debug:       found language: und"
         )
-        # "und" is FFmpeg/VLC's untagged placeholder. Do not create a track.
         self.assertIsNone(parsed)
 
     def test_parses_a52_decoder_line(self):
@@ -69,7 +68,6 @@ class VLCAudioParserTests(SimpleTestCase):
         self.assertNotIn("pid", parsed)
 
     def test_decoder_line_with_only_samplerate_is_audio(self):
-        # Same classification as before the packetizer lines were added.
         self.assertEqual(
             self.parser.can_parse("avcodec decoder debug: samplerate: 48000"),
             "vlc_audio",
@@ -82,9 +80,6 @@ class VLCAudioParserTests(SimpleTestCase):
         )
 
     def test_audio_output_line_is_not_mistaken_for_a_track(self):
-        # aout often reports the PCM sink with both channels: and samplerate:,
-        # which would otherwise look like a packetizer line (PCM is a codec
-        # token). Reject the audio-output module, keep real packetizers.
         for line in (
             "main audio output debug: format PCM channels: 2",
             "aout debug: format PCM channels: 2 samplerate: 48000",
@@ -99,7 +94,6 @@ class VLCAudioParserTests(SimpleTestCase):
         )
 
     def test_private_pes_pmt_line_is_not_audio(self):
-        # stream_type 0x06 can be subtitles, DTS or AC-3. It names no codec.
         line = "ts demux debug:  * pid=262 type=0x6 PES packets containing private data"
         self.assertIsNone(self.parser.can_parse(line))
 
@@ -173,7 +167,6 @@ class VLCAudioMergeTests(SimpleTestCase):
         tracks = merge_audio_track(
             tracks, {"audio_language": "eng"}, accept_language=True
         )
-        # A later language line (subtitle ES) is not accepted.
         tracks = merge_audio_track(
             tracks, {"audio_language": "spa"}, accept_language=False
         )
@@ -212,8 +205,6 @@ class VLCAudioMergeTests(SimpleTestCase):
         self.assertEqual(tracks[1]["pid"], 257)
 
     def test_same_codec_shells_fill_in_log_order(self):
-        # No pid on a decoder line, so two AAC shells take lines in the order
-        # VLC prints them. Reversing the lines reverses which shell is filled.
         shells = [
             {"pid": 258, "audio_codec": "aac", "audio_language": "eng"},
             {"pid": 260, "audio_codec": "aac", "audio_language": "spa"},
@@ -277,8 +268,6 @@ class VLCVideoParserTests(SimpleTestCase):
         self.parser = VLCLogParser()
 
     def test_decoder_line_reports_the_frame_rate_not_the_coded_height(self):
-        # Real decoder line: visible size, coded size, then fps. A bare
-        # "N fps" match used to read the coded height (368) as the frame rate.
         line = "[0000] mpegvideo decoder debug: size 640x360/640x368 fps=25.000"
         self.assertEqual(self.parser.can_parse(line), "vlc_video")
         parsed = self.parser.parse_video_stream(line)
@@ -325,8 +314,6 @@ class VLCLanguageWindowTests(SimpleTestCase):
         for line in lines:
             manager._log_stderr_content(line)
 
-        # The audio pid line and its language are stored. The subtitle pid line
-        # is not an audio line, and its language is dropped before storing.
         accepted = [call.kwargs["accept_language"] for call in parse.call_args_list]
         self.assertEqual(accepted, [False, True])
         self.assertFalse(manager._vlc_audio_lang_pending)
@@ -381,9 +368,6 @@ class VLCLanguageWindowTests(SimpleTestCase):
     def test_video_size_logged_after_the_first_flush_is_still_stored(
         self, parse, flush, timer
     ):
-        # VLC logs the video size only after the first decoded frame, which
-        # real captures put about two seconds after the audio lines. That is
-        # past the idle delay, so the first flush must not close the probe.
         parse.side_effect = [
             {"audio_codec": "ac3", "audio_channels": "stereo", "sample_rate": 44100},
             {"resolution": "640x360", "source_fps": 25.0},

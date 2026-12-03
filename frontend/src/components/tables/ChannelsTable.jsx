@@ -136,7 +136,7 @@ const defaultColumnSizing = Object.fromEntries(
 
 const ChannelEnabledSwitch = React.memo(
   ({ rowId, selectedProfileId, selectedTableIds }) => {
-    // Directly extract the channels set once to avoid re-renders on every change.
+
     const isEnabled = useChannelsStore(
       useCallback(
         (state) =>
@@ -185,7 +185,7 @@ const ChannelRowActions = React.memo(
     const authUser = useAuthStore((s) => s.user);
 
     const onEdit = useCallback(() => {
-      // Use the ID directly to avoid issues with filtered tables
+
       console.log(`Editing channel ID: ${channelId}`);
       editChannel(row.original);
     }, [channelId, row.original]);
@@ -196,7 +196,7 @@ const ChannelRowActions = React.memo(
     }, [channelId]);
 
     const onPreview = useCallback(() => {
-      // Use direct channel UUID for preview to avoid issues
+
       console.log(`Previewing channel UUID: ${channelUuid}`);
       handleWatchStream(row.original);
     }, [channelUuid]);
@@ -295,14 +295,12 @@ const ChannelRowActions = React.memo(
       </Box>
     );
   },
-  // Custom comparator: skip re-render when the channel's data object hasn't
-  // changed. row.original is stable when the underlying channel hasn't been
-  // updated; it becomes a new reference when the store replaces that channel.
+
   (prevProps, nextProps) => prevProps.row.original === nextProps.row.original
 );
 
 const ChannelsTable = ({ onReady }) => {
-  // EPG data lookup
+
   const tvgsById = useEPGsStore((s) => s.tvgsById);
   const epgs = useEPGsStore((s) => s.epgs);
   const tvgsLoaded = useEPGsStore((s) => s.tvgsLoaded);
@@ -310,7 +308,6 @@ const ChannelsTable = ({ onReady }) => {
     (s) => s.hasUnassignedEPGChannels
   );
 
-  // Get channel logos for logo selection
   const { ensureLogosLoaded } = useChannelLogoSelection();
 
   const theme = useMantineTheme();
@@ -318,13 +315,8 @@ const ChannelsTable = ({ onReady }) => {
   const hasSignaledReady = useRef(false);
   const hasAttemptedChannelRepair = useRef(false);
 
-  /**
-   * STORES
-   */
-
-  // store/channelsTable
   const rawChannels = useChannelsTableStore((s) => s.channels);
-  // Drop nullish entries so a bad row can't crash row rendering.
+
   const data = useMemo(
     () =>
       rawChannels.some((c) => !c) ? rawChannels.filter(Boolean) : rawChannels,
@@ -357,7 +349,7 @@ const ChannelsTable = ({ onReady }) => {
   const totalCount = useChannelsTableStore((s) => s.totalCount);
   const allRowIds = useChannelsTableStore((s) => s.allQueryIds);
   const setAllRowIds = useChannelsTableStore((s) => s.setAllQueryIds);
-  // store/channels
+
   const hasChannels = useChannelsStore((s) => s.channelIds.length > 0);
   const profiles = useChannelsStore((s) => s.profiles);
   const selectedProfileId = useChannelsStore((s) => s.selectedProfileId);
@@ -365,19 +357,14 @@ const ChannelsTable = ({ onReady }) => {
     pageSize: 50,
   });
 
-  // store/settings
   const env_mode = useSettingsStore((s) => s.environment.env_mode);
   const outputProfiles = useOutputProfilesStore((s) => s.profiles);
   const showVideo = useVideoStore((s) => s.showVideo);
 
-  // store/warnings
   const isWarningSuppressed = useWarningsStore((s) => s.isWarningSuppressed);
   const suppressWarning = useWarningsStore((s) => s.suppressWarning);
   const getActionPreference = useWarningsStore((s) => s.getActionPreference);
 
-  /**
-   * useState
-   */
   const [channel, setChannel] = useState(null);
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [channelBatchModalOpen, setChannelBatchModalOpen] = useState(false);
@@ -406,7 +393,7 @@ const ChannelsTable = ({ onReady }) => {
     showOnlyCatchupChannels,
     visibilityFilter,
   } = tableFilters;
-  // Column filters used by debounce / header inputs (subset of tableFilters)
+
   const filters = useMemo(
     () => ({
       name: tableFilters.name,
@@ -462,21 +449,19 @@ const ChannelsTable = ({ onReady }) => {
   const [deleting, setDeleting] = useState(false);
 
   const hasFetchedData = useRef(false);
-  const fetchVersionRef = useRef(0); // Track fetch version to prevent stale updates
-  const lastFetchParamsRef = useRef(null); // Track last fetch params to prevent duplicate requests
-  const fetchInProgressRef = useRef(false); // Track if a fetch is currently in progress
+  const fetchVersionRef = useRef(0);
+  const lastFetchParamsRef = useRef(null);
+  const fetchInProgressRef = useRef(false);
   const tableScrollRef = useRef(null);
 
-  // Drag-and-drop sensors
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8, // Require 8px movement before dragging starts
+        distance: 8,
       },
     })
   );
 
-  // Column sizing state for resizable columns.
   const [columnSizing, setColumnSizing] = useBrowserStorage(
     'channels-table-column-sizing',
     defaultColumnSizing
@@ -487,7 +472,6 @@ const ChannelsTable = ({ onReady }) => {
     setSorting([{ id: 'channel_number', desc: false }]);
   }, [setColumnSizing, setSorting]);
 
-  // M3U and EPG URL configuration state
   const [m3uParams, setM3uParams] = useState({
     cachedlogos: true,
     direct: false,
@@ -502,9 +486,6 @@ const ChannelsTable = ({ onReady }) => {
     prev_days: 0,
   });
 
-  /**
-   * Derived variables
-   */
   const groupOptions = Object.values(channelGroups)
     .filter((group) => group.hasChannels)
     .map((group) => group.name)
@@ -514,7 +495,7 @@ const ChannelsTable = ({ onReady }) => {
     .filter((epg) => epg.is_active && epg.has_channels)
     .map((epg) => epg.name)
     .sort((a, b) => a.localeCompare(b));
-  // Only show 'No EPG' if there are channels without an EPG assigned
+
   const epgSelectOptions = [
     ...(hasUnassignedEPGChannels ? [{ value: 'null', label: 'No EPG' }] : []),
     ...epgOptions.map((opt) => ({ value: opt, label: opt })),
@@ -555,13 +536,9 @@ const ChannelsTable = ({ onReady }) => {
       observer?.disconnect();
       scrollContainer.style.removeProperty('overflow-x');
     };
-    // Re-bind when the scroll container mounts with table content. The observer
-    // itself handles size changes during column resize.
+
   }, [channelsTableLength, hasChannels]);
 
-  /**
-   * Functions
-   */
   const handleFetchSuccess = useCallback(
     (ids) => {
       setTablePrefs((prev) => ({ ...prev, pageSize: pagination.pageSize }));
@@ -636,7 +613,7 @@ const ChannelsTable = ({ onReady }) => {
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
-    // Then update filters
+
     setFilters((prev) => ({
       ...prev,
       [name]: value,
@@ -644,7 +621,7 @@ const ChannelsTable = ({ onReady }) => {
   };
 
   const handleGroupChange = (value) => {
-    // Then update filters
+
     setFilters((prev) => ({
       ...prev,
       channel_group: value ? value : '',
@@ -652,7 +629,7 @@ const ChannelsTable = ({ onReady }) => {
   };
 
   const handleEPGChange = (value) => {
-    // Map 'null' (string) back to 'null' for backend, but keep UI label correct
+
     const processedValue = value
       ? value.map((v) => (v === 'null' ? 'null' : v))
       : '';
@@ -696,7 +673,7 @@ const ChannelsTable = ({ onReady }) => {
     table.setSelectedTableIds([]);
 
     if (table.selectedTableIds.length > 0) {
-      // Use bulk delete for multiple selections
+
       setIsBulkDelete(true);
       setChannelToDelete(null);
 
@@ -710,10 +687,9 @@ const ChannelsTable = ({ onReady }) => {
       return;
     }
 
-    // Single channel delete
     setIsBulkDelete(false);
     setDeleteTarget(id);
-    setChannelToDelete(knownChannel); // Store the channel object for displaying details
+    setChannelToDelete(knownChannel);
 
     if (isWarningSuppressed('delete-channel')) {
       return executeDeleteChannel(
@@ -838,11 +814,10 @@ const ChannelsTable = ({ onReady }) => {
   };
 
   const closeRecordingForm = () => {
-    // setChannel(null);
+
     setRecordingModalOpen(false);
   };
 
-  // Example copy URLs
   const copyM3UUrl = async () => {
     await copyToClipboard(buildM3UUrl(m3uParams, m3uUrl), {
       successTitle: 'M3U URL Copied!',
@@ -907,13 +882,12 @@ const ChannelsTable = ({ onReady }) => {
     const overChannel = rows[overIndex].original;
 
     try {
-      // Optimistically update the local state
+
       const reorderedData = [...data];
       const [movedItem] = reorderedData.splice(activeIndex, 1);
       reorderedData.splice(overIndex, 0, movedItem);
       useChannelsTableStore.setState({ channels: reorderedData });
 
-      // Call backend to reorder
       await reorderChannel(
         activeChannel.id,
         overIndex > activeIndex
@@ -921,23 +895,18 @@ const ChannelsTable = ({ onReady }) => {
           : rows[overIndex - 1]?.original.id || null
       );
 
-      // Refetch to get updated channel numbers
       await requeryChannels();
     } catch (error) {
-      // Revert on error
+
       console.error('Failed to reorder channel:', error);
       await requeryChannels();
     }
   };
 
-  /**
-   * useEffect
-   */
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  // Store still has a nullish entry beyond just this render; refetch to clear it.
   useEffect(() => {
     if (!rawChannels.some((c) => !c)) {
       hasAttemptedChannelRepair.current = false;
@@ -963,7 +932,7 @@ const ChannelsTable = ({ onReady }) => {
   }, [selectedProfileId, profiles]);
 
   useEffect(() => {
-    const startItem = pagination.pageIndex * pagination.pageSize + 1; // +1 to start from 1, not 0
+    const startItem = pagination.pageIndex * pagination.pageSize + 1;
     const endItem = Math.min(
       (pagination.pageIndex + 1) * pagination.pageSize,
       totalCount
@@ -971,7 +940,6 @@ const ChannelsTable = ({ onReady }) => {
     setPaginationString(`${startItem} to ${endItem} of ${totalCount}`);
   }, [pagination.pageIndex, pagination.pageSize, totalCount]);
 
-  // Signal ready when EPG data finishes loading (if channels were already fetched)
   useEffect(() => {
     if (
       hasFetchedData.current &&
@@ -1012,9 +980,7 @@ const ChannelsTable = ({ onReady }) => {
       },
       {
         id: 'channel_number',
-        // Prefer the backend-resolved effective_channel_number so overrides
-        // show through to the table. Inline save still writes to the
-        // override row via buildInlinePatch in EditableCell.
+
         accessorFn: (row) => row.effective_channel_number ?? row.channel_number,
         size: columnSizing.channel_number || 40,
         minSize: 0,
@@ -1074,7 +1040,7 @@ const ChannelsTable = ({ onReady }) => {
       {
         id: 'epg',
         header: 'EPG',
-        // Effective EPG id so overridden EPG assignments show in the table.
+
         accessorFn: (row) => row.effective_epg_data_id ?? row.epg_data_id,
         cell: (props) => (
           <EditableEPGCell
@@ -1143,14 +1109,7 @@ const ChannelsTable = ({ onReady }) => {
         ),
       },
     ],
-    // Note: columnSizing is intentionally excluded from dependencies to prevent
-    // columns from being recreated during drag operations (which causes infinite loops).
-    // The column.size values are only used for INITIAL sizing - TanStack Table manages
-    // the actual sizes through its own state after initialization.
-    // Note: logos is intentionally excluded - LazyLogo components handle their own logo data
-    // from the store, so we don't need to recreate columns when logos load.
-    // Note: tvgsLoaded is intentionally excluded - EditableEPGCell handles loading state internally
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [selectedProfileId, channelGroups, theme, tvgsById, epgs, editChannel]
   );
 
@@ -1335,7 +1294,7 @@ const ChannelsTable = ({ onReady }) => {
   return (
     <>
       <Box>
-        {/* Header Row: outside the Paper */}
+        {}
         <Flex style={{ alignItems: 'center', paddingBottom: 10 }} gap={15}>
           <Text
             w={88}
@@ -1346,7 +1305,7 @@ const ChannelsTable = ({ onReady }) => {
               fontSize: '20px',
               lineHeight: 1,
               letterSpacing: '-0.3px',
-              color: 'gray.6', // Adjust this to match MUI's theme.palette.text.secondary
+              color: 'gray.6',
               marginBottom: 0,
             }}
           >
@@ -1368,7 +1327,7 @@ const ChannelsTable = ({ onReady }) => {
                 fontSize: '14px',
                 lineHeight: 1,
                 letterSpacing: '-0.3px',
-                color: 'gray.6', // Adjust this to match MUI's theme.palette.text.secondary
+                color: 'gray.6',
               }}
             >
               Links:
@@ -1694,7 +1653,7 @@ const ChannelsTable = ({ onReady }) => {
           </Flex>
         </Flex>
 
-        {/* Paper container: contains top toolbar and table (or ghost state) */}
+        {}
         <Paper
           style={{
             display: 'flex',
@@ -1723,7 +1682,7 @@ const ChannelsTable = ({ onReady }) => {
             setVisibilityFilter={setVisibilityFilter}
           />
 
-          {/* Table or ghost empty state inside Paper */}
+          {}
           <Box>
             {channelsTableLength === 0 && !hasChannels && (
               <ChannelsTableOnboarding editChannel={editChannel} />

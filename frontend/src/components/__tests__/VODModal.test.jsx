@@ -5,12 +5,10 @@ import useVODStore from '../../store/useVODStore';
 import useVideoStore from '../../store/useVideoStore';
 import useSettingsStore from '../../store/settings';
 
-// Mock stores
 vi.mock('../../store/useVODStore');
 vi.mock('../../store/useVideoStore');
 vi.mock('../../store/settings');
 
-// Mock utils
 vi.mock('../../utils', () => ({
   copyToClipboard: vi.fn(() => Promise.resolve()),
 }));
@@ -25,7 +23,6 @@ vi.mock('../../utils/components/SeriesModalUtils.js', () => ({
   getYouTubeEmbedUrl: vi.fn((url) => `https://www.youtube.com/embed/${url}`),
 }));
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     Modal: ({ children, opened, onClose, title }) =>
@@ -78,7 +75,6 @@ vi.mock('@mantine/core', async () => {
   };
 });
 
-// Mock lucide-react icons
 vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal();
   return {
@@ -239,7 +235,6 @@ describe('VODModal', () => {
       expect(screen.getByText('Play Movie')).toBeInTheDocument();
     });
 
-    // Note: Testing for disabled state would require checking the button's disabled attribute
   });
 
   it('should handle provider selection', async () => {
@@ -286,7 +281,6 @@ describe('VODModal', () => {
       expect(mockFetchMovieDetailsFromProvider).toHaveBeenCalled();
     });
 
-    // Should still display basic VOD info
     expect(screen.getByTestId('modal-title')).toHaveTextContent('Test Movie');
   });
 
@@ -299,7 +293,6 @@ describe('VODModal', () => {
       expect(mockFetchMovieProviders).toHaveBeenCalled();
     });
 
-    // Should still render without providers
     expect(screen.getByTestId('modal')).toBeInTheDocument();
   });
 

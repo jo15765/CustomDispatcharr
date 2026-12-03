@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api', () => ({
   default: {
     updateChannelProfile: vi.fn(),
@@ -9,29 +8,24 @@ vi.mock('../../../api', () => ({
   },
 }));
 
-// ── Notification mock ──────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── Store mock ─────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({
   default: vi.fn(),
 }));
 
-// ── Constants mock ─────────────────────────────────────────────────────────────
 vi.mock('../../../constants', () => ({
   USER_LEVELS: { STREAMER: 0, STANDARD: 1, ADMIN: 10 },
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   Copy: () => <svg data-testid="icon-copy" />,
   SquareMinus: () => <svg data-testid="icon-square-minus" />,
   SquarePen: () => <svg data-testid="icon-square-pen" />,
 }));
 
-// ── @mantine/core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, disabled }) => (
     <button data-testid="action-icon" onClick={onClick} disabled={disabled}>
@@ -77,13 +71,11 @@ vi.mock('@mantine/core', () => ({
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import ProfileModal, { renderProfileOption } from '../ProfileModal';
 import API from '../../../api';
 import useChannelsStore from '../../../store/channels';
 import { showNotification } from '../../../utils/notificationUtils';
 
-// ── Shared helpers ─────────────────────────────────────────────────────────────
 const makeProfile = (overrides = {}) => ({
   id: 1,
   name: 'My Profile',
@@ -97,8 +89,6 @@ const defaultProps = (overrides = {}) => ({
   profile: makeProfile(),
   ...overrides,
 });
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 describe('ProfileModal', () => {
   let mockSetSelectedProfileId;
@@ -119,8 +109,6 @@ describe('ProfileModal', () => {
     });
   });
 
-  // ── Visibility ─────────────────────────────────────────────────────────────
-
   describe('visibility', () => {
     it('renders the modal when opened is true', () => {
       render(<ProfileModal {...defaultProps()} />);
@@ -132,8 +120,6 @@ describe('ProfileModal', () => {
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });
-
-  // ── Title ──────────────────────────────────────────────────────────────────
 
   describe('title', () => {
     it('shows "Rename Profile: {name}" title in edit mode', () => {
@@ -165,8 +151,6 @@ describe('ProfileModal', () => {
     });
   });
 
-  // ── Warning alert ──────────────────────────────────────────────────────────
-
   describe('warning alert', () => {
     it('shows the warning alert in edit mode', () => {
       render(<ProfileModal {...defaultProps({ mode: 'edit' })} />);
@@ -178,8 +162,6 @@ describe('ProfileModal', () => {
       expect(screen.queryByTestId('alert')).not.toBeInTheDocument();
     });
   });
-
-  // ── Initial name value ─────────────────────────────────────────────────────
 
   describe('initial name value', () => {
     it('pre-fills the input with the profile name in edit mode', () => {
@@ -211,8 +193,6 @@ describe('ProfileModal', () => {
     });
   });
 
-  // ── Button labels ──────────────────────────────────────────────────────────
-
   describe('button labels', () => {
     it('shows "Save" button in edit mode', () => {
       render(<ProfileModal {...defaultProps({ mode: 'edit' })} />);
@@ -224,8 +204,6 @@ describe('ProfileModal', () => {
       expect(screen.getByText('Duplicate')).toBeInTheDocument();
     });
   });
-
-  // ── Cancel / close ─────────────────────────────────────────────────────────
 
   describe('cancel / close', () => {
     it('calls onClose when Cancel is clicked', () => {
@@ -242,8 +220,6 @@ describe('ProfileModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Submit validation ──────────────────────────────────────────────────────
 
   describe('submit validation', () => {
     it('shows notification when name is empty', () => {
@@ -287,8 +263,6 @@ describe('ProfileModal', () => {
       expect(showNotification).not.toHaveBeenCalled();
     });
   });
-
-  // ── Edit mode submission ───────────────────────────────────────────────────
 
   describe('edit mode submission', () => {
     it('closes without calling API when name is unchanged', async () => {
@@ -420,8 +394,6 @@ describe('ProfileModal', () => {
     });
   });
 
-  // ── Duplicate mode submission ──────────────────────────────────────────────
-
   describe('duplicate mode submission', () => {
     it('calls duplicateChannelProfile with profile id and default copy name', async () => {
       render(
@@ -534,8 +506,6 @@ describe('ProfileModal', () => {
   });
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('renderProfileOption', () => {
   const mockTheme = {
     tailwind: {
@@ -575,8 +545,6 @@ describe('renderProfileOption', () => {
     vi.clearAllMocks();
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
-
   describe('rendering', () => {
     it('renders the option label', () => {
       renderOption('1', 'Profile One', makeRenderArgs());
@@ -597,8 +565,6 @@ describe('renderProfileOption', () => {
       expect(screen.queryByTestId('icon-square-minus')).not.toBeInTheDocument();
     });
   });
-
-  // ── Rename action ──────────────────────────────────────────────────────────
 
   describe('rename action', () => {
     it('calls onEditProfile with "edit" and option value when rename is clicked', () => {
@@ -627,8 +593,6 @@ describe('renderProfileOption', () => {
     });
   });
 
-  // ── Duplicate action ───────────────────────────────────────────────────────
-
   describe('duplicate action', () => {
     it('calls onEditProfile with "duplicate" and option value when duplicate is clicked', () => {
       const args = makeRenderArgs();
@@ -654,8 +618,6 @@ describe('renderProfileOption', () => {
     });
   });
 
-  // ── Delete action ──────────────────────────────────────────────────────────
-
   describe('delete action', () => {
     it('calls onDeleteProfile with option value when delete is clicked', () => {
       const args = makeRenderArgs();
@@ -677,8 +639,6 @@ describe('renderProfileOption', () => {
       ).toBeDisabled();
     });
   });
-
-  // ── Event propagation ──────────────────────────────────────────────────────
 
   describe('event propagation', () => {
     it('does not propagate click event when rename is clicked', () => {

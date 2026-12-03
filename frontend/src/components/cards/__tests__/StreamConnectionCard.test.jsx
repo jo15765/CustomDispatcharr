@@ -1,12 +1,10 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── react-router-dom ──────────────────────────────────────────────────────────
 vi.mock('react-router-dom', () => ({
   useLocation: vi.fn(),
 }));
 
-// ── Zustand stores ────────────────────────────────────────────────────────────
 vi.mock('../../../store/playlists.jsx', () => ({
   default: vi.fn(),
 }));
@@ -23,7 +21,6 @@ vi.mock('../../../store/outputProfiles.jsx', () => ({
   default: vi.fn(),
 }));
 
-// ── dateTimeUtils ─────────────────────────────────────────────────────────────
 vi.mock('../../../utils/dateTimeUtils.js', () => ({
   toFriendlyDuration: vi.fn(() => '1h 23m'),
   formatExactDuration: vi.fn((s) => `${s.toFixed(1)} seconds`),
@@ -31,18 +28,15 @@ vi.mock('../../../utils/dateTimeUtils.js', () => ({
   formatDuration: vi.fn(() => '5m 30s'),
 }));
 
-// ── networkUtils ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/networkUtils.js', () => ({
   formatBytes: vi.fn((n) => `${n} B`),
   formatSpeed: vi.fn((n) => `${n} Kbps`),
 }));
 
-// ── notificationUtils ─────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
 
-// ── StreamConnectionCardUtils ─────────────────────────────────────────────────
 vi.mock('../../../utils/cards/StreamConnectionCardUtils.js', () => ({
   connectedAccessor: vi.fn(() => () => '01/01/2024 10:00 AM'),
   durationAccessor: vi.fn(() => () => '5m 30s'),
@@ -57,7 +51,6 @@ vi.mock('../../../utils/cards/StreamConnectionCardUtils.js', () => ({
   switchStream: vi.fn(() => Promise.resolve({})),
 }));
 
-// ── CustomTable / useTable ────────────────────────────────────────────────────
 vi.mock('../../../components/tables/CustomTable/index.jsx', () => ({
   CustomTable: () => <div data-testid="custom-table" />,
   useTable: vi.fn(() => ({ table: {} })),
@@ -69,7 +62,6 @@ vi.mock('../../../helpers/index.jsx', () => ({
   },
 }));
 
-// ── logo image ────────────────────────────────────────────────────────────────
 vi.mock('../../../images/logo.png', () => ({ default: 'logo.png' }));
 
 vi.mock('../../LazyLogo.jsx', () => ({
@@ -82,7 +74,6 @@ vi.mock('../../LazyLogo.jsx', () => ({
   ),
 }));
 
-// ── Mantine core ──────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   ActionIcon: ({ children, onClick, color, disabled }) => (
     <button
@@ -157,9 +148,8 @@ vi.mock('@mantine/core', () => ({
   })),
 }));
 
-// ── lucide-react ──────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
-  // navigation.js icons (all must be present for the auth→navigation import chain)
+
   ListOrdered: () => <svg data-testid="icon-list-ordered" />,
   Play: () => <svg data-testid="icon-play" />,
   Database: () => <svg data-testid="icon-database" />,
@@ -175,7 +165,7 @@ vi.mock('lucide-react', () => ({
   ScrollText: () => <svg data-testid="icon-scroll-text" />,
   Blocks: () => <svg data-testid="icon-blocks" />,
   MonitorCog: () => <svg data-testid="icon-monitor-cog" />,
-  // StreamConnectionCard-specific icons
+
   ChevronDown: () => <svg data-testid="icon-chevron-down" />,
   ChevronRight: () => <svg data-testid="icon-chevron-right" />,
   CirclePlay: () => <svg data-testid="icon-circle-play" />,
@@ -190,7 +180,6 @@ vi.mock('lucide-react', () => ({
   Download: () => <svg data-testid="icon-download" />,
 }));
 
-// ── Imports after mocks ───────────────────────────────────────────────────────
 import { useLocation } from 'react-router-dom';
 import usePlaylistsStore from '../../../store/playlists.jsx';
 import useSettingsStore from '../../../store/settings.jsx';
@@ -204,8 +193,6 @@ import {
   switchStream,
 } from '../../../utils/cards/StreamConnectionCardUtils.js';
 import StreamConnectionCard from '../StreamConnectionCard';
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeChannel = (overrides = {}) => ({
   channel_id: 'ch-uuid-1',
@@ -296,16 +283,12 @@ const setupStores = () => {
   );
 };
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
 describe('StreamConnectionCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupLocation('/stats');
     setupStores();
   });
-
-  // ── Route guard ────────────────────────────────────────────────────────────
 
   describe('route guard', () => {
     it('renders nothing when pathname is not /stats', () => {
@@ -338,8 +321,6 @@ describe('StreamConnectionCard', () => {
       expect(container.firstChild).toBeNull();
     });
   });
-
-  // ── Basic rendering ────────────────────────────────────────────────────────
 
   describe('rendering', () => {
     it('renders the channel name', () => {
@@ -416,8 +397,6 @@ describe('StreamConnectionCard', () => {
     });
   });
 
-  // ── Stream information badges ──────────────────────────────────────────────
-
   describe('stream info badges', () => {
     it('renders resolution badge', () => {
       render(<StreamConnectionCard {...defaultProps()} />);
@@ -476,8 +455,6 @@ describe('StreamConnectionCard', () => {
     });
   });
 
-  // ── Stop channel ───────────────────────────────────────────────────────────
-
   describe('stop channel', () => {
     it('calls stopChannel with channel_id when stop button is clicked', () => {
       const stopChannel = vi.fn();
@@ -490,25 +467,21 @@ describe('StreamConnectionCard', () => {
     });
   });
 
-  // ── Stop client ────────────────────────────────────────────────────────────
-
   describe('stop client', () => {
     it('calls stopClient with uuid and client_id when disconnect is clicked', () => {
       const stopClient = vi.fn();
       render(<StreamConnectionCard {...defaultProps({ stopClient })} />);
-      // The disconnect button is rendered inside renderBodyCell for the actions column
+
       const stopBtns = screen
         .getAllByTestId('action-icon')
         .filter((btn) => btn.getAttribute('data-color') === 'red.9');
-      // Second red button is the client disconnect (first is stopChannel)
+
       if (stopBtns.length > 1) {
         fireEvent.click(stopBtns[1]);
         expect(stopClient).toHaveBeenCalledWith('ch-uuid-1', 'client-1');
       }
     });
   });
-
-  // ── Current program display ────────────────────────────────────────────────
 
   describe('current program', () => {
     it('does not render program section when currentProgram is null', () => {
@@ -612,8 +585,6 @@ describe('StreamConnectionCard', () => {
     });
   });
 
-  // ── Stream fetching ────────────────────────────────────────────────────────
-
   describe('stream fetching', () => {
     it('calls getChannelStreams on mount with channel db ID', async () => {
       render(<StreamConnectionCard {...defaultProps()} />);
@@ -635,7 +606,7 @@ describe('StreamConnectionCard', () => {
         { id: 10, name: 'Stream A', url: 'http://a.com', m3u_profile: null },
         { id: 11, name: 'Stream B', url: 'http://b.com', m3u_profile: null },
       ]);
-      // Provide options via getStreamOptions mock
+
       const { getStreamOptions } =
         await import('../../../utils/cards/StreamConnectionCardUtils.js');
       vi.mocked(getStreamOptions).mockReturnValue([
@@ -659,7 +630,7 @@ describe('StreamConnectionCard', () => {
       ]);
       render(<StreamConnectionCard {...defaultProps()} />);
       await waitFor(() => {
-        // defaultProps channel has stream_id: 42, which matches the stream id above
+
         expect(getChannelStreams).toHaveBeenCalled();
       });
     });
@@ -673,8 +644,6 @@ describe('StreamConnectionCard', () => {
       });
     });
   });
-
-  // ── Stream switching ───────────────────────────────────────────────────────
 
   describe('stream switching', () => {
     beforeEach(async () => {
@@ -756,8 +725,6 @@ describe('StreamConnectionCard', () => {
     });
   });
 
-  // ── Preview channel ────────────────────────────────────────────────────────
-
   describe('preview channel', () => {
     it('does not render preview button when availableStreams is empty', async () => {
       vi.mocked(getChannelStreams).mockResolvedValue([]);
@@ -829,13 +796,11 @@ describe('StreamConnectionCard', () => {
         <StreamConnectionCard {...defaultProps({ channelsByUUID: {} })} />
       );
       await waitFor(() => {
-        // Select not shown since getChannelStreams won't be called
+
         expect(showVideo).not.toHaveBeenCalled();
       });
     });
   });
-
-  // ── Previewed stream (unnamed channel) ────────────────────────────────────
 
   describe('previewed stream fallback', () => {
     it('fetches stream name when channel has no name but has stream_id', async () => {
@@ -861,8 +826,6 @@ describe('StreamConnectionCard', () => {
       });
     });
   });
-
-  // ── M3U profile from channel data ─────────────────────────────────────────
 
   describe('M3U profile state', () => {
     it('uses m3u_profile_name fallback when m3u_profile object is absent', () => {
@@ -896,8 +859,6 @@ describe('StreamConnectionCard', () => {
     });
   });
 
-  // ── Network stats display ──────────────────────────────────────────────────
-
   describe('network stats', () => {
     it('renders formatted total bytes via formatBytes', () => {
       render(<StreamConnectionCard {...defaultProps()} />);
@@ -906,7 +867,7 @@ describe('StreamConnectionCard', () => {
 
     it('renders formatted current bitrate via formatSpeed', () => {
       render(<StreamConnectionCard {...defaultProps()} />);
-      // bitrates.at(-1) = 3700
+
       expect(screen.getAllByText('3700 Kbps').length).toBeGreaterThan(0);
     });
 

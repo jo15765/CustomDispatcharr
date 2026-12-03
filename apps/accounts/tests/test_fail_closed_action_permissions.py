@@ -39,8 +39,6 @@ def _production_python_files():
     return sorted(paths)
 
 
-# Checkers are pure functions over source text so the self-tests below can
-# prove they flag known-bad code.
 
 
 def find_permission_map_references(source):
@@ -366,9 +364,6 @@ class GuardrailCheckerSelfTests(SimpleTestCase):
         self.assertEqual(find_action_permission_problems(source), [])
 
     def test_url_path_does_not_count_as_a_declaration(self):
-        # DRF sets view.action to the method name. Matching only the url_path
-        # is how channels/by-uuids was left admin-only: the branch said
-        # "by_uuids" while the method was get_by_uuids.
         source = (
             "class V:\n"
             "    def get_permissions(self):\n"

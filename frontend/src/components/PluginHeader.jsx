@@ -6,7 +6,6 @@ import PluginRepositoryIcon from './PluginRepositoryIcon.jsx';
 import CollapsedTooltip from './CollapsedTooltip.jsx';
 import { isSafeHttpUrl } from '../utils/url.js';
 
-/** Author name row, reused by both header layouts below. */
 export const PluginMetadata = ({
   plugin,
   onClick,
@@ -98,8 +97,6 @@ export const PluginRepository = ({ name, isOfficial, url }) => {
   );
 };
 
-/** Plain (non-interactive) verified-signature indicator, just an icon with
- * a hover tooltip, not a button, since it's status not an action. */
 export const SignatureIndicator = ({ signatureVerified }) => {
   if (signatureVerified == null) return null;
   return signatureVerified ? (
@@ -113,10 +110,6 @@ export const SignatureIndicator = ({ signatureVerified }) => {
   );
 };
 
-/**
- * Plugin name, version, and verified-signature indicator. The signature comes
- * after the version so version information remains visually contiguous.
- */
 const TitleWithSignature = ({ plugin, onClick, signatureVerified, lineClamp, fw = 600, version }) => (
   <Group gap={4} align="baseline" wrap="nowrap">
     <Text
@@ -132,8 +125,6 @@ const TitleWithSignature = ({ plugin, onClick, signatureVerified, lineClamp, fw 
   </Group>
 );
 
-/** Docs/repo/discord icon-links, all icon+tooltip to match each other rather
- * than mixing pill badges and text links. */
 export const PluginLinks = ({
   helpUrl,
   repoUrl,
@@ -144,9 +135,7 @@ export const PluginLinks = ({
 }) => {
   const safeHelpUrl = isSafeHttpUrl(helpUrl) ? helpUrl : null;
   const safeRepoUrl = isSafeHttpUrl(repoUrl) ? repoUrl : null;
-  // Only rewrite to the discord:// deep-link scheme when the source matched
-  // the strict https://discord.com/channels/ pattern; any other value still
-  // has to pass the plain http(s) allowlist before it's rendered at all.
+
   const isDiscordChannel = /^https:\/\/discord\.com\/channels\//.test(discordThread || '');
   const safeDiscordHref = isDiscordChannel
     ? discordThread.replace('https://', 'discord://')
@@ -243,21 +232,6 @@ export const PluginLinks = ({
   );
 };
 
-/**
- * Plugin avatar/name/author/docs-link block, shared by PluginCard and
- * PluginDetail. The repo/discord links and verified-signature badge are
- * optional; they only come from the deeper per-version manifest fetch
- * (PluginDetail has it, the plain card view doesn't), so they render as a
- * second row under the docs link only when passed.
- *
- * `centered` switches from the default horizontal layout (avatar left, text
- * stacked to its right) to a vertical, center-aligned one, used on the
- * plugin detail page, where the whole header block sits centered above the
- * Plugin Control pane instead of at the edge of a card.
- *
- * `hideLinks` skips the docs/repo/discord icon row entirely; the My Plugins
- * grid card doesn't need a Docs shortcut competing with its own Open button.
- */
 const PluginHeader = ({
   plugin,
   avatarSize = 48,

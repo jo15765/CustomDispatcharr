@@ -1,7 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/forms/AutoSyncBasicUtils.js', () => ({
   clampChannelNumber: vi.fn((v) =>
     Math.min(999999, Math.max(1, Math.floor(Number(v) || 1)))
@@ -9,7 +8,6 @@ vi.mock('../../../utils/forms/AutoSyncBasicUtils.js', () => ({
   computeRangeOverlapsFor: vi.fn(() => []),
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', () => ({
   Flex: ({ children }) => <div data-testid="flex">{children}</div>,
   Stack: ({ children }) => <div data-testid="stack">{children}</div>,
@@ -47,19 +45,16 @@ vi.mock('@mantine/core', () => ({
   ),
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   AlertTriangle: () => <svg data-testid="icon-alert-triangle" />,
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import AutoSyncBasic from '../AutoSyncBasic';
 import {
   clampChannelNumber,
   computeRangeOverlapsFor,
 } from '../../../utils/forms/AutoSyncBasicUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeGroup = (overrides = {}) => ({
   channel_group: 1,
   name: 'Sports',
@@ -84,7 +79,6 @@ const renderComponent = (groupOverrides = {}, props = {}) => {
   return { group, onApplyGroupChange, ...utils };
 };
 
-// ──────────────────────────────────────────────────────────────────────────────
 describe('AutoSyncBasic', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -94,7 +88,6 @@ describe('AutoSyncBasic', () => {
     );
   });
 
-  // ── next_available mode ────────────────────────────────────────────────────
   describe('next_available mode', () => {
     it('renders the explanation text instead of inputs', () => {
       renderComponent({
@@ -113,7 +106,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── fixed mode rendering ───────────────────────────────────────────────────
   describe('fixed mode rendering', () => {
     it('renders Start and End inputs', () => {
       renderComponent();
@@ -142,7 +134,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── provider mode rendering ────────────────────────────────────────────────
   describe('provider mode rendering', () => {
     it('reads start from custom_properties.channel_numbering_fallback', () => {
       renderComponent({
@@ -164,7 +155,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── defaults when no mode is set ──────────────────────────────────────────
   describe('defaults when mode is absent', () => {
     it('treats missing mode as fixed and renders inputs', () => {
       renderComponent({ custom_properties: {} });
@@ -173,7 +163,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── updateStart — fixed mode ───────────────────────────────────────────────
   describe('updateStart in fixed mode', () => {
     it('calls onApplyGroupChange with clamped start value', () => {
       const { onApplyGroupChange } = renderComponent({
@@ -242,7 +231,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── updateStart — provider mode ────────────────────────────────────────────
   describe('updateStart in provider mode', () => {
     it('writes to custom_properties.channel_numbering_fallback', () => {
       const { onApplyGroupChange } = renderComponent({
@@ -291,8 +279,7 @@ describe('AutoSyncBasic', () => {
     });
 
     it('drops End when the fallback start exceeds End in provider mode', () => {
-      // Mirrors fixed mode: an inverted fallback range would fail every
-      // numberless stream, so End is dropped rather than silently kept.
+
       const { onApplyGroupChange } = renderComponent({
         custom_properties: {
           channel_numbering_mode: 'provider',
@@ -310,7 +297,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── updateEnd ──────────────────────────────────────────────────────────────
   describe('updateEnd', () => {
     it('calls onApplyGroupChange with clamped end value', () => {
       const { onApplyGroupChange } = renderComponent();
@@ -339,7 +325,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── Meta text ──────────────────────────────────────────────────────────────
   describe('meta text', () => {
     it('shows range info when end is set', () => {
       renderComponent({
@@ -364,7 +349,6 @@ describe('AutoSyncBasic', () => {
     });
   });
 
-  // ── Overlap and conflict warnings ──────────────────────────────────────────
   describe('warnings', () => {
     it('does not render warning icon when no conflicts or overlaps', () => {
       renderComponent({}, { groupConflicts: {} });

@@ -93,7 +93,6 @@ const NetworkAccessForm = React.memo(({ active }) => {
       setRestoredDefaults(restoredLabels);
     }
 
-    // Backend expects comma-separated strings
     const submitValues = Object.fromEntries(
       Object.entries(tagValues).map(([k, v]) => [k, toStr(v)])
     );
@@ -110,10 +109,8 @@ const NetworkAccessForm = React.memo(({ active }) => {
       return;
     }
 
-    // Store the client IP
     setClientIpAddress(check.client_ip);
 
-    // For now, only warn if we're blocking the UI
     const blockedAccess = check.UI;
     if (blockedAccess.length === 0) {
       return saveNetworkAccess();

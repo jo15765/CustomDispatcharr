@@ -16,7 +16,6 @@ from apps.proxy.ts_psi import (
 
 logger = logging.getLogger(__name__)
 
-# Named layouts ordered by usefulness for a "best audio" summary badge.
 _CHANNEL_RANK = {
     "mono": 1,
     "stereo": 2,
@@ -33,9 +32,6 @@ _CHANNEL_RANK = {
     "9.1.6": 16,
 }
 
-# Keep numeric layouts tight (5.1, 7.1, 9.1.6). Do not use a loose
-# "digits.digits" pattern: FFmpeg lines also contain start timestamps
-# like 45961.400000 which would false-match.
 _CHANNEL_NAME_RE = re.compile(
     r"\b(mono|stereo|quad|octagonal|hexadecagonal|"
     r"(?:[1-9]|1[0-6])\.\d(?:\.\d)?)\b",
@@ -73,7 +69,6 @@ def channel_layout_rank(channels: Optional[str]) -> int:
     if n_match:
         return int(n_match.group(1))
     try:
-        # e.g. "7.1.4"
         parts = key.split(".")
         return sum(int(p) for p in parts)
     except ValueError:
@@ -87,7 +82,6 @@ def select_best_audio_track(tracks: List[Dict[str, Any]]) -> Optional[Dict[str, 
 
     def sort_key(track: Dict[str, Any]):
         index = track.get("index")
-        # Unknown index sorts after known ones when other scores tie.
         index_key = index if isinstance(index, int) else 10_000
         bitrate = track.get("audio_bitrate") or 0
         return (channel_layout_rank(track.get("audio_channels")), bitrate, -index_key)
@@ -192,10 +186,6 @@ def merge_audio_track(
         tracks.append(track)
         return tracks
 
-    # VLC logs language on the next line after an audio ES pid. Attach it only
-    # to that latest track, and only when the caller saw the audio ES first.
-    # Never append a language-only row: a later subtitle language would inflate
-    # the track count.
     if _is_language_only_track(track):
         if (
             accept_language
@@ -206,8 +196,6 @@ def merge_audio_track(
             tracks[-1] = _merge_track_fields(tracks[-1], track)
         return tracks
 
-    # No stream index (typical for VLC). Exact repeats update in place.
-    # A later, richer line merges into the one partial track it extends.
     fingerprint = _audio_track_fingerprint(track)
     compatible = []
     for i, current in enumerate(tracks):
@@ -222,12 +210,6 @@ def merge_audio_track(
         tracks[compatible[0]] = _merge_track_fields(tracks[compatible[0]], track)
         return tracks
 
-    # Decoder lines carry channels but no pid. Fill the first shell that still
-    # lacks channels. _compare_track_identity already rejects a codec mismatch
-    # when both sides name one, so an AC3 line cannot land on an AAC shell.
-    # Among shells of the same codec, VLC's log order is the only order we
-    # have. Two AAC lines can therefore swap sample rate if VLC logs them
-    # opposite the PMT, and there is no pid on the line to stop it.
     if track.get("audio_channels") is not None:
         for i, current in enumerate(tracks):
             if current.get("index") is not None:
@@ -239,9 +221,6 @@ def merge_audio_track(
             tracks[i] = _merge_track_fields(current, track)
             return tracks
 
-    # This line has no pid or index. Once demux shells exist, a line that did
-    # not fill an empty shell is a repeat (two AAC tracks look the same), so
-    # drop it instead of appending a duplicate.
     if any(
         current.get("pid") is not None or current.get("index") is not None
         for current in tracks
@@ -271,7 +250,6 @@ def decode_audio_streams(value: Any) -> Optional[List[Dict[str, Any]]]:
 
 def extract_channel_layout(line: str) -> Optional[str]:
     """Pull a channel layout token from an FFmpeg/VLC audio line."""
-    # Prefer the Audio: payload and drop trailing ", start N" timestamps.
     audio_part = line
     audio_match = re.search(r"Audio:\s*(.*)$", line, re.IGNORECASE)
     if audio_match:
@@ -294,7 +272,6 @@ def extract_channel_layout(line: str) -> Optional[str]:
 class BaseLogParser(ABC):
     """Base class for log parsers"""
     
-    # Map of stream_type -> method_name that this parser handles
     STREAM_TYPE_METHODS: Dict[str, str] = {}
 
     @abstractmethod
@@ -332,11 +309,9 @@ class FFmpegLogParser(BaseLogParser):
         """Check if this is an FFmpeg line we can parse"""
         lower = line.lower()
         
-        # Input format detection
         if lower.startswith('input #'):
             return 'input'
         
-        # Stream info (only during input phase, but we'll let stream_manager handle phase tracking)
         if 'stream #' in lower:
             if 'video:' in lower:
                 return 'video'
@@ -364,7 +339,6 @@ class FFmpegLogParser(BaseLogParser):
         try:
             result = {}
 
-            # Extract codec, resolution, fps, pixel format, bitrate
             codec_match = re.search(r'Video:\s*([a-zA-Z0-9_]+)', line)
             if codec_match:
                 result['video_codec'] = codec_match.group(1)
@@ -415,8 +389,6 @@ class FFmpegLogParser(BaseLogParser):
             if index_lang:
                 result["index"] = int(index_lang.group(1))
                 language = (index_lang.group(2) or "").lower()
-                # "und" is FFmpeg's placeholder for an untagged track. Treat it
-                # as no language so it is not shown as "UND".
                 if language and language != _UNDETERMINED_LANGUAGE:
                     result["audio_language"] = language
 
@@ -467,7 +439,6 @@ _VLC_DECODER_CODEC_RE = re.compile(
     r"\b(A/?52B?|e?ac-?3|AAC|MP3|MPGA|DTS|LPCM|PCM)\b",
     re.IGNORECASE,
 )
-# Private PES (0x06) is absent: the same type carries AC-3, DTS, AAC, or subtitles.
 _VLC_AUDIO_STREAM_TYPES = {
     STREAM_TYPE_MPEG1_AUDIO: "mp3",
     STREAM_TYPE_MPEG2_AUDIO: "mp3",
@@ -519,11 +490,9 @@ class VLCLogParser(BaseLogParser):
         if 'unable to open the mrl' in lower:
             return 'vlc_input_failed'
 
-        # ISO-639 descriptor from the TS demux (own line after the ES pid).
         if 'found language:' in lower:
             return 'vlc_audio'
         
-        # VLC TS demux codec detection
         if 'ts demux' in lower and 'type=' in lower:
             if _vlc_audio_codec_from_type(lower):
                 return 'vlc_audio'
@@ -535,11 +504,6 @@ class VLCLogParser(BaseLogParser):
         has_channels = 'channels:' in lower
         has_samplerate = 'samplerate:' in lower
 
-        # Packetizer lines: "A/52 channels:6 samplerate:48000 bitrate:384000"
-        # and "AAC channels: 2 samplerate: 48000". They do not say "decoder", so
-        # require both fields plus a codec token or bitrate. Audio-output
-        # modules also report "PCM channels: N samplerate: N" for the sink
-        # format; that is not an elementary stream.
         if (
             has_channels
             and has_samplerate
@@ -551,7 +515,6 @@ class VLCLogParser(BaseLogParser):
         ):
             return "vlc_audio"
 
-        # VLC decoder output
         if 'decoder' in lower and (
             has_channels or has_samplerate or 'x' in line or 'fps' in lower
         ):
@@ -559,7 +522,6 @@ class VLCLogParser(BaseLogParser):
                 return 'vlc_audio'
             return 'vlc_video'
         
-        # VLC transcode output for resolution/FPS
         if 'stream_out_transcode' in lower and ('source fps' in lower or ('source ' in lower and 'x' in line)):
             return 'vlc_video'
         
@@ -574,7 +536,6 @@ class VLCLogParser(BaseLogParser):
             lower = line.lower()
             result = {}
             
-            # Codec detection from TS demux
             video_codec_map = {
                 ('avc', 'h.264', 'type=0x1b'): "h264",
                 ('hevc', 'h.265', 'type=0x24'): "hevc",
@@ -587,7 +548,6 @@ class VLCLogParser(BaseLogParser):
                     result['video_codec'] = codec
                     break
             
-            # Extract FPS from transcode output: "source fps 30/1"
             fps_fraction_match = re.search(r'source fps\s+(\d+)/(\d+)', lower)
             if fps_fraction_match:
                 numerator = int(fps_fraction_match.group(1))
@@ -595,7 +555,6 @@ class VLCLogParser(BaseLogParser):
                 if denominator > 0:
                     result['source_fps'] = numerator / denominator
             
-            # Extract resolution from transcode output: "source 1280x720"
             source_res_match = re.search(r'source\s+(\d{3,4})x(\d{3,4})', lower)
             if source_res_match:
                 width = int(source_res_match.group(1))
@@ -605,7 +564,6 @@ class VLCLogParser(BaseLogParser):
                     result['width'] = width
                     result['height'] = height
             else:
-                # Fallback: generic resolution pattern
                 resolution_match = re.search(r'(\d{3,4})x(\d{3,4})', line)
                 if resolution_match:
                     width = int(resolution_match.group(1))
@@ -615,10 +573,6 @@ class VLCLogParser(BaseLogParser):
                         result['width'] = width
                         result['height'] = height
             
-            # Fallback: try to extract FPS from generic format. Prefer the
-            # explicit "fps=25.000" form: the decoder line reads
-            # "size 640x360/640x368 fps=25.000", and a bare "N fps" match
-            # would take the coded height (368) as the frame rate.
             if 'source_fps' not in result:
                 fps_match = (
                     re.search(r'fps[=:]\s*(\d+\.?\d*)', lower)
@@ -651,7 +605,6 @@ class VLCLogParser(BaseLogParser):
                 result["audio_codec"] = codec
 
             if "audio_codec" not in result:
-                # Demux text fallbacks and decoder tokens (A/52, AAC, ...).
                 for patterns, codec in (
                     (("adts",), "aac"),
                     (("lpcm",), "pcm"),
@@ -666,8 +619,6 @@ class VLCLogParser(BaseLogParser):
                         if mapped:
                             result["audio_codec"] = mapped
 
-            # Only a PMT line ("* pid=257 type=0x81 ...") names an ES. A pid
-            # mentioned elsewhere (for example a discontinuity warning) does not.
             pid_match = _VLC_PID_RE.search(line)
             if pid_match and "type=" in lower:
                 result["pid"] = int(pid_match.group(1))
@@ -690,8 +641,6 @@ class VLCLogParser(BaseLogParser):
 
             bitrate_match = _VLC_BITRATE_RE.search(lower)
             if bitrate_match and int(bitrate_match.group(1)) > 0:
-                # VLC reports bits/s; store kbps like the FFmpeg parser. A zero
-                # means the packetizer does not know it, so leave it unset.
                 result["audio_bitrate"] = round(int(bitrate_match.group(1)) / 1000.0, 1)
 
             if "audio_channels" not in result:
@@ -790,7 +739,6 @@ class LogParserFactory:
     @classmethod
     def _get_parser_and_method(cls, stream_type: str) -> Optional[tuple[BaseLogParser, str]]:
         """Determine parser and method from stream_type"""
-        # Check each parser to see if it handles this stream_type
         for parser in cls._parsers.values():
             method_name = parser.STREAM_TYPE_METHODS.get(stream_type)
             if method_name:
@@ -821,11 +769,9 @@ class LogParserFactory:
         Automatically detect which parser can handle this line and parse it.
         Returns (stream_type, parsed_data) or None if no parser can handle it.
         """
-        # Try each parser to see if it can handle this line
         for parser in cls._parsers.values():
             stream_type = parser.can_parse(line)
             if stream_type:
-                # Parser can handle this line, now parse it
                 parsed_data = cls.parse(stream_type, line)
                 if parsed_data:
                     return (stream_type, parsed_data)

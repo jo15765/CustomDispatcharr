@@ -2,11 +2,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import GroupManager from '../GroupManager';
 
-// ── Store mocks ────────────────────────────────────────────────────────────────
 vi.mock('../../../store/channels', () => ({ default: vi.fn() }));
 vi.mock('../../../store/warnings', () => ({ default: vi.fn() }));
 
-// ── Utility mocks ──────────────────────────────────────────────────────────────
 vi.mock('../../../utils/notificationUtils.js', () => ({
   showNotification: vi.fn(),
 }));
@@ -20,7 +18,6 @@ vi.mock('../../../utils/forms/ChannelGroupUtils.js', () => ({
   updateChannelGroup: vi.fn(),
 }));
 
-// ── ConfirmationDialog mock ────────────────────────────────────────────────────
 vi.mock('../../ConfirmationDialog', () => ({
   default: ({
     opened,
@@ -48,7 +45,6 @@ vi.mock('../../ConfirmationDialog', () => ({
     ) : null,
 }));
 
-// ── lucide-react ───────────────────────────────────────────────────────────────
 vi.mock('lucide-react', () => ({
   AlertCircle: () => <svg data-testid="icon-alert-circle" />,
   Check: () => <svg data-testid="icon-check" />,
@@ -64,7 +60,6 @@ vi.mock('lucide-react', () => ({
   X: () => <svg data-testid="icon-x" />,
 }));
 
-// ── Mantine core ───────────────────────────────────────────────────────────────
 vi.mock('@mantine/core', async () => ({
   ActionIcon: ({ children, onClick, disabled, title, 'aria-label': ariaLabel }) => (
     <button
@@ -157,13 +152,11 @@ vi.mock('@mantine/core', async () => ({
   }),
 }));
 
-// ── Imports after mocks ────────────────────────────────────────────────────────
 import useChannelsStore from '../../../store/channels';
 import useWarningsStore from '../../../store/warnings';
 import { showNotification } from '../../../utils/notificationUtils.js';
 import * as ChannelGroupUtils from '../../../utils/forms/ChannelGroupUtils.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeGroup = (overrides = {}) => ({
   id: 1,
   name: 'Group A',
@@ -198,12 +191,8 @@ const setupMocks = ({ groups = {}, isWarningSuppressed = false } = {}) => {
 const renderGroupManager = (props = {}) =>
   render(<GroupManager isOpen={true} onClose={vi.fn()} {...props} />);
 
-// ──────────────────────────────────────────────────────────────────────────────
-
 describe('GroupManager', () => {
   beforeEach(() => vi.clearAllMocks());
-
-  // ── Visibility ─────────────────────────────────────────────────────────────
 
   describe('visibility', () => {
     it('renders nothing when isOpen is false', () => {
@@ -226,8 +215,6 @@ describe('GroupManager', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
-
-  // ── Group rendering ────────────────────────────────────────────────────────
 
   describe('group list rendering', () => {
     it('renders a group name', () => {
@@ -346,12 +333,10 @@ describe('GroupManager', () => {
     it('shows empty state when no groups match filter', () => {
       setupMocks({ groups: {} });
       renderGroupManager();
-      // No groups rendered in scroll area
+
       expect(screen.queryByText('Group A')).not.toBeInTheDocument();
     });
   });
-
-  // ── Search filtering ───────────────────────────────────────────────────────
 
   describe('search filtering', () => {
     it('filters groups by search term', () => {
@@ -397,8 +382,6 @@ describe('GroupManager', () => {
       expect(screen.getByText('Sports')).toBeInTheDocument();
     });
   });
-
-  // ── Edit group ─────────────────────────────────────────────────────────────
 
   describe('edit group', () => {
     it('shows edit input when edit button is clicked', () => {
@@ -494,8 +477,6 @@ describe('GroupManager', () => {
       expect(screen.getByText('Group A')).toBeInTheDocument();
     });
   });
-
-  // ── Create group ───────────────────────────────────────────────────────────
 
   describe('create group', () => {
     it('calls addChannelGroup with trimmed name', async () => {
@@ -598,8 +579,6 @@ describe('GroupManager', () => {
       ).not.toBeInTheDocument();
     });
   });
-
-  // ── Delete group ───────────────────────────────────────────────────────────
 
   describe('delete group', () => {
     it('opens confirmation dialog when delete is clicked', async () => {
@@ -750,8 +729,6 @@ describe('GroupManager', () => {
     });
   });
 
-  // ── Cleanup ────────────────────────────────────────────────────────────────
-
   describe('cleanup unused groups', () => {
     const successResponse = { deleted_count: 1 };
 
@@ -841,8 +818,6 @@ describe('GroupManager', () => {
     });
   });
 
-  // ── Filter chips ───────────────────────────────────────────────────────────
-
   describe('filter chips', () => {
     const twoGroups = {
       1: makeGroup({
@@ -908,8 +883,6 @@ describe('GroupManager', () => {
     });
   });
 
-  // ── fetchGroupUsage ────────────────────────────────────────────────────────
-
   describe('fetchGroupUsage on open', () => {
     it('populates group usage from channelGroups flags when modal opens', () => {
       setupMocks({
@@ -918,7 +891,7 @@ describe('GroupManager', () => {
         },
       });
       renderGroupManager();
-      // Group is visible (usage was populated), badge is shown
+
       expect(screen.getByTestId('icon-tv')).toBeInTheDocument();
     });
 
@@ -927,7 +900,7 @@ describe('GroupManager', () => {
         groups: { 1: makeGroup() },
       });
       render(<GroupManager isOpen={false} onClose={vi.fn()} />);
-      // Nothing should render
+
       expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
     });
   });

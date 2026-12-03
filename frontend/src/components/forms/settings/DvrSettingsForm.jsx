@@ -101,9 +101,7 @@ const DvrSettingsForm = React.memo(({ active }) => {
           autoClose: 3000,
           color: 'green',
         });
-        // Backend already persisted the path. Only update local form state here.
-        // Writing the Zustand settings store would re-run the hydrate effect and
-        // wipe any unsaved edits on other DVR fields.
+
         form.setFieldValue('comskip_custom_path', response.path);
         setComskipConfig({ path: response.path, exists: true });
       }

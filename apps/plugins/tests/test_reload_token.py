@@ -47,7 +47,6 @@ class PluginReloadTokenTests(SimpleTestCase):
         seed = self._pin_token_mtime(worker)
         self.assertGreater(seed, 0.0)
 
-        # Process has never observed this token (fresh worker after a reload).
         worker._last_reload_token = 0.0
         worker._discovery_completed = False
 
@@ -94,18 +93,14 @@ class PluginReloadTokenTests(SimpleTestCase):
         worker_a = self._make_worker()
         worker_b = self._make_worker()
 
-        # Legitimate broadcast (install/update/reload API), pinned so any
-        # later consumer retouch is visible in mtime comparisons.
         worker_a.discover_plugins(sync_db=False, force_reload=True)
         broadcast = self._pin_token_mtime(worker_a)
         worker_a._last_reload_token = broadcast
         worker_a._discovery_completed = True
 
-        # Worker B has not seen the broadcast yet.
         worker_b._last_reload_token = 0.0
         worker_b._discovery_completed = False
 
-        # Alternate discoveries as connect-event dispatch would across workers.
         for _ in range(5):
             worker_a.discover_plugins(sync_db=False, use_cache=True)
             worker_b.discover_plugins(sync_db=False, use_cache=True)

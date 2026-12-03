@@ -17,7 +17,6 @@ class IsCatchupEnabledTests(TestCase):
     def setUp(self):
         cache.clear()
         self.user = User(username="catchup-gate", custom_properties={})
-        # Drop any leftover catchup_enabled so default-on tests see a clean slate.
         obj = CoreSettings.objects.filter(key=SYSTEM_SETTINGS_KEY).first()
         if obj is not None:
             value = dict(obj.value or {})
@@ -27,7 +26,6 @@ class IsCatchupEnabledTests(TestCase):
                 obj.save()
 
     def tearDown(self):
-        # CoreSettings writes populate Redis; DB rollback does not clear it.
         cache.clear()
 
     def _set_system_catchup(self, enabled):
@@ -229,7 +227,6 @@ class BulkCreateChannelsFromStreamsCatchupTests(TestCase):
         channel = Channel.objects.get(streams=stream)
         self.assertTrue(channel.is_catchup)
         self.assertEqual(channel.catchup_days, 2)
-        # is_radio is still seeded at create time on this path.
         self.assertTrue(channel.is_radio)
 
     @patch("core.utils.send_websocket_update")

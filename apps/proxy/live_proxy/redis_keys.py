@@ -103,9 +103,6 @@ class RedisKeys:
         """Key for client metadata hash"""
         return f"live:channel:{channel_id}:clients:{client_id}"
 
-    # Output format buffer keys - parameterized by format name (e.g. 'fmp4').
-    # Adding a new output format only requires a new manager; the key structure
-    # is shared so no new key methods are needed.
     @staticmethod
     def output_buffer_index(channel_id, fmt):
         return f"live:channel:{channel_id}:output:{fmt}:buffer:index"

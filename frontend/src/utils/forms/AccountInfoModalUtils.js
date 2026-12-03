@@ -1,4 +1,4 @@
-// Helper function to format timestamps
+
 import API from '../../api.js';
 
 export const formatTimestamp = (timestamp) => {
@@ -6,10 +6,9 @@ export const formatTimestamp = (timestamp) => {
   try {
     const date =
       typeof timestamp === 'string' && timestamp.includes('T')
-        ? new Date(timestamp) // This should handle ISO format properly
+        ? new Date(timestamp)
         : new Date(parseInt(timestamp) * 1000);
 
-    // Convert to user's local time and display with timezone
     return date.toLocaleString(undefined, {
       year: 'numeric',
       month: 'short',
@@ -23,7 +22,6 @@ export const formatTimestamp = (timestamp) => {
   }
 };
 
-// Helper function to get time remaining
 export const getTimeRemaining = (expTimestamp) => {
   if (!expTimestamp) return null;
 

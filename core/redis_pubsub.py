@@ -47,7 +47,7 @@ class RedisPubSubManager:
         self.auto_reconnect = auto_reconnect
         self.running = True
         self.lock = threading.RLock()
-        self.message_handlers = {}  # Map of channels to handler functions
+        self.message_handlers = {}
         self.message_thread = None
         self.is_dummy = redis_client is None
 
@@ -155,23 +155,18 @@ class RedisPubSubManager:
             return
 
         with self.lock:
-            # Close any existing connection
             if self.pubsub:
                 try:
                     self.pubsub.close()
                 except:
                     pass
 
-            # Create a new PubSub instance - critical: no timeout for subscribe operations
-            # This prevents the connection from timing out while waiting for messages
             self.pubsub = self.redis_client.pubsub()
 
-            # Resubscribe to all channels
             if self.subscriptions:
                 self.pubsub.subscribe(*self.subscriptions)
                 logger.info(f"Resubscribed to channels: {self.subscriptions}")
 
-            # Resubscribe to all patterns
             if self.pattern_subscriptions:
                 self.pubsub.psubscribe(*self.pattern_subscriptions)
                 logger.info(f"Resubscribed to patterns: {self.pattern_subscriptions}")
@@ -187,21 +182,17 @@ class RedisPubSubManager:
 
         while self.running:
             try:
-                # Check if we need to connect
                 if not self.pubsub:
                     self._connect()
 
-                # Listen for messages with NO timeout - this is critical!
                 message = self.pubsub.get_message(timeout=None)
 
                 if message:
-                    # Don't process subscription confirmation messages
                     if message['type'] in ('subscribe', 'psubscribe'):
                         continue
 
                     channel = message.get('channel')
                     if channel:
-                        # Find and call the appropriate handler
                         handler = self.message_handlers.get(channel)
                         if handler:
                             try:
@@ -209,10 +200,8 @@ class RedisPubSubManager:
                             except Exception as e:
                                 logger.error(f"Error in message handler for {channel}: {e}")
 
-                # Reset error counter on success
                 consecutive_errors = 0
 
-                # Small sleep to prevent excessive CPU usage
                 time.sleep(0.01)
 
             except (ConnectionError, TimeoutError) as e:
@@ -222,21 +211,18 @@ class RedisPubSubManager:
                     logger.error(f"PubSub connection error and auto_reconnect is disabled: {e}")
                     break
 
-                # Exponential backoff for reconnection attempts
                 backoff = min(consecutive_errors * 0.5, 5)
                 logger.warning(f"PubSub connection error, reconnecting in {backoff} seconds: {e}")
                 time.sleep(backoff)
 
-                # Reconnect
                 self._connect()
 
             except Exception as e:
                 logger.error(f"Unexpected error in PubSub listener: {e}")
-                time.sleep(1)  # Prevent tight loop in case of persistent errors
+                time.sleep(1)
 
         logger.info("PubSub listener thread stopping")
 
-# Create a singleton instance
 pubsub_manager = None
 
 def get_pubsub_manager(redis_client=None):
@@ -253,7 +239,6 @@ def get_pubsub_manager(redis_client=None):
 
     if pubsub_manager is None:
         pubsub_manager = RedisPubSubManager(redis_client)
-        # Only start if redis_client is not None
         if redis_client is not None:
             try:
                 pubsub_manager.start_listening()

@@ -121,7 +121,6 @@ class DispatchEventSystemAttributionTests(SimpleTestCase):
         self.assertEqual(payload["previous_stream_id"], 1234)
         self.assertEqual(payload["previous_stream_name"], "Feed A")
         self.assertEqual(payload["previous_provider_name"], "Old Provider")
-        # Only the new stream is resolved; the previous one arrives in the details.
         self.stream_objects.get.assert_called_once_with(id=5678)
 
     def test_channel_id_reported_when_channel_row_is_missing(self):

@@ -8,7 +8,6 @@ import time
 import logging
 import inspect
 
-# Configure logging to output to both console and file
 os.makedirs('/app/debugpy_logs', exist_ok=True)
 logging.basicConfig(
     level=logging.DEBUG,
@@ -20,15 +19,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger('debug_wrapper')
 
-# Log system info
 logger.info(f"Python version: {sys.version}")
 logger.info(f"Current directory: {os.getcwd()}")
 logger.info(f"Files in current directory: {os.listdir()}")
 logger.info(f"Python path: {sys.path}")
 
-# Default timeout in seconds
-DEBUG_TIMEOUT = int(os.environ.get('DEBUG_TIMEOUT', '60'))  # Increased default timeout
-# Whether to wait for debugger to attach
+DEBUG_TIMEOUT = int(os.environ.get('DEBUG_TIMEOUT', '60'))
 WAIT_FOR_DEBUGGER = os.environ.get('WAIT_FOR_DEBUGGER', 'false').lower() == 'true'
 
 logger.info(f"DEBUG_TIMEOUT: {DEBUG_TIMEOUT}")
@@ -39,7 +35,6 @@ try:
     from debugpy import configure
     logger.info("Successfully imported debugpy")
 
-    # Critical: Configure debugpy to use regular Python for the adapter, not uwsgi
     python_path = '/dispatcharrpy/bin/python'
     if os.path.exists(python_path):
         logger.info(f"Setting debugpy adapter to use Python interpreter: {python_path}")
@@ -47,10 +42,8 @@ try:
     else:
         logger.warning(f"Python path {python_path} not found. Using system default.")
 
-    # Don't wait for connection, just set up the debugging session
     logger.info("Initializing debugpy on 0.0.0.0:5678...")
     try:
-        # Configure debugpy to listen without socket timeout initially
         debugpy.listen(("0.0.0.0", 5678))
         logger.info("debugpy now listening on 0.0.0.0:5678")
 
@@ -58,10 +51,9 @@ try:
             logger.info(f"Waiting for debugger to attach (timeout: {DEBUG_TIMEOUT}s)...")
             start_time = time.time()
 
-            # Use a more reliable approach for checking connection
             while not debugpy.is_client_connected() and (time.time() - start_time < DEBUG_TIMEOUT):
                 time.sleep(1)
-                if (time.time() - start_time) % 5 == 0:  # Log only every 5 seconds to reduce spam
+                if (time.time() - start_time) % 5 == 0:
                     logger.info(f"Still waiting for debugger connection... ({int(time.time() - start_time)}s)")
 
             if debugpy.is_client_connected():
@@ -88,13 +80,11 @@ except Exception as e:
     logger.error(f"Failed to initialize debugpy: {e}", exc_info=True)
     logger.info("Continuing without debugging support")
 
-# Now import the actual WSGI application
 logger.info("Loading WSGI application...")
 try:
     from dispatcharr.wsgi import application
     logger.info("WSGI application loaded successfully")
 
-    # Log the application details
     logger.info(f"Application type: {type(application)}")
     logger.info(f"Application callable: {inspect.isfunction(application) or inspect.ismethod(application)}")
 

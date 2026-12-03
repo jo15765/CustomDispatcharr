@@ -5,17 +5,14 @@ import NotificationCenter from '../NotificationCenter';
 import useNotificationsStore from '../../store/notifications';
 import * as NotificationUtils from '../../utils/components/NotificationCenterUtils';
 
-// Mock the notifications store
 vi.mock('../../store/notifications');
 
-// Mock the notification utils
 vi.mock('../../utils/components/NotificationCenterUtils', () => ({
   getNotifications: vi.fn(),
   dismissNotification: vi.fn(),
   dismissAllNotifications: vi.fn(),
 }));
 
-// Mock react-router-dom
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -25,7 +22,6 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-// Mock Mantine components
 vi.mock('@mantine/core', async () => {
   return {
     Popover: ({ children, opened }) => (
@@ -121,7 +117,6 @@ vi.mock('@mantine/core', async () => {
   };
 });
 
-// Mock lucide-react icons
 vi.mock('lucide-react', () => ({
   ListOrdered: () => <span data-testid="icon-list-ordered">ListOrdered</span>,
   Bell: () => <span data-testid="bell-icon">Bell</span>,
@@ -191,9 +186,7 @@ const mockNotifications = [
 describe('NotificationCenter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // vi.useFakeTimers();
 
-    // Default store mock
     useNotificationsStore.mockImplementation((selector) => {
       const state = {
         notifications: mockNotifications,

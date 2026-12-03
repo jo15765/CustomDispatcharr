@@ -1,11 +1,7 @@
-// Pure formatting helpers for the per-track `audio_streams` list reported by
-// the live proxy. Kept free of API/store imports so cards and tables can share
-// them without pulling in the app's data layer.
 
 const upper = (value) => String(value).toUpperCase();
 const hasValue = (value) => value != null && value !== '';
 
-/** FFmpeg stream selector: 0:N from Stream #0:N, or i:PID from a VLC TS pid. */
 export const formatAudioStreamSelector = (track) => {
   if (!track || typeof track !== 'object') return '';
   if (typeof track.index === 'number') return `0:${track.index}`;
@@ -13,7 +9,6 @@ export const formatAudioStreamSelector = (track) => {
   return '';
 };
 
-/** Labeled fields for one track, in display order. */
 export const getAudioTrackFields = (track, { omitLanguage = false } = {}) => {
   if (!track || typeof track !== 'object') return [];
   const fields = [];
@@ -63,7 +58,6 @@ export const getAudioTrackFields = (track, { omitLanguage = false } = {}) => {
   return fields;
 };
 
-/** Group tracks by language, keeping first-seen order. */
 export const groupAudioStreamsByLanguage = (streams) => {
   if (!Array.isArray(streams) || streams.length === 0) return [];
 
@@ -85,7 +79,6 @@ export const groupAudioStreamsByLanguage = (streams) => {
   return groups;
 };
 
-/** Compact track summary for tooltips: "5.1 AC3 384 kbps". */
 export const formatAudioTrackCompact = (track) => {
   if (!track || typeof track !== 'object') return '';
   const parts = [];
@@ -95,7 +88,6 @@ export const formatAudioTrackCompact = (track) => {
   return parts.join(' ');
 };
 
-/** Summary badge text: "ENG 5.1 AC3 +3" (+N is the number of other tracks). */
 export const formatBestAudioBadge = (stats) => {
   if (!stats) return '';
   const parts = [];
@@ -109,7 +101,6 @@ export const formatBestAudioBadge = (stats) => {
   return parts.join(' ');
 };
 
-/** One compact line per language: "ENG: 5.1 AC3 384 kbps, stereo AAC 96 kbps". */
 export const formatAudioStreamsTooltip = (streams) =>
   groupAudioStreamsByLanguage(streams)
     .map(({ language, tracks }) => {

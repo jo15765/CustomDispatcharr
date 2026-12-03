@@ -1,4 +1,4 @@
-// src/utils/forms/__tests__/ChannelGroupUtils.test.js
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   updateChannelGroup,
@@ -8,7 +8,6 @@ import {
   cleanupUnusedChannelGroups,
 } from '../ChannelGroupUtils.js';
 
-// ── API mock ───────────────────────────────────────────────────────────────────
 vi.mock('../../../api.js', () => ({
   default: {
     updateChannelGroup: vi.fn(),
@@ -21,7 +20,6 @@ vi.mock('../../../api.js', () => ({
 
 import API from '../../../api.js';
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
 const makeChannelGroup = (overrides = {}) => ({
   id: 'group-1',
   name: 'Sports',
@@ -38,8 +36,6 @@ describe('ChannelGroupUtils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
-
-  // ── updateChannelGroup ─────────────────────────────────────────────────────
 
   describe('updateChannelGroup', () => {
     it('calls API.updateChannelGroup with merged id and values', () => {
@@ -66,8 +62,6 @@ describe('ChannelGroupUtils', () => {
     });
   });
 
-  // ── addChannelGroup ────────────────────────────────────────────────────────
-
   describe('addChannelGroup', () => {
     it('calls API.addChannelGroup with the provided values', () => {
       const values = makeValues();
@@ -93,8 +87,6 @@ describe('ChannelGroupUtils', () => {
       expect(API.addChannelGroup).toHaveBeenCalledWith(values);
     });
   });
-
-  // ── deleteChannelGroup ─────────────────────────────────────────────────────
 
   describe('deleteChannelGroup', () => {
     it('calls API.deleteChannelGroup with the group id', () => {
@@ -131,8 +123,6 @@ describe('ChannelGroupUtils', () => {
       expect(API.unclaimChannelGroup).toHaveBeenCalledWith('group-42');
     });
   });
-
-  // ── cleanupUnusedChannelGroups ─────────────────────────────────────────────
 
   describe('cleanupUnusedChannelGroups', () => {
     it('calls API.cleanupUnusedChannelGroups', async () => {

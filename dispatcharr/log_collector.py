@@ -26,15 +26,12 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 try:
-    # Started by path, so siblings import but the package does not: importing
-    # it would pull celery and django into a process built to have neither.
     from log_redaction import redact_text
 except ImportError:
     from dispatcharr.log_redaction import redact_text
 
 
 def _role_suffix():
-    # The role reaches a filesystem path, so it is sanitized rather than trusted.
     role = re.sub(r"[^A-Za-z0-9]", "", os.environ.get("DISPATCHARR_LOG_ROLE", ""))
     return f"-{role[:16]}" if role else ""
 
@@ -42,13 +39,9 @@ def _role_suffix():
 _SUFFIX = _role_suffix()
 BASE_NAME = "dispatcharr.log"
 LIVE_NAME = f"{BASE_NAME}{_SUFFIX}"
-# Shared: one settings save configures every collector on this log directory.
 CONF_NAME = "collector.conf"
 PID_NAME = f"collector{_SUFFIX}.pid"
 
-# Live file, optional role suffix, optional rotation index. Used by the log
-# browser so a rename here cannot silently empty the page, and a near-prefix
-# name in the same directory cannot be served.
 _LOG_FAMILY_RE = re.compile(
     rf"^{re.escape(BASE_NAME)}(-[A-Za-z0-9]{{1,16}})?(\.\d+)?$"
 )
@@ -63,7 +56,6 @@ _BATCH_BYTES = 128 * 1024
 _BUFFER_BYTES = 2 * 1024 * 1024
 _MAX_LINE_BYTES = 256 * 1024
 _MAX_RECORD_BYTES = 16 * 1024
-# An oversize line is cut where no mask straddles the cut; the tail carries over.
 _CARRY_MIN_BYTES = 1024
 _CARRY_MAX_BYTES = 16 * 1024
 _CARRY_STEP_BYTES = 1024
@@ -84,11 +76,8 @@ _DEFAULT_CONF = {
     "redact": True,
 }
 
-# One canonical shape for every source: "stamp [offset] LEVEL source rest".
 _CANON = re.compile(rb"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} [+-]\d{4} ")
 _REDIS_LEVELS = {b".": b"DEBUG", b"-": b"DEBUG", b"*": b"INFO", b"#": b"WARNING"}
-# Postgres repeats its prefix on DETAIL/HINT/STATEMENT, so those arrive as
-# stamped lines that belong to the severity above them.
 _PG_SEVERITY = re.compile(rb"^([A-Z]+)\d*:")
 _PG_LEVELS = {
     b"DEBUG": b"DEBUG",
@@ -110,7 +99,6 @@ _NGX_LEVELS = {
     b"alert": b"CRITICAL",
     b"emerg": b"CRITICAL",
 }
-# uwsgi's request log-format mimics the Python shape but stamps localtime.
 _PY_REQ = re.compile(
     rb"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),(\d{3}) (\S+ uwsgi\.requests )"
 )
@@ -173,7 +161,6 @@ def _carry_cut(chunk):
     window = chunk[lo:].decode("utf-8", "surrogateescape")
     try:
         whole = redact_text(window)
-        # One candidate per step, so a single long secret cannot use up every try.
         for end in range(len(window) - _CARRY_MIN_BYTES, 0, -_CARRY_STEP_BYTES):
             last = None
             for last in _CARRY_SEP.finditer(window, max(end - _CARRY_STEP_BYTES, 0), end):
@@ -185,19 +172,16 @@ def _carry_cut(chunk):
                 return lo + len(window[:cut].encode("utf-8", "surrogateescape"))
     except Exception:
         pass
-    # No safe cut: carry the whole search window.
     return lo
 
 
 def _resolve_container_zone():
-    # The zone libc-stamping daemons use.
     try:
         name = os.readlink("/etc/localtime").split("zoneinfo/", 1)[1]
         return ZoneInfo(name)
     except (OSError, IndexError, KeyError, ValueError):
         pass
     try:
-        # Bind-mounted /etc/localtime is a plain file; stay DST-aware.
         with open("/etc/localtime", "rb") as f:
             return ZoneInfo.from_file(f)
     except (OSError, ValueError):
@@ -209,12 +193,10 @@ def _resolve_container_zone():
 
 
 def _resolve_pid1_zone(default):
-    # nginx and the entrypoint honour TZ; the entrypoint mirrors it here.
     return _env_tz_zone() or default
 
 
 def _config_dir(log_dir):
-    # Out of the log files' way: the directory's top level holds only logs.
     return os.path.join(log_dir, "config")
 
 
@@ -230,7 +212,6 @@ def write_conf(log_dir, persist, max_mb, keep, time_zone="UTC", redact=True):
     """Write collector.conf atomically; called from the app (safe contexts only)."""
     if not log_dir:
         return
-    # Pids repeat across containers sharing the directory; the role does not.
     tmp = f"{conf_path(log_dir)}.tmp{_SUFFIX}.{os.getpid()}"
     try:
         os.makedirs(_config_dir(log_dir), exist_ok=True)
@@ -244,7 +225,6 @@ def write_conf(log_dir, persist, max_mb, keep, time_zone="UTC", redact=True):
             )
         os.replace(tmp, conf_path(log_dir))
     except OSError as exc:
-        # The collector keeps its old settings, which may leave masking off.
         logging.getLogger(__name__).warning(
             "Could not write log collector settings to %s: %s", conf_path(log_dir), exc
         )
@@ -285,7 +265,6 @@ def collector_pid(log_dir):
             pid = int(f.read().strip())
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             cmdline = f.read()
-        # Match the entrypoint's invocation, not a bare mention in another process's args.
         if not any(
             token in cmdline
             for token in (b"dispatcharr.log_collector", b"log_collector.py")
@@ -312,7 +291,6 @@ def read_conf(log_dir):
     except OSError:
         return conf
     conf["persist"] = str(conf["persist"]).strip() not in ("0", "false", "")
-    # Only an explicit off disables masking.
     conf["redact"] = str(conf["redact"]).strip().lower() not in ("0", "false")
     for key, lo, cap in (("max_mb", 1, MAX_LOG_MB), ("keep", 2, MAX_LOG_KEEP)):
         try:
@@ -355,10 +333,8 @@ class Collector:
         self._pid1_zone = timezone.utc
 
     def install_signals(self):
-        # The handler sets a plain flag only: threading primitives are not signal-safe.
         signal.signal(signal.SIGTERM, lambda *_: setattr(self, "_stop", True))
 
-    # ── reader thread: stdin -> normalize -> gate -> forward -> buffer ────
 
     def reader(self, stream):
         mid_line = False
@@ -374,24 +350,19 @@ class Collector:
             if more and not eof and self.conf["redact"] and len(chunk) > _CARRY_MAX_BYTES:
                 cut = _carry_cut(chunk)
                 chunk, carry = chunk[:cut], chunk[cut:]
-            # Continuation chunks of an oversize line must not be stamped.
             tail = mid_line
             if mid_line:
                 line = self._filter(chunk)
             else:
                 line = self._filter(self._normalize(chunk))
-                # One runaway record can evict a rotation of history, so only the
-                # file copy is capped; docker logs takes the record whole.
                 overrun = len(line) > _MAX_RECORD_BYTES
             mid_line = more
             self._forward(line)
             if overrun:
                 if tail:
-                    # The file already carries this record's marker.
                     continue
                 line = _cap_record(line)
             if not self.conf["persist"]:
-                # Keep forwarding; only the file sink honours the toggle.
                 continue
             with self._lock:
                 while self._buf_bytes + len(line) > _BUFFER_BYTES and self._buf:
@@ -407,11 +378,6 @@ class Collector:
         self._wake.set()
 
     def _render(self, dt):
-        # Every line pays for this call, so it's field access and f-string
-        # padding instead of strftime; utcoffset() beats a second strftime
-        # call for the zone suffix. Both agree with strftime for any real
-        # (post-1970) timestamp; they only part ways on pre-standard-zone
-        # LMT offsets, which a container's clock can never produce.
         dt = dt.astimezone(self._display_zone)
         base = (
             f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d} "
@@ -429,8 +395,6 @@ class Collector:
         return self._render(datetime.now(timezone.utc))
 
     def _zone_for_token(self, token, stamp):
-        # Postgres carries its own log_timezone: match the abbreviation it stamps
-        # against the zones this container knows before assuming the clock.
         if token in (b"UTC", b"GMT"):
             return timezone.utc
         try:
@@ -445,7 +409,6 @@ class Collector:
 
     def _parse_naive(self, stamp, ms, zone, fmt="%Y-%m-%d %H:%M:%S"):
         if fmt == "%Y-%m-%d %H:%M:%S" and len(stamp) == 19:
-            # Fixed-width ISO stamps dominate the stream; int slices beat strptime.
             y = int(stamp[0:4])
             mo = int(stamp[5:7])
             d = int(stamp[8:10])
@@ -467,7 +430,6 @@ class Collector:
             self._continuation = True
             self._in_traceback = True
             return raw
-        # _restamp runs first so the stream recovers after a traceback.
         if self._in_traceback or _CONTINUATION.match(raw):
             self._continuation = True
             return raw
@@ -561,11 +523,9 @@ class Collector:
                 )
             return None
         except Exception:
-            # A parse surprise leaves the line untouched, still a record.
             return raw
 
     def _forward(self, line):
-        # Blocking write: the forwarded stream never drops.
         try:
             view = memoryview(line)
             while view:
@@ -588,8 +548,6 @@ class Collector:
                 return raw
             return masked.encode("utf-8", "surrogateescape")
         except Exception as exc:
-            # Redaction must never lose the stream: keep the line, and say so
-            # on stderr at most once a minute.
             now = time.monotonic()
             if now - self._redact_failed_at >= 60:
                 self._redact_failed_at = now
@@ -603,7 +561,6 @@ class Collector:
                     pass
             return raw
 
-    # ── writer thread: batches, markers, rotation ─────────────────────────
 
     def writer(self):
         while True:
@@ -625,13 +582,9 @@ class Collector:
                 return
 
     def _conf_is_stale(self):
-        # Polled, not signalled, so a save in another container lands too. The
-        # first poll is one tick in: until then records carry the boot zone,
-        # which is the price of the reader owning stdin before any file work.
         return self._reload or self._conf_stat() != self._conf_stamp
 
     def _conf_stat(self):
-        # A save in another container cannot signal this one; the conf can.
         try:
             st = os.stat(conf_path(self.log_dir))
         except OSError:
@@ -640,9 +593,7 @@ class Collector:
 
     def _apply_conf(self):
         self._reload = False
-        # Stamped before the read, so a write that races it is caught next tick.
         self._conf_stamp = self._conf_stat()
-        # Conf first: _setup_fs only announces itself when the file sink is on.
         self.conf = read_conf(self.log_dir)
         self._setup_fs()
         try:
@@ -654,16 +605,11 @@ class Collector:
         self._prune()
 
     def _setup_fs(self):
-        # All filesystem setup is tolerant and retried on every reload, so a
-        # dead /data degrades to drain-and-drop instead of a crash loop.
         try:
             os.makedirs(_config_dir(self.log_dir), exist_ok=True)
             with open(pid_path(self.log_dir), "w", encoding="utf-8") as f:
                 f.write(str(os.getpid()))
             if not self._fs_ready and self.conf["persist"]:
-                # Only when something will actually be filed: a start line in an
-                # otherwise-empty file makes the boot archive shift promote a
-                # whole rotation of stubs.
                 self._fs_ready = True
                 self._enqueue(
                     f"{self._now_stamp()} INFO dispatcharr.log_collector started\n".encode()
@@ -692,7 +638,6 @@ class Collector:
                     batch_bytes += len(item)
                 self._buf_bytes -= batch_bytes
                 dropped, self._dropped = self._dropped, 0
-            # A marker or rotation must not splice into an unterminated line.
             marker_count = 0
             if dropped and not self._tail_open:
                 marker = (
@@ -716,9 +661,6 @@ class Collector:
                 self._maybe_rotate()
 
     def _requeue(self, batch, written, marker_count=0):
-        # Requeue only the unwritten tail; a torn item stays whole, so its
-        # flushed prefix repeats on retry. An unwritten marker folds back into
-        # the counter so eviction can never lose it.
         idx = 0
         for item in batch:
             if written < len(item):
@@ -775,14 +717,11 @@ class Collector:
                 else:
                     os.replace(f"{self.live_path}.{n}", f"{self.live_path}.{n + 1}")
             os.replace(self.live_path, f"{self.live_path}.1")
-            # Recreate immediately so the viewer never sees the live file missing.
             os.close(os.open(self.live_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644))
         except OSError:
             return
 
     def _prune(self):
-        # Runs on every conf apply: boot-shift archives and a lowered keep
-        # must converge without waiting for a size-cap rotation.
         try:
             for n in self._archive_indices():
                 if n >= self.conf["keep"]:
@@ -811,9 +750,6 @@ class Collector:
             self._fd = None
 
     def run(self, stream):
-        # Signals first, then the reader owns stdin before any filesystem
-        # work: a dead /data must never leave the pipe undrained. The clock
-        # zones live on the root filesystem, so resolving them here cannot block.
         self.install_signals()
         self._container_zone = _resolve_container_zone()
         self._pid1_zone = _resolve_pid1_zone(self._container_zone)
