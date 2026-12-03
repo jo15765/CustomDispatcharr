@@ -64,6 +64,7 @@ const GuideRow = React.memo(
     guideScrollLeftRef,
     viewportWidth,
     timelineStartMs,
+    loadedProgramChannelIds,
   } = data ?? rowProps;
 
   const [hovered, setHovered] = useState(false);
@@ -232,7 +233,8 @@ const GuideRow = React.memo(
             visiblePrograms.map((program) =>
               renderProgram(program, undefined, channel)
             )
-          ) : channelPrograms.length > 0 ? null : (
+          ) : channelPrograms.length > 0 ? null : loadedProgramChannelIds &&
+            !loadedProgramChannelIds.has(channel.id) ? null : (
             <PlaceholderProgram
               channelId={channel.id}
               vpLeft={vpLeft}

@@ -143,28 +143,29 @@ export const filterGuideChannels = (
   selectedProfileId,
   profiles
 ) => {
+  let enabledIds = null;
+  if (selectedProfileId !== 'all') {
+    const profileChannels = profiles[selectedProfileId]?.channels || [];
+    if (profileChannels instanceof Set) {
+      enabledIds = profileChannels;
+    } else if (Array.isArray(profileChannels)) {
+      enabledIds = new Set(
+        profileChannels.filter((pc) => pc.enabled).map((pc) => pc.id)
+      );
+    } else {
+      enabledIds = new Set();
+    }
+  }
+  const query = searchQuery ? searchQuery.toLowerCase() : '';
+  const groupId =
+    selectedGroupId !== 'all' ? parseInt(selectedGroupId, 10) : null;
+
   return guideChannels.filter((channel) => {
-
-    if (searchQuery) {
-      if (!channel.name.toLowerCase().includes(searchQuery.toLowerCase()))
-        return false;
+    if (query && !String(channel.name || '').toLowerCase().includes(query)) {
+      return false;
     }
-
-    if (selectedGroupId !== 'all') {
-      if (channel.channel_group_id !== parseInt(selectedGroupId)) return false;
-    }
-
-    if (selectedProfileId !== 'all') {
-      const profileChannels = profiles[selectedProfileId]?.channels || [];
-      const enabledChannelIds = Array.isArray(profileChannels)
-        ? profileChannels.filter((pc) => pc.enabled).map((pc) => pc.id)
-        : profiles[selectedProfileId]?.channels instanceof Set
-          ? Array.from(profiles[selectedProfileId].channels)
-          : [];
-
-      if (!enabledChannelIds.includes(channel.id)) return false;
-    }
-
+    if (groupId !== null && channel.channel_group_id !== groupId) return false;
+    if (enabledIds && !enabledIds.has(channel.id)) return false;
     return true;
   });
 };

@@ -108,6 +108,28 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import useAuthStore from '../store/auth';
 import { canManageDvr } from '../utils/dvrAccess';
 
+const GUIDE_ROW_BATCH = 80;
+const GUIDE_ROW_BUFFER = 24;
+
+function channelIdsInSpan(channels, span) {
+  if (!channels?.length) return [];
+  const start = Math.max(0, (span?.startIndex ?? 0) - GUIDE_ROW_BUFFER);
+  const end = Math.min(
+    channels.length,
+    (span?.stopIndex ?? 0) + 1 + GUIDE_ROW_BUFFER
+  );
+  const ids = [];
+  for (
+    let index = start;
+    index < end && ids.length < GUIDE_ROW_BATCH;
+    index += 1
+  ) {
+    const id = channels[index]?.id;
+    if (id != null) ids.push(id);
+  }
+  return ids;
+}
+
 export default function TVChannelGuide({ startDate, endDate }) {
   const [isChannelsLoading, setIsChannelsLoading] = useState(false);
   const [allowAllGroups, setAllowAllGroups] = useState(true);
@@ -116,7 +138,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
   const recordings = useChannelsStore((s) => s.recordings);
   const channelGroups = useChannelsStore((s) => s.channelGroups);
   const profiles = useChannelsStore((s) => s.profiles);
-  const [isProgramsLoading, setIsProgramsLoading] = useState(true);
   const authUser = useAuthStore((s) => s.user);
   const canManage = canManageDvr(authUser);
 
@@ -130,6 +151,16 @@ export default function TVChannelGuide({ startDate, endDate }) {
 
   const [programs, setPrograms] = useState([]);
   const [guideChannels, setGuideChannels] = useState([]);
+  const [visibleSpan, setVisibleSpan] = useState({
+    startIndex: 0,
+    stopIndex: 36,
+  });
+  const [loadedProgramChannelIds, setLoadedProgramChannelIds] = useState(
+    () => new Set()
+  );
+  const programTokensRef = useRef(new Set());
+  const visibleSpanRef = useRef(visibleSpan);
+  visibleSpanRef.current = visibleSpan;
 
   const [loadedRange, setLoadedRange] = useState(null);
   const loadedRangeRef = useRef(null);
@@ -234,29 +265,19 @@ export default function TVChannelGuide({ startDate, endDate }) {
           params.set('search', searchQuery.trim());
         }
 
-        const programParams = new URLSearchParams();
-        if (profileParam) {
-          programParams.set('channel_profile_id', profileParam);
-        }
-        const initialWindow = getInitialWindow(convertToMs(getNow()));
-        appendWindowParams(
-          programParams,
-          initialWindow.startMs,
-          initialWindow.endMs
-        );
         programProfileRef.current = profileParam;
         extendInflightRef.current = { forward: false, backward: false };
         const loadEpoch = ++windowEpochRef.current;
+        const initialWindow = getInitialWindow(convertToMs(getNow()));
+        programTokensRef.current = new Set();
+        setLoadedProgramChannelIds(new Set());
+        setPrograms([]);
 
-        const [channels, programData] = await Promise.all([
-          API.getChannelsSummary(params),
-          fetchPrograms(programParams),
-        ]);
+        const channels = await API.getChannelsSummary(params);
 
         if (cancelled || windowEpochRef.current !== loadEpoch) return;
 
         setGuideChannels(sortChannels(channels || []));
-        setPrograms(programData);
         loadedRangeRef.current = initialWindow;
         setLoadedRange(initialWindow);
       } catch (e) {
@@ -265,7 +286,6 @@ export default function TVChannelGuide({ startDate, endDate }) {
       } finally {
         if (!cancelled) {
           setIsChannelsLoading(false);
-          setIsProgramsLoading(false);
         }
       }
     };
@@ -294,6 +314,55 @@ export default function TVChannelGuide({ startDate, endDate }) {
     guideChannels,
     profiles,
   ]);
+  const filteredChannelsRef = useRef(filteredChannels);
+  filteredChannelsRef.current = filteredChannels;
+
+  useEffect(() => {
+    const range = loadedRangeRef.current;
+    if (!range || filteredChannels.length === 0) return;
+
+    const epoch = windowEpochRef.current;
+    const rangeKey = `${range.startMs}|${range.endMs}`;
+    const ids = channelIdsInSpan(filteredChannels, visibleSpan).filter((id) => {
+      const token = `${rangeKey}:${id}`;
+      if (programTokensRef.current.has(token)) return false;
+      programTokensRef.current.add(token);
+      return true;
+    });
+    if (ids.length === 0) return;
+
+    let active = true;
+    let settled = false;
+    const releaseTokens = () => {
+      ids.forEach((id) => programTokensRef.current.delete(`${rangeKey}:${id}`));
+    };
+
+    (async () => {
+      try {
+        const params = new URLSearchParams();
+        const profileParam = programProfileRef.current;
+        if (profileParam) params.set('channel_profile_id', profileParam);
+        appendWindowParams(params, range.startMs, range.endMs);
+        params.set('channel_ids', ids.join(','));
+        const incoming = await fetchPrograms(params);
+        if (!active || windowEpochRef.current !== epoch) return;
+        settled = true;
+        setPrograms((prev) => mergeProgramsById(prev, incoming || []));
+        setLoadedProgramChannelIds((prev) => {
+          const next = new Set(prev);
+          ids.forEach((id) => next.add(id));
+          return next;
+        });
+      } catch (error) {
+        if (active) console.error('Failed to load guide programs:', error);
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (!settled) releaseTokens();
+    };
+  }, [filteredChannels, visibleSpan, loadedRange]);
 
   const groupOptions = useMemo(() => {
     const opts = getGroupOptions(channelGroups, guideChannels);
@@ -750,8 +819,14 @@ export default function TVChannelGuide({ startDate, endDate }) {
         if (profileParam) {
           params.set('channel_profile_id', profileParam);
         }
+        const previousKey = `${range.startMs}|${range.endMs}`;
+        const ids = channelIdsInSpan(
+          filteredChannelsRef.current,
+          visibleSpanRef.current
+        ).filter((id) => programTokensRef.current.has(`${previousKey}:${id}`));
         appendWindowParams(params, chunk.startMs, chunk.endMs);
-        const incoming = await fetchPrograms(params);
+        if (ids.length > 0) params.set('channel_ids', ids.join(','));
+        const incoming = ids.length > 0 ? await fetchPrograms(params) : [];
 
         if (windowEpochRef.current !== epoch) return;
 
@@ -823,6 +898,8 @@ export default function TVChannelGuide({ startDate, endDate }) {
         });
 
         if (!finalRange) return;
+        const nextKey = `${finalRange.startMs}|${finalRange.endMs}`;
+        ids.forEach((id) => programTokensRef.current.add(`${nextKey}:${id}`));
         setLoadedRange(finalRange);
 
         const totalDelta = originDelta + cullDelta;
@@ -1356,6 +1433,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
         (typeof window !== 'undefined' ? window.innerWidth : 1200),
       timelineStartMs,
       settledScrollLeft,
+      loadedProgramChannelIds,
     }),
     [
       filteredChannels,
@@ -1367,8 +1445,18 @@ export default function TVChannelGuide({ startDate, endDate }) {
       guideWidth,
       timelineStartMs,
       settledScrollLeft,
+      loadedProgramChannelIds,
     ]
   );
+
+  const onRowsRendered = useCallback((visible) => {
+    setVisibleSpan((current) =>
+      current.startIndex === visible.startIndex &&
+      current.stopIndex === visible.stopIndex
+        ? current
+        : { startIndex: visible.startIndex, stopIndex: visible.stopIndex }
+    );
+  }, []);
 
   useEffect(() => {
     listRef.current?.scrollToRow({ index: 0, align: 'start' });
@@ -1593,7 +1681,7 @@ export default function TVChannelGuide({ startDate, endDate }) {
           }}
           pos="relative"
         >
-          <LoadingOverlay visible={isProgramsLoading || isChannelsLoading} />
+          <LoadingOverlay visible={isChannelsLoading} />
           {nowPosition >= 0 && (
             <Box
               ref={nowLineRef}
@@ -1634,7 +1722,8 @@ export default function TVChannelGuide({ startDate, endDate }) {
               rowKey={itemKey}
               rowProps={listData}
               listRef={listRef}
-              overscanCount={3}
+              overscanCount={8}
+              onRowsRendered={onRowsRendered}
               rowComponent={GuideRow}
             />
           ) : (

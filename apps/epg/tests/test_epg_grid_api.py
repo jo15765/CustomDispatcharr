@@ -926,6 +926,49 @@ class EPGGridWindowParamTests(TestCase):
         return response
 
 
+    def test_channel_ids_limits_the_grid_to_those_channels(self):
+        self._create_program(0, title="Kept Show")
+        other_source = EPGSource.objects.create(
+            name="Other XMLTV",
+            source_type="xmltv",
+            url="http://example.com/other.xml",
+        )
+        other_epg = EPGData.objects.create(
+            tvg_id="other.channel", name="Other Channel", epg_source=other_source
+        )
+        other = Channel.objects.create(
+            channel_number=2.0,
+            name="Other Channel",
+            channel_group=self.group,
+            epg_data=other_epg,
+        )
+        start = FIXED_NOW
+        ProgramData.objects.create(
+            epg=other_epg,
+            start_time=start,
+            end_time=start + timedelta(hours=1),
+            title="Hidden Show",
+            description="desc",
+            tvg_id="other.channel",
+        )
+        kept = Channel.objects.get(name="Window Channel")
+
+        response = self._get_grid({"channel_ids": str(kept.id)})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        titles = [p["title"] for p in _grid_programs(response)]
+        self.assertIn("Kept Show", titles)
+        self.assertNotIn("Hidden Show", titles)
+
+        empty = self._get_grid({"channel_ids": ""})
+        self.assertEqual(
+            [p["title"] for p in _grid_programs(empty)],
+            [],
+        )
+
+        too_many = ",".join(str(other.id) for _ in range(201))
+        rejected = self._get_grid({"channel_ids": too_many})
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_default_window_returns_programs_in_25h_span(self):
         """No params: now-1h to now+24h (same as before)."""
         inside = self._create_program(-0.5, title="Currently On")

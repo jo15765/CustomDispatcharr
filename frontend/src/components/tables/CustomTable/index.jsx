@@ -533,8 +533,21 @@ const useTable = ({
           </Center>
         );
 
-      default:
-        return flexRender(cell.column.columnDef.cell, cell.getContext());
+      default: {
+        const context = cell.getContext();
+        const inner = context.table;
+        if (inner) {
+          inner.selectedTableIds = selectedTableIds;
+          inner.tableSize = tableSize;
+          if (typeof inner.getState !== 'function') {
+            inner.getState = () => ({
+              ...(inner.state ?? {}),
+              selectedTableIds: inner.selectedTableIds,
+            });
+          }
+        }
+        return flexRender(cell.column.columnDef.cell, context);
+      }
     }
   };
 

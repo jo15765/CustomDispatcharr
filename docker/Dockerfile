@@ -3,7 +3,7 @@ ARG REPO_NAME=dispatcharr
 ARG BASE_TAG=base
 
 
-FROM node:24 AS frontend-builder
+FROM node:26 AS frontend-builder
 
 WORKDIR /app/frontend
 COPY ./frontend /app/frontend

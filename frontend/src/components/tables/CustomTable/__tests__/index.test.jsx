@@ -1104,6 +1104,26 @@ describe('useTable', () => {
         );
       });
 
+      it('adds getState with the selected row ids for a cell table that has none', async () => {
+        setupMocks();
+        const inner = {};
+        const context = { table: inner };
+        const cell = {
+          column: { id: 'enabled', columnDef: { cell: () => null } },
+          getContext: () => context,
+        };
+        const { result } = renderHook(() =>
+          useTable({ allRowIds: [1], columns: [], data: [] })
+        );
+
+        await act(async () => {
+          result.current.updateSelectedTableIds([1]);
+        });
+        result.current.renderBodyCell({ row: makeRow(1), cell });
+
+        expect(inner.getState().selectedTableIds).toEqual([1]);
+      });
+
       it('renders the output returned by flexRender', () => {
         setupMocks();
         vi.mocked(flexRender).mockReturnValue(

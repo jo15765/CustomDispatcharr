@@ -52,6 +52,7 @@ _SECONDS_PER_DAY = 86_400
 
 _GRID_JSON_YIELD_BATCH_SIZE = 500
 _GRID_DB_ITERATOR_CHUNK_SIZE = 2000
+_MAX_CHANNEL_IDS = 200
 
 
 class GridWindowError(ValueError):
@@ -210,6 +211,33 @@ def _parse_channel_profile_id(params):
             f"Invalid channel_profile_id: {raw}."
         )
     return profile_id
+
+
+def _parse_channel_ids(params):
+    """Return channel ids from ``channel_ids``, or None when the param is absent.
+
+    A present value limits the grid to those channels. An empty value matches
+    no channels, so a client cannot accidentally fall back to the full library.
+    """
+    if 'channel_ids' not in params:
+        return None
+    raw = params.get('channel_ids')
+    if raw is None or raw == '':
+        return []
+    parts = [part for part in str(raw).split(',') if part != '']
+    if len(parts) > _MAX_CHANNEL_IDS:
+        raise GridWindowError(
+            f"channel_ids accepts at most {_MAX_CHANNEL_IDS} ids."
+        )
+    ids = []
+    for part in parts:
+        try:
+            ids.append(int(part))
+        except (TypeError, ValueError) as exc:
+            raise GridWindowError(
+                f"Invalid integer in channel_ids: {part}."
+            ) from exc
+    return ids
 
 
 def _visible_channels_queryset(user, profile_id=None):
@@ -494,7 +522,10 @@ class EPGGridAPIView(APIView):
             "Optional ``channel_profile_id`` limits output to that profile. "
             "Omitted or ``all``: for users with assigned profiles, the union of "
             "those profiles; otherwise every non-hidden channel the caller may "
-            "access by user level. EPG assignments honor channel overrides."
+            "access by user level. "
+            "Optional ``channel_ids`` limits output to those channel ids "
+            f"(at most {_MAX_CHANNEL_IDS}). "
+            "EPG assignments honor channel overrides."
         ),
         parameters=[
             OpenApiParameter(
@@ -536,6 +567,15 @@ class EPGGridAPIView(APIView):
                 ),
             ),
             OpenApiParameter(
+                'channel_ids',
+                OpenApiTypes.STR,
+                description=(
+                    "Comma-separated channel ids. When set, only these "
+                    f"channels are included (maximum {_MAX_CHANNEL_IDS}). "
+                    "Omitted: every channel the caller can see."
+                ),
+            ),
+            OpenApiParameter(
                 'channel_profile_id',
                 OpenApiTypes.INT,
                 description=(
@@ -553,14 +593,16 @@ class EPGGridAPIView(APIView):
         try:
             lookback, cutoff = _resolve_epg_grid_window(request, now=now)
             profile_id = _parse_channel_profile_id(request.query_params)
+            channel_ids = _parse_channel_ids(request.query_params)
         except GridWindowError as exc:
             return Response(
                 {"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST
             )
 
-        epg_ids, dummy_custom, no_epg = _partition_visible_channels(
-            _visible_channels_queryset(request.user, profile_id)
-        )
+        channels = _visible_channels_queryset(request.user, profile_id)
+        if channel_ids is not None:
+            channels = channels.filter(id__in=channel_ids)
+        epg_ids, dummy_custom, no_epg = _partition_visible_channels(channels)
 
         logger.debug(
             "EPGGridAPIView: Querying programs between %s and %s "
