@@ -35,7 +35,15 @@ Python and frontend packages are updated to the most recent versions.
 - The main lineup channels stay connected after the last viewer leaves, so the next open can start on a picture already buffered. Every other channel still closes when the last viewer leaves.
 - If the start buffer is still empty after the startup timeout, playback moves to the next stream.
 - Delivery hands the player the provider address directly, so Dispatcharr does not rebuffer or remux that video.
-- The viewer log records the address that connected.
+
+### Viewer addresses
+
+- Port 80 and port 9191 stay the public HTTP addresses. Existing playlist URLs stay on HTTP.
+- A proxy on the server accepts those connections, records the viewer's address, and passes it to Dispatcharr. Viewer Log stores that address on the next connection. Streams already playing keep the old connection until that viewer reconnects.
+- When the public name is served through Cloudflare, the recorded address is the viewer Cloudflare already sends. No Cloudflare setting has to change.
+- Docker keeps its normal published-port proxy, so port 80 keeps answering. On boot the forwarding is restored only after that proxy is listening.
+- The address proxy does not buffer, compress, or remux video, so it does not add spooling or lag. Redirect delivery still sends the player to the provider for the picture.
+- Port 443 accepts HTTPS for the public name and forwards it to Dispatcharr.
 
 ## Included plugins
 
