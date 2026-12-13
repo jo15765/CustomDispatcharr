@@ -290,21 +290,24 @@ def epg_ids_mapped_to_channels(epg_source=None, epg_source_id=None):
     """
     EPGData ids effectively assigned to at least one channel.
 
-    An assignment counts whether it lives on Channel.epg_data or on
-    ChannelOverride.epg_data (hand-assigned overrides for auto-synced
-    channels). Programme import and orphan cleanup use this so
-    override-only mappings still get ProgramData rows.
+    An assignment counts whether it lives on Channel.epg_data, on
+    ChannelOverride.epg_data, or on a playlist membership's own guide.
+    Programme import and orphan cleanup use this so playlist-only
+    mappings still get ProgramData rows.
     """
-    from apps.channels.models import Channel, ChannelOverride
+    from apps.channels.models import Channel, ChannelOverride, ChannelProfileMembership
 
     channel_filter = {"epg_data__isnull": False}
     override_filter = {"epg_data__isnull": False}
+    membership_filter = {"profile_epg_id__isnull": False}
     if epg_source is not None:
         channel_filter["epg_data__epg_source"] = epg_source
         override_filter["epg_data__epg_source"] = epg_source
+        membership_filter["profile_epg__epg_source"] = epg_source
     elif epg_source_id is not None:
         channel_filter["epg_data__epg_source_id"] = epg_source_id
         override_filter["epg_data__epg_source_id"] = epg_source_id
+        membership_filter["profile_epg__epg_source_id"] = epg_source_id
 
     mapped = set(
         Channel.objects.filter(**channel_filter).values_list(
@@ -316,16 +319,23 @@ def epg_ids_mapped_to_channels(epg_source=None, epg_source_id=None):
             "epg_data_id", flat=True
         )
     )
+    mapped.update(
+        ChannelProfileMembership.objects.filter(**membership_filter).values_list(
+            "profile_epg_id", flat=True
+        )
+    )
     return mapped
 
 
 def is_epg_mapped_to_channel(epg):
-    """True if any channel effectively uses this EPGData row."""
-    from apps.channels.models import Channel, ChannelOverride
+    """True if any channel or playlist guide uses this EPGData row."""
+    from apps.channels.models import Channel, ChannelOverride, ChannelProfileMembership
 
     if Channel.objects.filter(epg_data=epg).exists():
         return True
-    return ChannelOverride.objects.filter(epg_data=epg).exists()
+    if ChannelOverride.objects.filter(epg_data=epg).exists():
+        return True
+    return ChannelProfileMembership.objects.filter(profile_epg=epg).exists()
 
 
 def parse_optional_epg_source_id(value):

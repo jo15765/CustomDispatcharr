@@ -58,7 +58,8 @@ def channels_queryset_for_user(queryset, user, *, profiles=True, level_cap_admin
             channel_profile__users=user,
         )
     )
-    return queryset.filter(~user_has_profiles | channel_in_profile)
+    queryset = queryset.filter(~user_has_profiles | channel_in_profile)
+    return queryset
 
 
 def user_can_access_channel(user, channel):

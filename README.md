@@ -6,6 +6,50 @@
 
 ---
 
+## This copy compared with CustomDispatcharr
+
+This folder is the app running on the server. It was compared with [jo15765/CustomDispatcharr](https://github.com/jo15765/CustomDispatcharr) at `65324d2` (`plugin-pages`). Logos, the database, Python cache, the uWSGI socket, and the one-off Python scripts used to apply live edits were left out. The application code those edits changed is included.
+
+### Playlist groups and guides
+
+A channel group can belong to one playlist, or a shared group can be limited to selected playlists. Another playlist can keep its own group with the same name. Hiding a group on one playlist leaves the channel in place and shows it under the group its M3U stream already uses.
+
+Each playlist membership can store its own group and its own guide. The M3U, XMLTV, and Xtream outputs use that playlist's group name and guide. The TV guide grid does the same. M3U refresh matches group names only on shared groups, so a playlist-owned group is not reused by another account. Assigning a playlist-owned group to a channel files that channel on that playlist instead of moving every playlist.
+
+### Channels page, M3U list, and group visibility
+
+The streams filter on the Channels page lists groups that are enabled on an active M3U account. Choosing an M3U narrows that list to the groups enabled on that account. A name or tvg-id search keeps only groups that still have a matching stream on the same account. The M3U dropdown lists every active account from M3U & EPG, including accounts with no streams.
+
+The group and M3U dropdowns search the full list and scroll, so groups below the first screen (such as NHL and ESPN+) can be opened.
+
+On M3U & EPG, Edit → Groups and the Groups button open the same screen. The title and the banner name the playlist being edited. Show and hide writes only that account's group row. The same group can be visible on one M3U and hidden on another.
+
+Those two screen changes are in the built pages `static/assets/Channels-CNiA8RiC.js`, `static/assets/ContentSources-dl6-9btR.js`, `static/assets/index-BL4z81D5.js`, `static/index.html`, and `frontend/dist/index.html`. CustomDispatcharr does not track `static/` or `frontend/dist`, so they stay in this folder and on the server. The server compose file mounts those built files, plus `apps/channels/api_views.py`, from `/opt/dispatcharr/overrides` so a container recreate keeps them.
+
+### Playback
+
+A provider feed that sends no picture is remembered for 90 seconds. The next open of that channel skips it and starts on the following backup. If every feed was silent, the ladder starts again from the first one.
+
+Nine lineup channels stay connected after the last viewer leaves, so the next open can start on a picture already in the buffer: ABC 2 WSB, NBC, FOX 5, CBS WANF, ESPN, ESPN 2, SEC Network, ACC Network, and ESPN U. Every other channel still closes when the last viewer leaves. The id list is in `apps/proxy/live_proxy/warm_channels.py` and matches this server's channel rows.
+
+If the start buffer is still empty after the stream startup timeout, playback switches streams. The viewer log can record whether a spinner was the player stopping its read or the provider sending no picture.
+
+### Olympus Guide
+
+Cleaning can run on the selected playlist's stream titles and group names, including streams that are not channels yet. A channel is changed only when it was created from that playlist, or when every one of its streams comes from that playlist. Group renames stay on shared groups. A playlist-owned group is not overwritten.
+
+Name cleaning also removes a leading `USA |` or `USA:`, a leading provider slot such as `US (Peacock 091):` when that service is the group, and repeated CRX tags (stars, resolutions, and bracket labels). `PACKAGE` is removed from the end of group names. `HD`, `FHD`, `UHD`, and `SD` come off the end of a name. `HDTV` stays. Streams that are not channels yet can receive a guide parsed from the title, and `_Favorites` is skipped.
+
+### Viewer Log
+
+Viewer Log can record spool rows for a spinner, close a live session after the player has been gone, and filter security events by username prefix.
+
+### Playlist data on this server
+
+This is stored in the database, not in these files. JSimpsonMain already had 42 of the groups that are visible on the IninityBobG M3U. The other 24 visible groups had streams and no channels, so they did not appear on that playlist. Those 24 were added to JSimpsonMain only (8,595 channels). ChadCannon1, BryceCannon, and Bsil were not changed. Show/hide on every M3U account was not changed. The profile name in Dispatcharr is JSimpsonMain.
+
+---
+
 ## 📖 What is Dispatcharr?
 
 Dispatcharr (pronounced like "dispatcher") is an **open-source powerhouse** for managing IPTV streams, EPG data, and VOD content with elegance and control.\

@@ -524,6 +524,55 @@ class StreamViewSet(viewsets.ModelViewSet):
 
         return Response(list(group_names))
 
+
+    def _m3u_ids_from_params(self, params):
+        raw = params.get("m3u_account") if params is not None else None
+        if not raw:
+            return []
+        ids = []
+        for part in str(raw).split(","):
+            part = part.strip()
+            if part.isdigit():
+                ids.append(int(part))
+        return ids
+
+    def _visible_group_names(self, m3u_ids=None, stream_qs=None):
+        """Groups enabled on an active M3U account.
+
+        These are the groups marked visible for that M3U. When a stream
+        queryset is passed, keep only groups that still have a matching stream
+        on the same account.
+        """
+        links = ChannelGroupM3UAccount.objects.filter(
+            enabled=True,
+            m3u_account__is_active=True,
+        )
+        if m3u_ids:
+            links = links.filter(m3u_account_id__in=list(m3u_ids))
+        if stream_qs is not None:
+            links = links.filter(
+                Exists(
+                    stream_qs.filter(
+                        channel_group_id=OuterRef("channel_group_id"),
+                        m3u_account_id=OuterRef("m3u_account_id"),
+                    )
+                )
+            )
+        return list(
+            links.order_by("channel_group__name")
+            .values_list("channel_group__name", flat=True)
+            .distinct()
+        )
+
+    def _active_m3u_account_options(self):
+        """Every active M3U from M3U & EPG, including accounts whose name is easy to miss."""
+        return [
+            {"id": row["id"], "name": row["name"]}
+            for row in M3UAccount.objects.filter(is_active=True)
+            .order_by("name")
+            .values("id", "name")
+        ]
+
     @action(
         detail=False,
         methods=["get"],
@@ -547,24 +596,10 @@ class StreamViewSet(viewsets.ModelViewSet):
 
         if not _has_group_filters and not _has_m3u_filters:
             base_qs = Stream.objects.exclude(m3u_account__is_active=False)
-            group_names = list(
-                base_qs.exclude(channel_group__isnull=True)
-                .order_by("channel_group__name")
-                .values_list("channel_group__name", flat=True)
-                .distinct()
-            )
-            m3u_data = list(
-                base_qs.exclude(m3u_account__isnull=True)
-                .order_by("m3u_account__name")
-                .values("m3u_account__id", "m3u_account__name")
-                .distinct()
-            )
+            group_names = self._visible_group_names()
             return Response({
                 "groups": group_names,
-                "m3u_accounts": [
-                    {"id": m["m3u_account__id"], "name": m["m3u_account__name"]}
-                    for m in m3u_data
-                ],
+                "m3u_accounts": self._active_m3u_account_options(),
             })
 
         original_params = request.query_params
@@ -582,12 +617,13 @@ class StreamViewSet(viewsets.ModelViewSet):
         )
         group_queryset = group_filterset.qs
 
-        group_names = (
-            group_queryset.exclude(channel_group__isnull=True)
-            .order_by("channel_group__name")
-            .values_list("channel_group__name", flat=True)
-            .distinct()
-        )
+        name_q = (params_without_group.get("name") or "").strip()
+        tvg_q = (params_without_group.get("tvg_id") or "").strip()
+        m3u_ids = self._m3u_ids_from_params(params_without_group)
+        if name_q or tvg_q:
+            group_names = self._visible_group_names(m3u_ids or None, group_queryset)
+        else:
+            group_names = self._visible_group_names(m3u_ids or None)
 
         params_for_m3u = request.GET.copy()
         params_for_m3u.pop('m3u_account', None)
@@ -603,21 +639,11 @@ class StreamViewSet(viewsets.ModelViewSet):
         )
         m3u_queryset = m3u_filterset.qs
 
-        m3u_accounts = (
-            m3u_queryset.exclude(m3u_account__isnull=True)
-            .order_by("m3u_account__name")
-            .values("m3u_account__id", "m3u_account__name")
-            .distinct()
-        )
-
         request._request.GET = original_params
 
         return Response({
             "groups": list(group_names),
-            "m3u_accounts": [
-                {"id": m3u["m3u_account__id"], "name": m3u["m3u_account__name"]}
-                for m3u in m3u_accounts
-            ]
+            "m3u_accounts": self._active_m3u_account_options(),
         })
 
     @extend_schema(
@@ -724,7 +750,9 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
                         m3u_account__locked=True,
                     )
                 )
-            ).only('id', 'name')
+            ).select_related("channel_profile").prefetch_related(
+                "visible_profiles"
+            ).only("id", "name", "channel_profile")
 
         return (
             ChannelGroup.objects.annotate(
@@ -740,7 +768,9 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
                     distinct=True,
                 ),
             )
+            .select_related("channel_profile")
             .prefetch_related(
+                "visible_profiles",
                 Prefetch(
                     'm3u_accounts',
                     queryset=ChannelGroupM3UAccount.objects.exclude(
@@ -751,45 +781,131 @@ class ChannelGroupViewSet(viewsets.ModelViewSet):
             )
         )
 
+    def _playlist_member_counts(self):
+        raw = self.request.query_params.get("channel_profile_id")
+        if not raw or str(raw) in {"0", "all"}:
+            return None
+        try:
+            profile_id = int(raw)
+        except (TypeError, ValueError):
+            return None
+        from apps.channels.profile_groups import playlist_membership_group_counts
+
+        return playlist_membership_group_counts(profile_id)
+
+    def _playlist_owned_group_counts(self, group_ids):
+        """Count channels filed in a playlist-owned group for the open playlist."""
+        profile_id = self.request.query_params.get("channel_profile_id")
+        if not profile_id or str(profile_id) in {"0", "all"} or not group_ids:
+            return {}
+        try:
+            profile_id = int(profile_id)
+        except (TypeError, ValueError):
+            return {}
+        return {
+            row["profile_group_id"]: row["c"]
+            for row in (
+                ChannelProfileMembership.objects.filter(
+                    channel_profile_id=profile_id,
+                    enabled=True,
+                    profile_group_id__in=group_ids,
+                )
+                .values("profile_group_id")
+                .annotate(c=Count("id"))
+            )
+        }
+
+    @staticmethod
+    def _displayed_group_count(group, stored_counts, playlist_counts):
+        if group.channel_profile_id:
+            return playlist_counts.get(group.id, 0)
+        return stored_counts.get(group.id, 0)
+
+    def _exclude_groups_hidden_from_requested_profile(self, queryset):
+        profile_id = self.request.query_params.get("channel_profile_id")
+        if not profile_id or profile_id in {"0", "all"}:
+            return queryset
+        try:
+            profile_id = int(profile_id)
+        except (TypeError, ValueError):
+            return queryset
+        from apps.channels.profile_groups import hidden_group_ids_for_profiles
+
+        hidden = hidden_group_ids_for_profiles([profile_id])
+        if not hidden:
+            return queryset
+        return queryset.exclude(id__in=hidden)
+
     def list(self, request, *args, **kwargs):
-        queryset = self.filter_queryset(self.get_queryset())
+        queryset = self._exclude_groups_hidden_from_requested_profile(
+            self.filter_queryset(self.get_queryset())
+        )
 
         groups = list(queryset)
+        profile_counts = self._playlist_member_counts()
 
         counts = getattr(self, '_visible_group_counts', None)
         if counts is not None:
+            playlist_counts = (
+                profile_counts
+                if profile_counts is not None
+                else self._playlist_owned_group_counts([g.id for g in groups])
+            )
+            stored_counts = profile_counts if profile_counts is not None else counts
             return Response(
                 [
                     {
                         'id': g.id,
                         'name': g.name,
-                        'channel_count': counts.get(g.id, 0),
+                        'channel_count': (
+                            stored_counts.get(g.id, 0)
+                            if profile_counts is not None
+                            else self._displayed_group_count(
+                                g,
+                                counts,
+                                playlist_counts,
+                            )
+                        ),
                         'is_custom': g.is_custom,
                         'm3u_account_count': 0,
                         'm3u_accounts': [],
+                        'channel_profile': g.channel_profile_id,
+                        'channel_profile_name': (
+                            g.channel_profile.name if g.channel_profile_id else None
+                        ),
+                        'visible_profile_ids': [
+                            profile.id for profile in g.visible_profiles.all()
+                        ],
                     }
                     for g in groups
                 ]
             )
 
         group_ids = [g.id for g in groups]
+        if profile_counts is not None:
+            for group in groups:
+                group.channel_count = profile_counts.get(group.id, 0)
+        else:
+            playlist_counts = self._playlist_owned_group_counts(group_ids)
 
-        effective_group_counts = {
-            row['gid']: row['c']
-            for row in (
-                Channel.objects.annotate(
-                    gid=Coalesce(
-                        'override__channel_group_id',
-                        'channel_group_id',
+            effective_group_counts = {
+                row['gid']: row['c']
+                for row in (
+                    Channel.objects.annotate(
+                        gid=Coalesce(
+                            'override__channel_group_id',
+                            'channel_group_id',
+                        )
                     )
+                    .filter(gid__in=group_ids)
+                    .values('gid')
+                    .annotate(c=Count('id'))
                 )
-                .filter(gid__in=group_ids)
-                .values('gid')
-                .annotate(c=Count('id'))
-            )
-        }
-        for group in groups:
-            group.channel_count = effective_group_counts.get(group.id, 0)
+            }
+            for group in groups:
+                group.channel_count = self._displayed_group_count(
+                    group, effective_group_counts, playlist_counts
+                )
 
         counts_qs = (
             Stream.objects.filter(channel_group_id__in=group_ids)
@@ -991,9 +1107,12 @@ class DeferredJoinPaginator(Paginator):
         page_ids = list(
             self.object_list.values_list("pk", flat=True)[bottom:top]
         )
-        return self._get_page(
-            self.object_list.filter(pk__in=page_ids), number, self
-        )
+        rows = {
+            row.pk: row
+            for row in self.object_list.filter(pk__in=page_ids)
+        }
+        ordered = [rows[pk] for pk in page_ids if pk in rows]
+        return self._get_page(ordered, number, self)
 
 
 class ChannelPagination(PageNumberPagination):
@@ -1031,11 +1150,14 @@ class EPGFilter(django_filters.Filter):
         if not value:
             return queryset
 
-        values = [v.strip() for v in value.split(',')]
+        values = [v.strip() for v in value.split(',') if v.strip()]
         query = Q()
+        profile_id = self._open_profile_id()
 
         for val in values:
-            if val == 'null':
+            if profile_id is not None:
+                query |= self._profile_epg_q(profile_id, val)
+            elif val == 'null':
                 query |= Q(override__epg_data__isnull=True, epg_data__isnull=True)
             else:
                 query |= effective_related_name_lookup_q(
@@ -1046,6 +1168,39 @@ class EPGFilter(django_filters.Filter):
                 )
 
         return queryset.filter(query)
+
+    def _open_profile_id(self):
+        parent = getattr(self, "parent", None)
+        request = getattr(parent, "request", None)
+        if request is None:
+            return None
+        raw = request.query_params.get("channel_profile_id")
+        if not raw or str(raw) in {"0", "all"}:
+            return None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
+    def _profile_epg_q(self, profile_id, val):
+        membership = ChannelProfileMembership.objects.filter(
+            channel_id=OuterRef("pk"),
+            channel_profile_id=profile_id,
+        )
+        if val == "null":
+            return Exists(membership.filter(profile_epg__isnull=True)) & Q(
+                override__epg_data__isnull=True,
+                epg_data__isnull=True,
+            )
+        return Exists(membership.filter(profile_epg__epg_source__name=val)) | (
+            Exists(membership.filter(profile_epg__isnull=True))
+            & effective_related_name_lookup_q(
+                "epg_data",
+                val,
+                lookup="exact",
+                name_path="epg_source__name",
+            )
+        )
 
 
 class ChannelFilter(django_filters.FilterSet):
@@ -1072,8 +1227,27 @@ class ChannelFilter(django_filters.FilterSet):
         )
 
     def filter_effective_channel_group(self, queryset, name, value):
+        from apps.channels.profile_groups import (
+            playlist_group_filter_q,
+            selected_group_names,
+        )
+
+        names = selected_group_names(value)
+        if not names:
+            return queryset
+        profile_id = None
+        request = getattr(self, "request", None)
+        if request is not None:
+            raw_profile = request.query_params.get("channel_profile_id")
+            if raw_profile and str(raw_profile) not in {"0", "all"}:
+                try:
+                    profile_id = int(raw_profile)
+                except (TypeError, ValueError):
+                    profile_id = None
+        if profile_id is not None:
+            return queryset.filter(playlist_group_filter_q(profile_id, names))
         query = Q()
-        for val in value.split(","):
+        for val in names:
             query |= effective_related_name_lookup_q(
                 "channel_group", val, lookup="exact"
             )
@@ -1228,25 +1402,7 @@ class ChannelViewSet(viewsets.ModelViewSet):
         return permissions_for_action(self)
 
     def get_queryset(self):
-        action = getattr(self, "action", None)
         qs = super().get_queryset()
-
-        if action not in ("get_ids", "summary"):
-            qs = qs.select_related(
-                "channel_group",
-                "logo",
-                "epg_data",
-                "stream_profile",
-                "override",
-                "auto_created_by",
-            ).prefetch_related(
-                Prefetch(
-                    "channelstream_set",
-                    queryset=ChannelStream.objects.select_related(
-                        "stream__m3u_account"
-                    ).order_by("order"),
-                ),
-            )
 
         filters = {}
         q_filters = Q()
@@ -1256,6 +1412,7 @@ class ChannelViewSet(viewsets.ModelViewSet):
             channel_profile_id == "" or str(channel_profile_id).lower() == "all"
         ):
             channel_profile_id = None
+        active_profile_id = None
         show_disabled_param = self.request.query_params.get("show_disabled", None)
         only_streamless = self.request.query_params.get("only_streamless", None)
         only_stale = self.request.query_params.get("only_stale", None)
@@ -1273,6 +1430,7 @@ class ChannelViewSet(viewsets.ModelViewSet):
             if profile_id_int is not None:
                 if not user_may_use_profile(self.request.user, profile_id_int):
                     return qs.none()
+                active_profile_id = profile_id_int
 
                 if show_disabled_param is None:
                     filters["channelprofilemembership__channel_profile_id"] = profile_id_int
@@ -1301,12 +1459,72 @@ class ChannelViewSet(viewsets.ModelViewSet):
             qs = qs.filter(**filters)
         if q_filters:
             qs = qs.filter(q_filters)
+        self._playlist_profile_id = active_profile_id
+        if active_profile_id is not None:
+            from apps.channels.profile_groups import (
+                exclude_unlisted_hidden_group_channels,
+            )
+
+            qs = exclude_unlisted_hidden_group_channels(qs, [active_profile_id])
 
         qs = channels_queryset_for_user(qs, self.request.user)
 
-        if channel_profile_id or only_stale:
+        joined_rows = (
+            "channelprofilemembership__channel_profile_id" in filters
+            or only_stale
+            or only_streamless
+        )
+        if joined_rows:
             return qs.distinct()
         return qs
+
+    def _load_page_channels(self, channels):
+        if not channels:
+            return channels
+        from apps.channels.profile_groups import (
+            annotate_playlist_group,
+            annotate_profile_epg,
+        )
+
+        ids = [channel.id for channel in channels]
+        loaded = (
+            Channel.objects.filter(id__in=ids)
+            .select_related(
+                "channel_group",
+                "logo",
+                "epg_data",
+                "stream_profile",
+                "override",
+                "auto_created_by",
+            )
+            .prefetch_related(
+                Prefetch(
+                    "channelstream_set",
+                    queryset=ChannelStream.objects.select_related(
+                        "stream__m3u_account"
+                    ).order_by("order"),
+                ),
+            )
+        )
+        profile_id = getattr(self, "_playlist_profile_id", None)
+        if profile_id:
+            loaded = annotate_playlist_group(loaded, [profile_id])
+            loaded = annotate_profile_epg(loaded, [profile_id])
+        by_id = {channel.id: channel for channel in loaded}
+        return [by_id.get(channel.id, channel) for channel in channels]
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(
+                self._load_page_channels(page), many=True
+            )
+            return self.get_paginated_response(serializer.data)
+        serializer = self.get_serializer(
+            self._load_page_channels(list(queryset)), many=True
+        )
+        return Response(serializer.data)
 
     def get_serializer_context(self):
         context = super().get_serializer_context()

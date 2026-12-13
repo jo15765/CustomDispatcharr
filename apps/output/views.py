@@ -5,7 +5,7 @@ from apps.channels.access import channels_queryset_for_user
 from apps.channels.models import Channel, ChannelProfile, ChannelGroup, Stream
 from apps.channels.utils import format_channel_number, is_catchup_enabled, resolve_epg_output_window
 from apps.vod.utils import is_vod_movies_enabled, is_vod_series_enabled, xc_language_suffix
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from apps.accounts.xc_auth import authorize_xc_client
@@ -196,11 +196,28 @@ def generate_m3u(request, profile_name=None, user=None):
         else:
             base_qs = Channel.objects.select_related('channel_group', 'logo')
 
+    from apps.channels.access import is_admin_user
     from apps.channels.managers import with_effective_values
-    channels = (
+    from apps.channels.profile_groups import (
+        annotate_playlist_group,
+        output_group_name,
+    )
+
+    profile_ids = []
+    if profile_name is not None:
+        try:
+            named_profile = ChannelProfile.objects.get(name=profile_name)
+        except ChannelProfile.DoesNotExist:
+            named_profile = None
+        if named_profile is not None:
+            profile_ids = [named_profile.id]
+    elif user is not None and not is_admin_user(user):
+        profile_ids = list(user.channel_profiles.values_list("id", flat=True))
+    channels = annotate_playlist_group(
         with_effective_values(base_qs, select_related_fks=True)
         .exclude(hidden_from_output=True)
-        .order_by("effective_channel_number")
+        .order_by("effective_channel_number"),
+        profile_ids,
     )
 
     use_cached_logos = request.GET.get('cachedlogos', 'true').lower() != 'false'
@@ -309,7 +326,7 @@ def generate_m3u(request, profile_name=None, user=None):
         effective_tvc_guide = channel.effective_tvc_guide_stationid
         effective_number = channel.effective_channel_number
 
-        group_title = effective_group.name if effective_group else "Default"
+        group_title = output_group_name(channel)
 
         formatted_channel_number = format_channel_number(effective_number)
 
@@ -562,6 +579,9 @@ def xc_get_live_categories(user):
     from django.db.models import Min
     from django.db.models.functions import Coalesce
 
+    from apps.channels.access import is_admin_user
+    from apps.channels.profile_groups import annotate_playlist_group, group_aliases
+
     response = []
 
     effective_min = Min(
@@ -569,21 +589,48 @@ def xc_get_live_categories(user):
     )
     hidden_exclusion = {"channels__hidden_from_output": False}
 
-    visible_channel_ids = channels_queryset_for_user(
+    visible_channels = channels_queryset_for_user(
         Channel.objects.all(),
         user,
         level_cap_admins=True,
-    ).values("pk")
-    channel_groups = (
-        ChannelGroup.objects.filter(
-            channels__isnull=False,
-            channels__id__in=visible_channel_ids,
-            **hidden_exclusion,
+    ).exclude(hidden_from_output=True)
+    profile_ids = []
+    if user is not None and not is_admin_user(user):
+        profile_ids = list(user.channel_profiles.values_list("id", flat=True))
+    visible_channels = annotate_playlist_group(visible_channels, profile_ids)
+    if profile_ids:
+        aliases = group_aliases()
+        ordered_ids = []
+        seen_groups = set()
+        for group_id in visible_channels.order_by("channel_number").values_list(
+            "_output_group_id", flat=True
+        ):
+            if not group_id:
+                continue
+            group_id = aliases.get(group_id, (group_id, None))[0]
+            if group_id not in seen_groups:
+                seen_groups.add(group_id)
+                ordered_ids.append(group_id)
+        groups_by_id = {
+            group.id: group
+            for group in ChannelGroup.objects.filter(id__in=ordered_ids)
+        }
+        channel_groups = [
+            groups_by_id[group_id]
+            for group_id in ordered_ids
+            if group_id in groups_by_id
+        ]
+    else:
+        channel_groups = (
+            ChannelGroup.objects.filter(
+                channels__isnull=False,
+                channels__id__in=visible_channels.values("pk"),
+                **hidden_exclusion,
+            )
+            .distinct()
+            .annotate(min_channel_number=effective_min)
+            .order_by("min_channel_number")
         )
-        .distinct()
-        .annotate(min_channel_number=effective_min)
-        .order_by("min_channel_number")
-    )
 
     for group in channel_groups:
         response.append(
@@ -600,13 +647,33 @@ def xc_get_live_categories(user):
 def _xc_live_streams_setup(request, user, category_id):
     from apps.channels.managers import with_effective_values
 
+    from apps.channels.access import is_admin_user
+    from apps.channels.profile_groups import annotate_playlist_group, group_aliases
+
     base_qs = channels_queryset_for_user(
         Channel.objects.all(),
         user,
         level_cap_admins=True,
     ).select_related("channel_group", "logo")
+    profile_ids = []
+    if user is not None and not is_admin_user(user):
+        profile_ids = list(user.channel_profiles.values_list("id", flat=True))
+    base_qs = annotate_playlist_group(base_qs, profile_ids)
     if category_id is not None:
-        base_qs = base_qs.filter(channel_group__id=category_id)
+        category_id = int(category_id)
+        if profile_ids:
+            aliases = group_aliases()
+            source_ids = [
+                source_id
+                for source_id, (target_id, _name) in aliases.items()
+                if target_id == category_id
+            ]
+            base_qs = base_qs.filter(
+                Q(_output_group_id=category_id)
+                | Q(_output_group_id__in=source_ids)
+            )
+        else:
+            base_qs = base_qs.filter(channel_group__id=category_id)
 
     channels = (
         with_effective_values(base_qs, select_related_fks=True)
@@ -673,9 +740,10 @@ def _xc_channel_entry(
         channel_num_int = (
             int(effective_num) if effective_num is not None else channel.id
         )
+    from apps.channels.profile_groups import output_group_id
+
     effective_logo = channel.effective_logo_obj
-    effective_group = channel.effective_channel_group_obj
-    group_id = effective_group.id if effective_group else _get_default_group_id()
+    group_id = output_group_id(channel, _get_default_group_id())
 
     if catchup_allowed and channel.is_catchup:
         tv_archive = 1
@@ -764,6 +832,12 @@ def xc_get_epg(request, user, short=False):
     if not channel:
         raise Http404()
 
+    from apps.channels.profile_groups import attach_profile_epg
+
+    attach_profile_epg(
+        [channel],
+        list(user.channel_profiles.values_list("id", flat=True)),
+    )
     prefetch_streams_for_stream_named_sources([channel])
 
     effective_group = channel.effective_channel_group_obj

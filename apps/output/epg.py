@@ -100,6 +100,17 @@ def generate_epg(request, profile_name=None, user=None):
             .select_related('epg_data__epg_source', 'override__epg_data__epg_source')
         )
         prefetch_streams_for_stream_named_sources(channels)
+        if user is not None:
+            guide_profile_ids = list(
+                user.channel_profiles.values_list("id", flat=True)
+            )
+        elif profile_name is not None:
+            guide_profile_ids = [channel_profile.id]
+        else:
+            guide_profile_ids = []
+        from apps.channels.profile_groups import attach_profile_epg
+
+        channels = attach_profile_epg(channels, guide_profile_ids)
         channel_count = len(channels)
 
         dummy_days = num_days if num_days > 0 else 3

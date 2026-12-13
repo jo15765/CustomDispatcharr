@@ -47,6 +47,7 @@ class ChannelGroupManager(models.Manager):
         )
 
     def get_or_create_manual(self, defaults=None, **kwargs):
+        kwargs.setdefault("channel_profile", None)
         group, created = super().get_or_create(defaults=defaults, **kwargs)
         self.mark_custom(group)
         return group, created
@@ -62,13 +63,41 @@ class ChannelGroupManager(models.Manager):
                 for name in names
             ]
         )
-        return self.filter(name__in=names)
+        return self.filter(name__in=names, channel_profile__isnull=True)
 
 
 class ChannelGroup(models.Model):
-    name = models.TextField(unique=True, db_index=True)
+    name = models.TextField(db_index=True)
+    channel_profile = models.ForeignKey(
+        "ChannelProfile",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="owned_groups",
+        help_text="When set, this group exists only on that playlist.",
+    )
+    visible_profiles = models.ManyToManyField(
+        "ChannelProfile",
+        blank=True,
+        related_name="limited_groups",
+        help_text="When set on a shared group, only these playlists show it.",
+    )
 
     objects = ChannelGroupManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(channel_profile__isnull=True),
+                name="unique_global_channel_group_name",
+            ),
+            models.UniqueConstraint(
+                fields=["name", "channel_profile"],
+                condition=models.Q(channel_profile__isnull=False),
+                name="unique_profile_channel_group_name",
+            ),
+        ]
 
     def provider_m3u_accounts(self):
         return self.m3u_accounts.exclude(m3u_account__locked=True)
@@ -682,6 +711,9 @@ class Channel(models.Model):
 
     @property
     def effective_epg_data_obj(self):
+        profile_epg = getattr(self, "_profile_epg_obj", None)
+        if profile_epg is not None:
+            return profile_epg
         return self._resolve_effective_fk("epg_data")
 
     @property
@@ -925,9 +957,17 @@ class Channel(models.Model):
         redis_client = RedisClient.get_client()
         error_reason = None
 
-        if not self.streams.exists():
+        ordered_streams = list(self.streams.all().order_by("channelstream__order"))
+        if not ordered_streams:
             error_reason = "No streams assigned to channel"
             return None, None, error_reason, False
+
+        from apps.proxy.live_proxy.silent_streams import prefer_streams, silent_stream_ids
+
+        silent_ids = silent_stream_ids(
+            redis_client, self.uuid, [stream.id for stream in ordered_streams]
+        )
+        candidate_streams = prefer_streams(ordered_streams, silent_ids)
 
         if requester and self.get_stream_profile().is_redirect():
             from apps.m3u.utils import get_allowed_m3u_profiles
@@ -936,8 +976,7 @@ class Channel(models.Model):
                 allowed_m3u_profiles = get_allowed_m3u_profiles(requester)
 
             if allowed_m3u_profiles is not None:
-                streams = list(self.streams.all().order_by("channelstream__order"))
-                for stream in streams:
+                for stream in candidate_streams:
                     for profile in allowed_m3u_profiles.get(stream.m3u_account_id, []):
                         if pool_has_capacity_for_profile(profile, redis_client):
                             return stream.id, profile.id, None, False
@@ -951,6 +990,14 @@ class Channel(models.Model):
                 logger.debug(
                     f"Invalid stream ID retrieved from Redis: {stream_id_bytes}"
                 )
+                stream_id = None
+
+            if stream_id is not None and stream_id not in {stream.id for stream in candidate_streams}:
+                logger.info(
+                    f"Channel {self.uuid}: stream {stream_id} sent no picture, "
+                    f"choosing the next backup"
+                )
+                self._release_stale_stream_assignment(redis_client, stream_id)
                 stream_id = None
 
             if stream_id is not None:
@@ -978,7 +1025,7 @@ class Channel(models.Model):
         has_streams_but_maxed_out = False
         has_active_profiles = False
 
-        for stream in self.streams.all().order_by("channelstream__order"):
+        for stream in candidate_streams:
             m3u_account = stream.m3u_account
             if not m3u_account:
                 logger.debug(f"Stream {stream.id} has no M3U account")
@@ -1288,6 +1335,22 @@ class ChannelProfileMembership(models.Model):
     channel = models.ForeignKey(Channel, on_delete=models.CASCADE)
     enabled = models.BooleanField(
         default=True
+    )
+    profile_group = models.ForeignKey(
+        "ChannelGroup",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="profile_memberships",
+        help_text="Group name used on this playlist when it differs from the channel group.",
+    )
+    profile_epg = models.ForeignKey(
+        EPGData,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Guide used on this playlist when it differs from the channel guide.",
     )
 
     class Meta:

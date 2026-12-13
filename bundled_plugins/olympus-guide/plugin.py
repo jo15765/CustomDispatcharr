@@ -59,6 +59,11 @@ class Plugin:
                         "status": "ok",
                         "message": "Reapply after refresh is off until the next Apply.",
                     }
+                if not settings.get("account_ids"):
+                    return {
+                        "status": "ok",
+                        "message": "No playlist is selected, so nothing was reapplied.",
+                    }
                 return _finish(context, _run(context, write=True), reload_ui=False)
         except Exception as exc:
             logger = context.get("logger")
@@ -112,20 +117,31 @@ def _run(context, write):
         "hidden": 0,
         "shown": 0,
         "guides": 0,
+        "stream_names": 0,
+        "stream_groups": 0,
         "examples": [],
     }
 
-    from django.db.models import Q
+    from django.db.models import Exists, OuterRef, Q
 
     account_ids = [account.id for account in accounts]
+    # A lineup channel that uses one CRX stream as its first source still belongs
+    # to the other playlist. Touch a channel only when it was created from the
+    # selected playlist, or every one of its streams comes from that playlist.
+    own_stream = ChannelStream.objects.filter(
+        channel_id=OuterRef("pk"),
+        stream__m3u_account_id__in=account_ids,
+    )
+    other_stream = ChannelStream.objects.filter(channel_id=OuterRef("pk")).exclude(
+        stream__m3u_account_id__in=account_ids
+    )
     ids = list(
         Channel.objects.filter(
-            Q(streams__m3u_account_id__in=account_ids)
-            | Q(auto_created_by_id__in=account_ids)
+            Q(auto_created_by_id__in=account_ids)
+            | (Q(Exists(own_stream)) & ~Q(Exists(other_stream)))
         )
         .order_by("id")
         .values_list("id", flat=True)
-        .distinct()
     )
     report = context.get("report_progress")
     total = len(ids) or 1
@@ -218,11 +234,251 @@ def _run(context, write):
         if report:
             report(min(99, int((offset + len(batch_ids)) * 100 / total)), "Checking channels")
 
+    _clean_playlist_streams(accounts, rules, stats, write, context.get("report_progress"))
+    if rules.guide_enabled:
+        _fill_stream_guides(
+            accounts,
+            stats,
+            write,
+            now,
+            zone,
+            source,
+            EPGData,
+            ProgramData,
+            Channel,
+            ChannelStream,
+        )
+
     if write:
         _prune_ledger(ledger)
         _save_ledger(context.get("data_dir"), ledger)
         _set_reapply_hold(context.get("data_dir"), False)
     return {"status": "ok", "message": _summary(stats, write, playlist_line)}
+
+
+def _fill_stream_guides(
+    accounts, stats, write, now, zone, source, EPGData, ProgramData, Channel, ChannelStream
+):
+    """Give playlist streams that are not channels yet a guide parsed from the title.
+
+    Streams that already belong to a channel are left here. The channel pass
+    updates a guide when its title changed or its listings ran out. Viewer
+    profiles are left alone.
+    """
+    if not accounts:
+        return
+    from apps.channels.models import Stream
+
+    account_ids = [account.id for account in accounts]
+    linked = set(
+        ChannelStream.objects.filter(
+            stream__m3u_account_id__in=account_ids
+        ).values_list("stream_id", flat=True)
+    )
+    streams = [
+        stream
+        for stream in Stream.objects.filter(m3u_account_id__in=account_ids)
+        .exclude(channel_group__name="_Favorites")
+        .only(
+            "id",
+            "name",
+            "channel_group_id",
+            "stream_profile_id",
+            "stream_chno",
+            "is_adult",
+            "is_catchup",
+            "catchup_days",
+            "is_radio",
+            "m3u_account_id",
+        )
+        if stream.id not in linked
+    ]
+    if not streams:
+        return
+    group_ids = {stream.channel_group_id for stream in streams}
+    used = {}
+    for group_id, number in Channel.objects.filter(channel_group_id__in=group_ids).exclude(
+        channel_number=None
+    ).values_list("channel_group_id", "channel_number"):
+        used.setdefault(group_id, set()).add(number)
+
+    fresh = []
+    for stream in streams:
+        number = _free_channel_number(used, stream.channel_group_id, stream.stream_chno)
+        fresh.append(
+            Channel(
+                channel_number=number,
+                name=(stream.name or "No event")[:512],
+                channel_group_id=stream.channel_group_id,
+                stream_profile_id=stream.stream_profile_id,
+                is_adult=bool(stream.is_adult),
+                is_catchup=bool(stream.is_catchup),
+                catchup_days=stream.catchup_days or 0,
+                is_radio=bool(stream.is_radio),
+                auto_created=True,
+                auto_created_by_id=stream.m3u_account_id,
+                user_level=0,
+            )
+        )
+        stream._olympus_new_channel = True
+    if not write:
+        stats["guides"] += len(fresh)
+        return
+    if fresh:
+        Channel.objects.bulk_create(fresh, batch_size=1000)
+        ChannelStream.objects.bulk_create(
+            [
+                ChannelStream(channel=channel, stream=stream, order=0)
+                for channel, stream in zip(fresh, streams)
+            ],
+            batch_size=1000,
+        )
+    targets = list(zip(fresh, streams))
+    if not targets:
+        return
+    if source is None:
+        return
+    pending = []
+    for channel, stream in targets:
+        guide_name = (stream.name or channel.name or "No event")[:512]
+        rows = guide_programs(guide_name, now, zone)
+        pending.append(
+            {
+                "channel": channel,
+                "entry": {"epg": {}},
+                "guide_name": guide_name,
+                "rows": rows,
+            }
+        )
+        stats["guides"] += 1
+        _example(stats, f"Guide: {rows[0][2]}")
+    for offset in range(0, len(pending), 1000):
+        batch = pending[offset : offset + 1000]
+        for job in batch:
+            # Keep the guide on the channel row. auto_created stays set in the database.
+            job["channel"].auto_created = False
+        _flush_guides(batch, source, EPGData, ProgramData)
+        Channel.objects.bulk_update(
+            [job["channel"] for job in batch if getattr(job["channel"], "_olympus_epg_set", False)],
+            ["epg_data"],
+        )
+    try:
+        from apps.output.streaming_chunk_cache import invalidate_epg_chunk_cache
+
+        invalidate_epg_chunk_cache()
+    except Exception:
+        pass
+
+
+def _free_channel_number(used, group_id, preferred):
+    taken = used.setdefault(group_id, set())
+    number = None
+    if preferred not in (None, ""):
+        try:
+            number = float(preferred)
+        except (TypeError, ValueError):
+            number = None
+        if number is not None and (number < 1 or number in taken):
+            number = None
+    if number is None:
+        number = 1.0
+        while number in taken:
+            number += 1.0
+    taken.add(number)
+    return number
+
+
+def _clean_playlist_streams(accounts, rules, stats, write, report):
+    """Clean the selected playlist's stream titles and group names.
+
+    CRX is a stream list until channels are created from it. Renaming a group
+    that another playlist still uses would change that playlist, so a shared
+    group is left alone and only the selected streams are pointed at the
+    cleaned name.
+    """
+    if not accounts or not (rules.changes_names or rules.changes_groups):
+        return
+    from django.db import transaction
+    from apps.channels.models import Channel, ChannelGroup, ChannelOverride, Stream
+
+    account_ids = [account.id for account in accounts]
+    if rules.changes_groups:
+        group_ids = list(
+            Stream.objects.filter(m3u_account_id__in=account_ids)
+            .exclude(channel_group_id=None)
+            .values_list("channel_group_id", flat=True)
+            .distinct()
+        )
+        for group in ChannelGroup.objects.filter(id__in=group_ids):
+            source_name = (group.name or "").strip()
+            if not source_name or source_name == "_Favorites":
+                continue
+            desired = clean_group_name(source_name, rules)
+            if not desired or desired == source_name:
+                continue
+            shared = (
+                Stream.objects.filter(channel_group=group)
+                .exclude(m3u_account_id__in=account_ids)
+                .exists()
+                or Channel.objects.filter(channel_group=group).exists()
+                or ChannelOverride.objects.filter(channel_group=group).exists()
+            )
+            with transaction.atomic():
+                target = ChannelGroup.objects.filter(
+                    name=desired, channel_profile__isnull=True
+                ).exclude(pk=group.pk).first()
+                if target is None and shared:
+                    if write:
+                        target = ChannelGroup.objects.create(name=desired)
+                if target is not None:
+                    if write:
+                        Stream.objects.filter(
+                            m3u_account_id__in=account_ids, channel_group=group
+                        ).update(channel_group=target)
+                        if (
+                            not Stream.objects.filter(channel_group=group).exists()
+                            and not Channel.objects.filter(channel_group=group).exists()
+                            and not ChannelOverride.objects.filter(channel_group=group).exists()
+                        ):
+                            try:
+                                group.delete()
+                            except Exception:
+                                pass
+                elif write:
+                    group.name = desired
+                    group.save(update_fields=["name"])
+            stats["stream_groups"] += 1
+            _example(stats, f"{source_name}  →  {desired}")
+
+    group_names = {}
+    if rules.changes_names:
+        group_names = dict(ChannelGroup.objects.values_list("id", "name"))
+
+    if not rules.changes_names:
+        return
+    dirty = []
+    queryset = Stream.objects.filter(m3u_account_id__in=account_ids).only(
+        "id", "name", "channel_group_id"
+    )
+    total = queryset.count() or 1
+    seen = 0
+    for stream in queryset.iterator(chunk_size=1000):
+        seen += 1
+        original = stream.name or ""
+        group_name = group_names.get(stream.channel_group_id)
+        desired = clean_channel_name(original, group_name, rules)
+        if desired and desired != original:
+            stream.name = desired[:512]
+            dirty.append(stream)
+            stats["stream_names"] += 1
+            _example(stats, f"{original}  →  {desired[:512]}")
+        if write and len(dirty) >= 1000:
+            Stream.objects.bulk_update(dirty, ["name"])
+            dirty = []
+        if report and seen % 1000 == 0:
+            report(min(99, int(seen * 100 / total)), "Cleaning playlist names")
+    if write and dirty:
+        Stream.objects.bulk_update(dirty, ["name"])
 
 
 def _plan_name(channel, entry, raw_name, provider_group, rules, stats, write):
@@ -277,6 +533,8 @@ def _plan_group(channel, entry, provider_group, rules, stats, cache, ChannelGrou
     override = _override(channel)
     owned = _owns(entry, "group")
     display = _display_group_name(channel, override) or source_name
+    if display.strip() == "_Favorites" and source_name.strip() != "_Favorites":
+        return False
     custom = (
         override is not None
         and override.channel_group_id
@@ -323,7 +581,9 @@ def _keep_group_name(provider, desired, ChannelGroup, cache):
     renamed = cache.setdefault("_renamed_ids", set())
     if provider.id in renamed and provider.name == desired:
         return provider
-    other = ChannelGroup.objects.filter(name=desired).exclude(pk=provider.pk).first()
+    other = ChannelGroup.objects.filter(
+        name=desired, channel_profile__isnull=True
+    ).exclude(pk=provider.pk).first()
     if other is not None:
         _absorb_group(other, provider)
         cache.pop(other.name, None)
@@ -595,7 +855,9 @@ def _revert_group_name(channel, override, entry, ChannelGroup):
     if group is None:
         entry.pop("group", None)
         return "restored"
-    clash = ChannelGroup.objects.filter(name=before_name).exclude(pk=group.pk).first()
+    clash = ChannelGroup.objects.filter(
+        name=before_name, channel_profile__isnull=True
+    ).exclude(pk=group.pk).first()
     if clash is not None:
         if channel.auto_created and override is not None:
             override.channel_group = clash
@@ -822,6 +1084,8 @@ def _summary(stats, write, playlist_line):
     verb = "Updated" if write else "Would update"
     parts = [f"{verb} {stats['names']} channel names"]
     parts.append(f"{stats['groups']} groups")
+    parts.append(f"{stats.get('stream_names', 0)} playlist titles")
+    parts.append(f"{stats.get('stream_groups', 0)} playlist groups")
     if stats["hidden"] or stats["shown"]:
         parts.append(f"hid {stats['hidden']} and showed {stats['shown']}")
     parts.append(f"filled {stats['guides']} empty guides")

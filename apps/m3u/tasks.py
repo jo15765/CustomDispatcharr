@@ -709,7 +709,9 @@ def process_groups(account, groups, scan_start_time=None):
 
     existing_groups = {
         group.name: group
-        for group in ChannelGroup.objects.filter(name__in=groups.keys())
+        for group in ChannelGroup.objects.filter(
+            name__in=groups.keys(), channel_profile__isnull=True
+        )
     }
     logger.info(f"Currently {len(existing_groups)} existing groups")
 

@@ -11,6 +11,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 MARKS = set(":|-–—[]()")
@@ -27,8 +28,42 @@ TRAILING_NUMBER = re.compile(
     r"\s*(?:\((?:ch(?:annel)?\.?\s*)?#?\d{1,4}\)|\[(?:ch(?:annel)?\.?\s*)?#?\d{1,4}\])\s*$",
     re.IGNORECASE,
 )
-QUALITY = re.compile(r"\s*[\(\[]?(?:UHD|FHD|4K|HD|SD)[\)\]]?\s*$", re.IGNORECASE)
-LEADING_USA = re.compile(r"(?i)^usa\s*[|│┃┆┇┊┋ǀǁ∣¦｜❘❙❚]\s*")
+QUALITY = re.compile(
+    r"(?i)(?:\s+[\(\[]?(?:uhd|fhd|4k|hd|sd)[\)\]]?|\s*[\[(]\s*(?:uhd|fhd|4k|hd|sd)\s*[)\]])\s*$"
+)
+LEADING_USA = re.compile(r"(?i)^usa\s*[:|│┃┆┇┊┋ǀǁ∣¦｜❘❙❚]\s*")
+QUALITY_SUFFIXES = {"hd", "uhd", "fhd", "sd", "4k", "4k-q", "720p", "1080p", "480p"}
+GLUED_QUALITY = {"hd", "uhd", "fhd", "sd", "4k"}
+BUILTIN_SUFFIXES = (
+    "HD",
+    "UHD",
+    "FHD",
+    "SD",
+    "4K",
+    "4K-Q",
+    "[720p]",
+    "[1080p]",
+    "[480p]",
+    "[4K-Q]",
+    "[4K-Q]/[4K-Q]",
+    "[PPV EVENTS]",
+    "[EXTRA]",
+    "[24/7 O-D]",
+    "LIVE",
+    "hd",
+)
+# Whole words removed from the end of group names even when the suffix box is empty.
+# Channel and stream titles are left alone.
+BUILTIN_GROUP_WORDS = ("PACKAGE",)
+DECORATION = re.compile(r"[✶⋆★☆✦✧✪✩✫✬✭✮✯✰⭐※＊❄❅❆]+")
+LEADING_SNOW = re.compile(r"^(?:[❄❅❆]\ufe0f?)+[\s:|\-]*")
+TRAILING_QUALITY_WORD = re.compile(r"(?i)(?:\s+|\u00a0+)(?:uhd|fhd|hd|sd)$")
+GLUED_HD = re.compile(r"(?i)(?<=[a-z]{3})hd$")
+QUALITY_BRACKETS = re.compile(
+    r"(?i)(?:\s*[\[(]\s*(?:720p|1080p|480p|4k(?:-q)?|uhd|fhd|hd|sd)[^)\]]*[)\]]\+?\s*/?)+"
+)
+PHRASE_TAGS = ("PPV EVENTS", "EXTRA", "24/7 O-D")
+PAREN_FLAGS = re.compile(r"(?i)\s*[\(\[]\s*[hd]\s*[\)\]]")
 VERSUS = re.compile(r"(.+?)\s+(?:vs\.?|v\.?)\s+(.+)", re.IGNORECASE)
 CLOCK = re.compile(
     r"(?:@\s*)?\b(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b"
@@ -145,6 +180,7 @@ class Rules:
                 self.remove_group_emoji,
                 bool(self.group_rules),
                 bool(self.extra_group_text),
+                bool(BUILTIN_GROUP_WORDS),
             )
         )
 
@@ -317,34 +353,240 @@ def _cut_edge(name: str, token: str, prefix: bool) -> str:
 
 
 def strip_images(value: str) -> str:
-    """Remove emoji and other picture characters. A name that is only a picture stays."""
+    """Remove emoji and other picture characters. A name that is only a picture stays.
+
+    Plus, equals, and other math signs stay. CRX uses ``+`` in names such as ESPN+.
+    """
     if not value:
         return value
     kept = []
     for char in value:
         point = ord(char)
-        if point in (0x200D, 0xFE0F, 0xFE0E, 0x20E3):
+        if point in (0x200D, 0xFE0F, 0xFE0E, 0x20E3, 0x22C6, 0x2217):
             continue
         if 0x2600 <= point <= 0x27BF or 0x1F000 <= point <= 0x1FAFF:
             continue
         if 0xE000 <= point <= 0xF8FF or 0xFE00 <= point <= 0xFE0F:
             continue
         category = unicodedata.category(char)
-        if category.startswith("S") or category == "Cs":
+        if category == "So" or category == "Cs":
             continue
         kept.append(char)
     cleaned = collapse("".join(kept))
     return cleaned or value.strip()
 
 
+def strip_builtin_junk(name: str) -> str:
+    """Remove the tags CRX repeats on names: stars, resolutions, and bracket labels.
+
+    An event title in brackets, such as a matchup, is left in place.
+    """
+    if not name:
+        return name
+    current = LEADING_SNOW.sub("", name)
+    current = DECORATION.sub(" ", current)
+    current = _strip_trailing_hd(current)
+    current = QUALITY_BRACKETS.sub(" ", current)
+    current = PAREN_FLAGS.sub(" ", current)
+    for phrase in PHRASE_TAGS:
+        current = re.sub(
+            rf"(?i)\s*[\[(]\s*{re.escape(phrase)}\s*[)\]]\+?\s*/?",
+            " ",
+            current,
+        )
+    current = collapse(current).rstrip("/").strip()
+    return current or name.strip()
+
+
+def _strip_trailing_hd(name: str) -> str:
+    """Remove a trailing HD, hd, FHD, UHD, or SD. HDTV stays."""
+    current = name.strip()
+    for _ in range(4):
+        nxt = TRAILING_QUALITY_WORD.sub("", current).strip()
+        nxt = GLUED_HD.sub("", nxt).strip()
+        if not nxt or nxt == current:
+            return current
+        current = nxt
+    return current
+
+
+def _with_builtin_suffixes(suffixes: list[str]) -> list[str]:
+    seen = []
+    for token in (*BUILTIN_SUFFIXES, *(suffixes or [])):
+        if token and token not in seen:
+            seen.append(token)
+    return seen
+
+
+def strip_listed_suffixes(name: str, suffixes: list[str]) -> str:
+    """Remove the configured suffixes, including CRX's bracketed quality tags.
+
+    A plain word comes off the end. HD, UHD, 4K, and the resolution tags also
+    come off when they are glued on (``SYFYHD``) or wrapped as ``[4K-Q]`` or
+    ``[1080p]``. ``LIVE`` only comes off as its own word, so ``ALIVE`` stays.
+    """
+    if not name or not suffixes:
+        return name
+    tokens = sorted({token.strip() for token in suffixes if token and token.strip()}, key=len, reverse=True)
+    if not tokens:
+        return name
+    current = name.strip()
+    for _ in range(8):
+        nxt = current
+        for token in tokens:
+            nxt = _cut_listed_suffix(nxt, token)
+        nxt = collapse(nxt).rstrip("/").strip()
+        if not nxt or nxt == current:
+            return collapse(current) or current
+        current = nxt
+    return collapse(current) or current
+
+
+def _cut_listed_suffix(name: str, token: str) -> str:
+    if not name or not token:
+        return name
+    folded = token.casefold()
+    current = name
+    if all(ch.isalnum() for ch in token):
+        current = _cut_edge(current, token, prefix=False)
+        if folded in GLUED_QUALITY:
+            glued = re.sub(rf"(?i)(?<=[a-z]{{3}}){re.escape(token)}$", "", current)
+            if glued.strip():
+                current = glued
+        if folded in QUALITY_SUFFIXES:
+            current = re.sub(
+                rf"(?i)\s*[\[(]\s*{re.escape(token)}[^)\]]*[)\]]\+?\s*/?",
+                " ",
+                current,
+            )
+        return current
+    current = _cut_phrase(current, token)
+    inner = token.strip("[]() ").strip()
+    if inner and inner.casefold() in QUALITY_SUFFIXES:
+        current = re.sub(
+            rf"(?i)\s*[\[(]\s*{re.escape(inner)}[^)\]]*[)\]]\+?\s*/?",
+            " ",
+            current,
+        )
+    elif inner:
+        current = re.sub(
+            rf"(?i)\s*[\[(]\s*{re.escape(inner)}\s*[)\]]\+?\s*/?",
+            " ",
+            current,
+        )
+    return current
+
+
+PROVIDER_SLOT = re.compile(
+    r"(?i)^(?:usa|us)(?![a-z0-9])\s*\(\s*([^)]+?)\s*\)\s*[:|]?\s*"
+)
+LEADING_SERVICE = re.compile(r"(?i)^(.{1,24}?)\s*[:|]\s*(.+)$")
+
+
+def _service_key(value: str) -> str:
+    text = (value or "").casefold().replace("+", " plus ")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _same_service(label: str, group: str) -> bool:
+    """True when a short provider tag is the same service as the group.
+
+    ``Peacock`` matches ``PEACOCK``. ``ESPN+`` matches ``ESPN PLUS``.
+    ``Paramount`` and ``P+`` match ``PARAMOUNT+``. ``Flo`` matches
+    ``FLO NETWORK``. A station such as ``USA Network`` does not match a
+    sports group.
+    """
+    left = _service_key(label)
+    right = _service_key(group)
+    if not left or not right or left in {"us", "usa"}:
+        return False
+    if left == right:
+        return True
+    if len(left) >= 3 and right.startswith(left + " "):
+        return True
+    if len(right) >= 3 and left.startswith(right + " "):
+        return True
+    return left == "p plus" and "paramount" in right
+
+
+def _slot_label(raw: str) -> str:
+    text = (raw or "").strip()
+    match = re.match(r"^(.*?)\s+\d+$", text)
+    if match and match.group(1).strip():
+        return match.group(1).strip()
+    return text
+
+
+def strip_provider_slot(name: str, group_name: str | None) -> str:
+    """Remove a leading ``US (Peacock 091):`` when Peacock is the group.
+
+    The country and the service slot are the provider's label. The event
+    title after them stays, including a clock such as ``(2027-01-18 19:30:05)``.
+    ``USA Network`` has no service slot, so it stays.
+    """
+    if not name or not group_name or not str(group_name).strip():
+        return name
+    group = str(group_name).strip()
+    current = name.strip()
+    matched = PROVIDER_SLOT.match(current)
+    if matched and _same_service(_slot_label(matched.group(1)), group):
+        rest = current[matched.end() :].strip()
+        if rest and any(char.isalnum() for char in rest):
+            current = rest
+    service = LEADING_SERVICE.match(current)
+    if service and _same_service(service.group(1).strip(), group):
+        rest = service.group(2).strip()
+        if rest and any(char.isalnum() for char in rest):
+            current = rest
+    current = collapse(current)
+    if not current or not any(char.isalnum() for char in current):
+        return name.strip()
+    return current
+
+
+@lru_cache(maxsize=4096)
+def _group_patterns(group: str):
+    """Compiled once per group. A run repeats the same few group names thousands of times."""
+    escaped = re.escape(group)
+    return (
+        re.compile(rf"^{escaped}\s*[\|:–—\-]\s*", re.IGNORECASE),
+        re.compile(rf"(?i)(?:\s*[-–—|:]+){{1,}}\s*{escaped}(?:\s+usa)?(?:\s+\d+)?\s*$"),
+        re.compile(rf"(?i)^{escaped}\s+((?:events\s+)?\d+)\s*$"),
+    )
+
+
 def strip_leading_group(name: str, group_name: str | None) -> str:
     if not name or not group_name:
         return name
-    pattern = re.compile(
-        rf"^{re.escape(group_name.strip())}\s*[\|:–—\-]\s*",
-        re.IGNORECASE,
-    )
+    pattern = _group_patterns(group_name.strip())[0]
     return pattern.sub("", name, count=1)
+
+
+def strip_group_from_name(name: str, group_name: str | None) -> str:
+    """Remove the group when it is a label, and leave real station names alone.
+
+    ``US (Peacock 091): Rockets vs. Grizzlies`` becomes the matchup.
+    ``FOX ONE: Game`` and ``ViX+ DEPORTES 20`` lose the group. ``ESPN PLAY
+    EVENTS 98`` becomes ``EVENTS 98``. ``THE EVENT HAS NOT BEGUN -: : ESPN+
+    1000`` becomes ``THE EVENT HAS NOT BEGUN``. ``CBS SPORTS NETWORK`` and
+    ``USA Network`` stay.
+    """
+    if not name or not group_name or not str(group_name).strip():
+        return name
+    group = str(group_name).strip()
+    current = strip_provider_slot(name, group)
+    leading, trail, lead = _group_patterns(group)
+    current = leading.sub("", current, count=1)
+    trimmed = collapse(trail.sub("", current))
+    if trimmed:
+        current = trimmed
+    matched = lead.match(current.strip())
+    if matched:
+        current = matched.group(1)
+    current = collapse(current)
+    if not current or not any(char.isalnum() for char in current):
+        return name.strip()
+    return current
 
 
 def strip_channel_number(name: str) -> str:
@@ -365,14 +607,53 @@ def strip_quality(name: str) -> str:
     return nxt or name
 
 
+def _name_key(rules: Rules):
+    return (
+        rules.auto_clean,
+        tuple(rules.prefixes),
+        tuple(rules.suffixes),
+        rules.characters,
+        rules.remove_emoji,
+        rules.sanitize_labels,
+        tuple(rules.extra_labels),
+    )
+
+
+def _group_key(rules: Rules):
+    return (
+        rules.strip_usa_groups,
+        rules.remove_group_emoji,
+        tuple(rules.group_rules),
+        tuple(rules.extra_group_text),
+        tuple(rules.suffixes),
+    )
+
+
 def clean_channel_name(raw: str, group_name: str | None, rules: Rules) -> str:
     name = (raw or "").strip()
     if not name or not rules.changes_names:
         return name
+    cache = getattr(rules, "_name_cache", None)
+    if cache is None:
+        cache = {}
+        rules._name_cache = cache
+    key = (_name_key(rules), name, group_name)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    cleaned = _clean_channel_name(name, group_name, rules)
+    cache[key] = cleaned
+    return cleaned
+
+
+def _clean_channel_name(name: str, group_name: str | None, rules: Rules) -> str:
+    original = name
+    name = strip_builtin_junk(name)
     if rules.auto_clean:
-        name = strip_leading_group(name, group_name)
+        name = strip_group_from_name(name, group_name)
         name = strip_channel_number(name)
         name = strip_quality(name)
+    name = strip_builtin_junk(name)
     prefixes = []
     if rules.characters.strip():
         marks = "".join(ch for ch in rules.characters if ch in MARKS)
@@ -382,12 +663,13 @@ def clean_channel_name(raw: str, group_name: str | None, rules: Rules) -> str:
         prefixes.extend(SANITIZE_LABELS)
     prefixes.extend(rules.extra_labels)
     prefixes.extend(rules.prefixes)
-    suffixes = list(rules.suffixes)
+    suffixes = _with_builtin_suffixes(rules.suffixes)
     name = apply_strip(name, prefixes, suffixes)
     if rules.remove_emoji:
         name = strip_images(name)
+    name = strip_listed_suffixes(name, suffixes)
     name = collapse(name)
-    return name or raw.strip()
+    return name or original
 
 
 def _fold_char(char: str) -> str:
@@ -448,7 +730,7 @@ def replace_all(name: str, needle: str, replacement: str) -> str:
 
 
 def strip_usa_prefix(name: str) -> str:
-    """Remove one leading ``USA |``. The rest of the name is returned unchanged."""
+    """Remove one leading ``USA |`` or ``USA:``. The rest of the name stays."""
     text = (name or "").strip()
     match = LEADING_USA.match(text)
     if match is None:
@@ -461,17 +743,36 @@ def clean_group_name(raw: str, rules: Rules) -> str:
     name = (raw or "").strip()
     if not name or not rules.changes_groups:
         return name
+    cache = getattr(rules, "_group_name_cache", None)
+    if cache is None:
+        cache = {}
+        rules._group_name_cache = cache
+    key = (_group_key(rules), name)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    cleaned = _clean_group_name(name, rules)
+    cache[key] = cleaned
+    return cleaned
+
+
+def _clean_group_name(name: str, rules: Rules) -> str:
+    original = name
     if rules.strip_usa_groups:
         name = strip_usa_prefix(name)
+    name = strip_builtin_junk(name)
     for find, replacement in rules.group_rules:
         name = replace_all(name, find, replacement)
     for token in rules.extra_group_text:
         name = replace_all(name, token, "")
+    suffixes = _with_builtin_suffixes([*BUILTIN_GROUP_WORDS, *(rules.suffixes or [])])
+    name = strip_listed_suffixes(name, suffixes)
     if rules.remove_group_emoji:
         name = strip_images(name)
+    name = strip_listed_suffixes(name, suffixes)
     name = collapse(name)
     if not name or not any(char.isalnum() for char in name):
-        return raw.strip()
+        return original
     return name
 
 

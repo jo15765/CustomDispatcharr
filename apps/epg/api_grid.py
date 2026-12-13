@@ -602,6 +602,10 @@ class EPGGridAPIView(APIView):
         channels = _visible_channels_queryset(request.user, profile_id)
         if channel_ids is not None:
             channels = channels.filter(id__in=channel_ids)
+        if profile_id is not None:
+            from apps.channels.profile_groups import attach_profile_epg
+
+            channels = attach_profile_epg(channels, [profile_id])
         epg_ids, dummy_custom, no_epg = _partition_visible_channels(channels)
 
         logger.debug(

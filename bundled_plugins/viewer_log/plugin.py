@@ -10,6 +10,7 @@ import datetime as dt
 import importlib.util
 import os
 import sys
+from zoneinfo import ZoneInfo
 
 FIELDS = [
     {
@@ -148,6 +149,7 @@ ACTIONS = [
     {"id": "watching", "label": "Watching now", "hidden": True},
     {"id": "recent", "label": "Recent sessions", "hidden": True},
     {"id": "security_log", "label": "Security events", "hidden": True},
+    {"id": "spool_log", "label": "Spool checks", "hidden": True},
     {"id": "monthly", "label": "Monthly totals", "hidden": True},
     {"id": "test_connection", "label": "Test storage", "button_label": "Test"},
     {"id": "apply_schedule", "label": "Apply retention schedule", "button_label": "Apply"},
@@ -171,6 +173,11 @@ ACTIONS = [
         "id": "on_security",
         "label": "Record a security event",
         "events": ["login_failed", "m3u_blocked", "epg_blocked"],
+    },
+    {
+        "id": "on_spool",
+        "label": "Record a spool check",
+        "events": ["stream_switch", "channel_buffering"],
     },
 ]
 
@@ -232,11 +239,19 @@ def _size(value):
     return f"{int(number)} B"
 
 
+try:
+    EASTERN = ZoneInfo("America/New_York")
+except Exception:
+    EASTERN = dt.timezone(dt.timedelta(hours=-5), name="EST")
+
+
 def _when(value):
     parsed = store.as_datetime(value)
     if parsed is None:
         return "still watching"
-    return parsed.strftime("%Y-%m-%d %H:%M UTC")
+    local = parsed.astimezone(EASTERN)
+    label = "EDT" if local.dst() else "EST"
+    return f"{local.strftime('%Y-%m-%d %H:%M')} {label}"
 
 
 def _with_username(settings, params):
@@ -280,7 +295,7 @@ class Plugin:
                 return self._test(settings)
             if action == "accounts":
                 return self._accounts(settings)
-            if action in ("watching", "recent", "security_log", "monthly"):
+            if action in ("watching", "recent", "security_log", "spool_log", "monthly"):
                 settings = _with_username(settings, params)
                 settings["_limit"] = 400 if settings.get("view_username") else 80
             if action == "watching":
@@ -289,6 +304,8 @@ class Plugin:
                 return self._recent(settings)
             if action == "security_log":
                 return self._security_log(settings)
+            if action == "spool_log":
+                return self._spool_log(settings)
             if action == "monthly":
                 return self._monthly(settings)
             if action == "apply_schedule":
@@ -299,6 +316,8 @@ class Plugin:
                 return self._session(params or {}, settings, logger)
             if action == "on_security":
                 return self._security(params or {}, settings, logger)
+            if action == "on_spool":
+                return self._spool(params or {}, settings, logger)
         except Exception as exc:
             if logger:
                 logger.exception("Viewer Log %s failed", action)
@@ -346,9 +365,30 @@ class Plugin:
             })
         return {"status": "ok", "message": f"{len(table)} accounts", "rows": table}
 
+    def _live_starts(self):
+        try:
+            from core.utils import RedisClient
+
+            client = RedisClient.get_client()
+            starts = []
+            for key in client.scan_iter("live:channel:*:clients", count=200):
+                parts = str(key).split(":")
+                if len(parts) < 3:
+                    continue
+                channel_id = parts[2]
+                for member in client.smembers(key):
+                    meta = client.hgetall(f"live:channel:{channel_id}:clients:{member}") or {}
+                    raw = meta.get("connected_at")
+                    if raw:
+                        starts.append(float(raw))
+            return starts
+        except Exception:
+            return None
+
     def _watching(self, settings):
         cfg = store.normalize(settings)
         with self._open(settings) as conn:
+            store.close_absent(conn, self._live_starts(), _now())
             rows = store.watching(conn, cfg["view_username"], settings.get("_limit", 80))
             shared = store.summary(conn)["shared"]
         lines = ["Watching now"]
@@ -414,7 +454,9 @@ class Plugin:
     def _security_log(self, settings):
         cfg = store.normalize(settings)
         with self._open(settings) as conn:
-            rows = store.security_rows(conn, cfg["view_username"], settings.get("_limit", 80))
+            rows = store.security_rows(
+                conn, cfg["view_username"], settings.get("_limit", 80), exclude_prefix="spool-",
+            )
         lines = ["Security events"]
         if not rows:
             lines.append("No security events recorded yet.")
@@ -433,6 +475,33 @@ class Plugin:
                 "user_agent": agent or "",
                 "reason": reason or "",
                 "detail": detail or "",
+            })
+        return {"status": "ok", "message": "\n".join(lines), "rows": table}
+
+    def _spool_log(self, settings):
+        cfg = store.normalize(settings)
+        with self._open(settings) as conn:
+            rows = store.security_rows(
+                conn, cfg["view_username"], settings.get("_limit", 80), prefix="spool-",
+            )
+        lines = ["Spool checks"]
+        if not rows:
+            lines.append("No spool checks yet. A row is written when a backup stream is used or a player stops reading.")
+        table = []
+        for occurred, event_type, user, ip, agent, reason, detail in rows:
+            side = event_type.replace("spool-", "", 1)
+            lines.append(
+                f"{_when(occurred)}  {side}  {user or '-'}  {ip or '-'}  "
+                f"{detail or '-'}  {reason or ''}"
+            )
+            table.append({
+                "occurred": _when(occurred),
+                "side": side,
+                "username": user or "",
+                "client_ip": ip or "",
+                "user_agent": agent or "",
+                "channel": detail or "",
+                "note": reason or "",
             })
         return {"status": "ok", "message": "\n".join(lines), "rows": table}
 
@@ -500,4 +569,17 @@ class Plugin:
             store.record_security(conn, event, _now())
         if logger:
             logger.info("Viewer Log recorded %s", event_name)
+        return {"status": "ok", "message": event_name}
+
+    def _spool(self, params, settings, logger):
+        event_name = params.get("event") or ""
+        rows = events.spool_events(event_name, params.get("payload") or {})
+        if not rows:
+            return {"status": "ok", "message": "ignored"}
+        with self._open(settings) as conn:
+            now = _now()
+            for event in rows:
+                store.record_security(conn, event, now)
+        if logger:
+            logger.info("Viewer Log recorded %s spool check(s) for %s", len(rows), event_name)
         return {"status": "ok", "message": event_name}

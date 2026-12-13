@@ -286,10 +286,41 @@ class ChannelGroupSerializer(serializers.ModelSerializer):
             "is_custom",
             "m3u_account_count",
             "m3u_accounts",
+            "channel_profile",
+            "channel_profile_name",
+            "visible_profile_ids",
         ]
 
+    channel_profile = serializers.PrimaryKeyRelatedField(
+        queryset=ChannelProfile.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    channel_profile_name = serializers.SerializerMethodField()
+    visible_profile_ids = serializers.SerializerMethodField()
+
     def create(self, validated_data):
+        profile = validated_data.get("channel_profile")
+        name = validated_data.get("name")
+        if profile is None and ChannelGroup.objects.filter(
+            name=name, channel_profile__isnull=True
+        ).exists():
+            raise serializers.ValidationError(
+                {
+                    "name": (
+                        "That group already exists. Select a playlist first "
+                        "to create a separate copy for that playlist."
+                    )
+                }
+            )
         return ChannelGroup.objects.create_manual(**validated_data)
+
+    def get_channel_profile_name(self, obj):
+        profile = getattr(obj, "channel_profile", None)
+        return profile.name if profile is not None else None
+
+    def get_visible_profile_ids(self, obj):
+        return [profile.id for profile in obj.visible_profiles.all()]
 
     def get_channel_count(self, obj):
         v = getattr(obj, 'channel_count', None)
@@ -529,6 +560,15 @@ class ChannelSerializer(serializers.ModelSerializer):
         return self._effective_value(obj, "channel_number")
 
     def get_effective_channel_group_id(self, obj):
+        from apps.channels.profile_groups import preferred_group
+
+        output_group_id = getattr(obj, "_output_group_id", None)
+        if output_group_id:
+            preferred_id, _name = preferred_group(output_group_id, None)
+            return preferred_id
+        profile_group_id = getattr(obj, "_profile_group_id", None)
+        if profile_group_id:
+            return profile_group_id
         return self._effective_value(obj, "channel_group_id")
 
     def get_effective_logo_id(self, obj):
@@ -541,6 +581,9 @@ class ChannelSerializer(serializers.ModelSerializer):
         return self._effective_value(obj, "tvc_guide_stationid")
 
     def get_effective_epg_data_id(self, obj):
+        profile_epg_id = getattr(obj, "_profile_epg_id", None)
+        if profile_epg_id:
+            return profile_epg_id
         return self._effective_value(obj, "epg_data_id")
 
     def get_effective_stream_profile_id(self, obj):
@@ -685,6 +728,23 @@ class ChannelSerializer(serializers.ModelSerializer):
                     )
                 }
             )
+
+        new_group = validated_data.get("channel_group", None)
+        if new_group is not None and getattr(new_group, "channel_profile_id", None):
+            validated_data.pop("channel_group", None)
+            membership, _created = ChannelProfileMembership.objects.get_or_create(
+                channel_profile_id=new_group.channel_profile_id,
+                channel=instance,
+                defaults={"enabled": True},
+            )
+            membership.profile_group = new_group
+            if not membership.enabled:
+                membership.enabled = True
+            membership.save(update_fields=["profile_group", "enabled"])
+        elif new_group is not None:
+            ChannelProfileMembership.objects.filter(
+                channel=instance, profile_group_id__isnull=False
+            ).update(profile_group=None)
 
         with transaction.atomic():
             if validated_data:

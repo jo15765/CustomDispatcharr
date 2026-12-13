@@ -102,3 +102,44 @@ def security_event(event, payload):
         "reason": _first(payload, "reason", limit=500),
         "detail": _first(payload, "profile", "channel_name", limit=255),
     }
+
+
+def spool_events(event, payload):
+    """Rows that say whether one viewer's spinner was the player or the provider.
+
+    A backup switch and a player that stops reading both carry ``side``.
+    Events without that field are ignored so ordinary buffering is not logged.
+    """
+    if event not in ("stream_switch", "channel_buffering"):
+        return []
+    payload = payload or {}
+    side = _first(payload, "side", limit=16)
+    if side not in ("client", "server"):
+        return []
+    note = _first(payload, "vpn", "detail", limit=500)
+    channel = _first(payload, "channel_name", limit=255)
+    people = payload.get("viewers")
+    if not isinstance(people, list) or not people:
+        people = [{
+            "username": _first(payload, "username", "user", limit=150),
+            "client_ip": _first(payload, "client_ip", limit=64),
+            "user_agent": _first(payload, "user_agent", limit=300),
+        }]
+    rows = []
+    for person in people:
+        if not isinstance(person, dict):
+            continue
+        username = _text(person.get("username"), 150)
+        client_ip = _text(person.get("client_ip"), 64)
+        user_agent = _text(person.get("user_agent"), 300)
+        if not username and not client_ip and len(people) > 1:
+            continue
+        rows.append({
+            "event_type": "spool-" + side,
+            "username": username,
+            "client_ip": client_ip,
+            "user_agent": user_agent,
+            "reason": note,
+            "detail": channel,
+        })
+    return rows

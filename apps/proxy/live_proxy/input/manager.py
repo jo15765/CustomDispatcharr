@@ -27,6 +27,55 @@ def _present(**fields):
     return {key: value for key, value in fields.items() if value is not None}
 
 
+def _spool_fault(reason, had_picture):
+    """Say whether a backup switch was the provider or the player.
+
+    A switch happens because the server gave up on the current source. If no
+    picture was sent, the viewer's spinner is waiting on that source. A picture
+    already sent, with no provider failure, means the player or the viewer's
+    link stopped taking video we already had.
+    """
+    reason = reason or "unknown"
+    server = {
+        "no startup data": "server: the provider sent no data",
+        "start buffer still empty": "server: bytes arrived but no picture was ready",
+        "no picture": "server: no keyframe was sent to the viewer",
+        "buffering_timeout": "server: the provider fell behind playback",
+        "max_retries_exceeded": "server: the provider connection failed",
+        "health_monitor": "server: the upstream was unhealthy",
+        "manual": "server: the switch was requested manually",
+    }
+    if reason in server:
+        return "server", server[reason]
+    if had_picture:
+        return (
+            "client",
+            "client: a picture was already sent, so the spinner is the player or the viewer's link",
+        )
+    return "server", "server: no picture had been sent before the backup switch"
+
+
+def _vpn_note(side):
+    """Say whether a VPN on this viewer's player is worth testing."""
+    if side == "client":
+        return (
+            "VPN on this viewer's connection is worth a test. "
+            "The server had a picture and the player stopped reading it."
+        )
+    return (
+        "A VPN on this viewer's player will not change this. "
+        "The provider did not deliver a picture."
+    )
+
+
+def _redis_text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    if value is None:
+        return ""
+    return str(value)
+
+
 class StreamManager:
     """Manages a connection to a TS stream without using raw sockets"""
 
@@ -248,6 +297,50 @@ class StreamManager:
             return None
         return max(0.0, cooldown_until - time.time())
 
+    def _viewers_watching(self):
+        """Accounts currently connected to this channel, for the spool log."""
+        redis = getattr(getattr(self, "buffer", None), "redis_client", None)
+        if redis is None:
+            return []
+        try:
+            client_ids = redis.smembers(RedisKeys.clients(self.channel_id)) or []
+        except Exception:
+            return []
+        people = []
+        for client_id in list(client_ids)[:12]:
+            try:
+                data = redis.hgetall(RedisKeys.client_metadata(self.channel_id, client_id)) or {}
+            except Exception:
+                continue
+            fields = {_redis_text(key): _redis_text(value) for key, value in data.items()}
+            user_id = fields.get("user_id") or ""
+            username = None
+            if user_id.isdigit() and user_id != "0":
+                try:
+                    from django.contrib.auth import get_user_model
+                    username = (
+                        get_user_model()
+                        .objects.filter(pk=int(user_id))
+                        .values_list("username", flat=True)
+                        .first()
+                    )
+                except Exception:
+                    username = None
+            people.append({
+                "username": username,
+                "client_ip": fields.get("ip_address") or None,
+                "user_agent": (fields.get("user_agent") or "")[:120] or None,
+            })
+        return [person for person in people if person["username"] or person["client_ip"]]
+
+    def _spool_people(self):
+        """The viewer who hit the spinner, or everyone still connected."""
+        viewer = getattr(self, "_switch_viewer", None)
+        self._switch_viewer = None
+        if isinstance(viewer, dict) and (viewer.get("username") or viewer.get("client_ip")):
+            return [viewer]
+        return self._viewers_watching()
+
     def _try_next_stream_with_cooldown(self, reason=None):
         """Try next stream; if a wrap cooldown was armed, wait here then retry once.
 
@@ -385,6 +478,13 @@ class StreamManager:
             and state not in ChannelState.STARTUP
             and self._disconnect_shutdown_ready(disconnect_value)
         ):
+            from ..warm_channels import channel_stays_open
+
+            if channel_stays_open(self.channel_id) and state in (
+                ChannelState.ACTIVE,
+                ChannelState.BUFFERING,
+            ):
+                return True
             logger.info(
                 f"Channel {self.channel_id} disconnect shutdown ready - stopping upstream"
             )
@@ -490,13 +590,20 @@ class StreamManager:
                         continue
                     else:
                         logger.warning(f"Health-requested reconnect failed, will try stream switch for channel {self.channel_id}")
+                        self._switch_reason = "health_monitor"
+                        self._switch_had_picture = False
+                        self._switch_viewer = None
                         self.needs_stream_switch = True
 
                 if hasattr(self, 'needs_stream_switch') and self.needs_stream_switch and not self.url_switching:
-                    logger.info(f"Health monitor requested stream switch for channel {self.channel_id}")
+                    switch_reason = getattr(self, "_switch_reason", None) or "health_monitor"
+                    self._switch_reason = None
+                    logger.info(
+                        f"Stream switch requested for channel {self.channel_id} ({switch_reason})"
+                    )
                     self.needs_stream_switch = False
 
-                    if self._try_next_stream_with_cooldown(reason='health_monitor'):
+                    if self._try_next_stream_with_cooldown(reason=switch_reason):
                         logger.info(f"Health-requested stream switch successful for channel {self.channel_id}")
                         stream_switch_attempts += 1
                         self._clear_connection_failure_history()
@@ -1345,13 +1452,23 @@ class StreamManager:
                     self.buffering_start_time = time.time()
                     logger.warning(f"Buffering started for channel {self.channel_id} - speed: {ffmpeg_speed}x")
 
+                    self._switch_had_picture = True
                     try:
+                        people = self._viewers_watching()
                         log_system_event(
                             'channel_buffering',
                             channel_id=self.channel_id,
                             channel_name=self.channel_name,
                             speed=ffmpeg_speed,
-                            **_present(stream_id=self.current_stream_id),
+                            side='server',
+                            detail='provider fell behind playback speed',
+                            vpn=_vpn_note("server"),
+                            viewers=people,
+                            **_present(
+                                stream_id=self.current_stream_id,
+                                username=people[0]["username"] if people else None,
+                                client_ip=people[0]["client_ip"] if people else None,
+                            ),
                         )
                     except Exception as e:
                         logger.error(f"Could not log buffering event: {e}")
@@ -1654,13 +1771,37 @@ class StreamManager:
                 except Exception as e2:
                     logger.warning(f"Failed to reset buffer position: {e2}")
 
+            had_picture = bool(getattr(self, "_switch_had_picture", False))
+            self._switch_had_picture = False
+            if not had_picture and previous_stream_id:
+                from ..silent_streams import remember_silent_stream
+
+                remember_silent_stream(self.channel_id, previous_stream_id)
+            side, detail = _spool_fault(reason, had_picture)
+            people = self._spool_people()
+            who = ", ".join(
+                person.get("username") or person.get("client_ip") or "unknown"
+                for person in people
+            ) or "no viewer recorded"
+            logger.warning(
+                f"Backup switch on channel {self.channel_id} ({self.channel_name}) "
+                f"for {who}: {detail}"
+            )
             try:
                 log_system_event(
                     'stream_switch',
                     channel_id=self.channel_id,
                     channel_name=self.channel_name,
                     reason=reason or "unknown",
+                    side=side,
+                    detail=detail,
+                    vpn=_vpn_note(side),
+                    picture_sent="yes" if had_picture else "no",
+                    viewers=people,
                     **_present(
+                        username=people[0].get("username") if people else None,
+                        client_ip=people[0].get("client_ip") if people else None,
+                        user_agent=people[0].get("user_agent") if people else None,
                         previous_stream_id=previous_stream_id,
                         previous_stream_name=previous_stream_name,
                         previous_provider_name=previous_provider_name,
@@ -1716,23 +1857,65 @@ class StreamManager:
         now = time.time() if now is None else now
         return (now - self.last_data_time) > ConfigHelper.stream_startup_timeout()
 
-    def _request_startup_stream_switch(self, now=None):
+    def _starting_buffer_ready(self):
+        """True once enough video is buffered for the player to leave its spinner."""
+        try:
+            index = int(getattr(self.buffer, "index", 0) or 0)
+        except (TypeError, ValueError):
+            index = 0
+        return index >= ConfigHelper.initial_behind_chunks()
+
+    def _startup_buffer_switch_due(self, now=None):
+        """True when the start buffer is still empty past stream_startup_timeout.
+
+        A trickle of bytes clears the no-data clock while the player circle
+        stays up. This deadline is measured from connect time so that circle
+        moves the channel to the next stream.
+        """
+        if (
+            not self.connected
+            or self.url_switching
+            or not self.running
+            or self.needs_stream_switch
+            or getattr(self, "_startup_failover_exhausted", False)
+        ):
+            return False
+        if self._starting_buffer_ready():
+            return False
+        now = time.time() if now is None else now
+        started = getattr(self, "connection_start_time", 0) or 0
+        if started <= 0:
+            return False
+        return (now - started) > ConfigHelper.stream_startup_timeout()
+
+    def _request_startup_stream_switch(self, now=None, reason="no startup data"):
         """Ask the main loop to try the next stream. One request per attempt."""
         if self.needs_stream_switch or self.url_switching or not self.running:
             return False
         now = time.time() if now is None else now
         timeout = ConfigHelper.stream_startup_timeout()
-        silent_for = now - self.last_data_time
-        if self.healthy:
+        if reason == "no startup data":
+            elapsed = now - self.last_data_time
+            if self.healthy:
+                logger.warning(
+                    f"Stream unhealthy for channel {self.channel_id} - no data for "
+                    f"{elapsed:.1f}s (stream startup timeout {timeout}s)"
+                )
+                self.healthy = False
+        else:
+            started = getattr(self, "connection_start_time", 0) or self.last_data_time
+            elapsed = now - started
             logger.warning(
-                f"Stream unhealthy for channel {self.channel_id} - no data for "
-                f"{silent_for:.1f}s (stream startup timeout {timeout}s)"
+                f"Start buffer still empty for channel {self.channel_id} after "
+                f"{elapsed:.1f}s (stream startup timeout {timeout}s)"
             )
-            self.healthy = False
         logger.info(
             f"Requesting stream switch for channel {self.channel_id} "
-            f"after {silent_for:.1f}s with no startup data"
+            f"after {elapsed:.1f}s with {reason}"
         )
+        self._switch_reason = reason
+        self._switch_had_picture = False
+        self._switch_viewer = None
         self.needs_stream_switch = True
         self.last_health_action_time = now
         return True
@@ -1756,17 +1939,26 @@ class StreamManager:
 
     def _health_poll_interval(self, now):
         """Wake at the startup deadline instead of waiting out a full health tick."""
-        if (
-            self.connected
-            and self._startup_switch_enabled()
-            and not self.needs_stream_switch
-            and not self.url_switching
-        ):
-            remaining = (self.last_data_time + ConfigHelper.stream_startup_timeout()) - now
-            if remaining > 0:
-                return min(self.health_check_interval, remaining)
-            return 0.05
-        return self.health_check_interval
+        interval = self.health_check_interval
+        if self.connected and not self.needs_stream_switch and not self.url_switching:
+            if self._startup_switch_enabled():
+                remaining = (self.last_data_time + ConfigHelper.stream_startup_timeout()) - now
+                if remaining > 0:
+                    interval = min(interval, remaining)
+                else:
+                    return 0.05
+            started = getattr(self, "connection_start_time", 0) or 0
+            if (
+                started > 0
+                and not self._starting_buffer_ready()
+                and not getattr(self, "_startup_failover_exhausted", False)
+            ):
+                remaining = (started + ConfigHelper.stream_startup_timeout()) - now
+                if remaining > 0:
+                    interval = min(interval, remaining)
+                else:
+                    return 0.05
+        return interval
 
     def _monitor_health(self):
         """Monitor stream health and set flags for the main loop to handle recovery"""
@@ -1783,6 +1975,9 @@ class StreamManager:
 
                 if awaiting_startup and inactivity_duration > timeout_threshold:
                     self._request_startup_stream_switch(now)
+                    consecutive_unhealthy_checks = 0
+                elif self._startup_buffer_switch_due(now):
+                    self._request_startup_stream_switch(now, reason="start buffer still empty")
                     consecutive_unhealthy_checks = 0
                 elif inactivity_duration > timeout_threshold and self.connected:
                     if self.healthy:
@@ -1805,6 +2000,9 @@ class StreamManager:
                         else:
                             if not self.needs_stream_switch:
                                 logger.info(f"Setting stream switch flag for unstable stream (stable for {stable_time:.1f}s) for channel {self.channel_id}")
+                                self._switch_reason = "health_monitor"
+                                self._switch_had_picture = False
+                                self._switch_viewer = None
                                 self.needs_stream_switch = True
                                 self.last_health_action_time = now
 

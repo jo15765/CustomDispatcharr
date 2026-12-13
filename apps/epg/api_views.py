@@ -64,16 +64,60 @@ class EPGSourceViewSet(SchedulesDirectSourceMixin, viewsets.ModelViewSet):
             return [IsAdmin()]
         return permissions_for_action(self)
 
+    def _scoped_profile_ids(self):
+        """Limit the guide list to the open playlist.
+
+        ChadCannon1 and BryceCannon are one lineup, so they share one guide list.
+        """
+        raw = self.request.query_params.get("channel_profile_id")
+        if not raw or str(raw) in {"0", "all"}:
+            return None
+        try:
+            profile_id = int(raw)
+        except (TypeError, ValueError):
+            return None
+        from apps.channels.models import ChannelProfile
+
+        profile = (
+            ChannelProfile.objects.filter(id=profile_id).only("id", "name").first()
+        )
+        if profile is None:
+            return [profile_id]
+        shared = {"ChadCannon1", "BryceCannon"}
+        if profile.name in shared:
+            return list(
+                ChannelProfile.objects.filter(name__in=shared).values_list(
+                    "id", flat=True
+                )
+            )
+        return [profile_id]
+
     def get_queryset(self):
         from django.db.models import Exists, OuterRef
         from apps.channels.models import Channel
+
+        profile_ids = self._scoped_profile_ids()
+        if profile_ids:
+            channels = Channel.objects.filter(
+                channelprofilemembership__channel_profile_id__in=profile_ids,
+                channelprofilemembership__enabled=True,
+            ).annotate(
+                effective_source_id=Coalesce(
+                    "channelprofilemembership__profile_epg__epg_source_id",
+                    "override__epg_data__epg_source_id",
+                    "epg_data__epg_source_id",
+                )
+            ).filter(effective_source_id=OuterRef("pk"))
+        else:
+            channels = Channel.objects.annotate(
+                effective_source_id=Coalesce(
+                    "override__epg_data__epg_source_id",
+                    "epg_data__epg_source_id",
+                )
+            ).filter(effective_source_id=OuterRef("pk"))
         return EPGSource.objects.select_related(
             "refresh_task__crontab", "refresh_task__interval"
-        ).annotate(
-            has_channels=Exists(
-                Channel.objects.filter(epg_data__epg_source_id=OuterRef('pk'))
-            )
-        )
+        ).annotate(has_channels=Exists(channels))
 
     def list(self, request, *args, **kwargs):
         logger.debug("Listing all EPG sources.")

@@ -1114,6 +1114,23 @@ class ProxyServer:
                         self.stop_output_profile(channel_id, pid)
 
             if total == 0:
+                from .warm_channels import channel_stays_open
+
+                state = self.redis_client.hget(
+                    RedisKeys.channel_metadata(channel_id),
+                    ChannelMetadataField.STATE,
+                )
+                if isinstance(state, bytes):
+                    state = state.decode()
+                if channel_stays_open(channel_id) and state in (
+                    ChannelState.ACTIVE,
+                    ChannelState.BUFFERING,
+                ):
+                    logger.info(
+                        f"Channel {channel_id} stays open for the next viewer"
+                    )
+                    return
+
                 logger.debug(f"No clients left after disconnect event - stopping channel {channel_id}")
 
                 shutdown_delay = ConfigHelper.channel_shutdown_delay()
@@ -1867,6 +1884,14 @@ class ProxyServer:
 
                                     ChannelService.promote_channel_when_buffer_ready(channel_id)
                             elif channel_state not in ChannelState.STARTUP and total_clients == 0:
+                                from .warm_channels import channel_stays_open
+
+                                if channel_stays_open(channel_id) and channel_state in (
+                                    ChannelState.ACTIVE,
+                                    ChannelState.BUFFERING,
+                                ):
+                                    continue
+
                                 if self.redis_client:
                                     stop_key = RedisKeys.channel_stopping(channel_id)
                                     if self.redis_client.exists(stop_key):

@@ -603,6 +603,53 @@ def _username_clause(username):
     return " AND lower(username) = lower(%s)", (username,)
 
 
+def close_absent(conn, live_starts, now, slack_seconds=120, min_age_seconds=180):
+    """Close live rows whose player is gone.
+
+    A missed disconnect leaves the football title in Watching now after the
+    stream has already stopped. A row stays open only when a live client
+    connected within two minutes of its start. ``live_starts`` is None when
+    the check could not be made, and nothing is closed in that case.
+    """
+    if live_starts is None:
+        return 0
+    now = as_datetime(now)
+    if now is None:
+        return 0
+    rows = conn.execute(
+        """
+        SELECT id, username, channel_name, content_type, started_at, bytes_sent
+        FROM viewer_sessions
+        WHERE ended_at IS NULL
+        """
+    ).fetchall()
+    closed = 0
+    with conn.transaction():
+        for row in rows:
+            if (row[3] or "live") != "live":
+                continue
+            started = as_datetime(row[4])
+            if started is None:
+                continue
+            if (now - started).total_seconds() < min_age_seconds:
+                continue
+            stamp = started.timestamp()
+            if any(abs(stamp - live) <= slack_seconds for live in live_starts):
+                continue
+            duration = max(0.0, (now - started).total_seconds())
+            conn.execute(
+                """
+                UPDATE viewer_sessions
+                SET ended_at = %s, duration_seconds = %s, updated_at = %s
+                WHERE id = %s AND ended_at IS NULL
+                """,
+                (now, duration, now, row[0]),
+            )
+            _rollup(conn, started, row[1], row[2], row[3] or "live", duration, row[5])
+            closed += 1
+    return closed
+
+
 def watching(conn, username=None, limit=40):
     clause, params = _username_clause(username)
     return conn.execute(
@@ -634,9 +681,17 @@ def recent(conn, username=None, limit=40):
     ).fetchall()
 
 
-def security_rows(conn, username=None, limit=40):
+def security_rows(conn, username=None, limit=40, prefix=None, exclude_prefix=None):
     clause, params = _username_clause(username)
-    where = f"WHERE 1 = 1{clause}" if clause else ""
+    params = list(params)
+    extra = ""
+    if prefix:
+        extra += " AND event_type LIKE %s"
+        params.append(prefix + "%")
+    if exclude_prefix:
+        extra += " AND event_type NOT LIKE %s"
+        params.append(exclude_prefix + "%")
+    where = f"WHERE 1 = 1{clause}{extra}"
     return conn.execute(
         f"""
         SELECT occurred_at, event_type, username, client_ip, user_agent, reason, detail

@@ -204,6 +204,11 @@
       "hidden": true
     },
     {
+      "id": "spool_log",
+      "label": "Spool checks",
+      "hidden": true
+    },
+    {
       "id": "monthly",
       "label": "Monthly totals",
       "hidden": true
@@ -247,6 +252,14 @@
         "m3u_blocked",
         "epg_blocked"
       ]
+    },
+    {
+      "id": "on_spool",
+      "label": "Record a spool check",
+      "events": [
+        "stream_switch",
+        "channel_buffering"
+      ]
     }
   ],
   "page": {
@@ -256,6 +269,41 @@
       "action": "accounts"
     },
     "views": [
+      {
+        "id": "spool",
+        "label": "Spool checks",
+        "action": "spool_log",
+        "columns": [
+          {
+            "key": "occurred",
+            "label": "When"
+          },
+          {
+            "key": "username",
+            "label": "User"
+          },
+          {
+            "key": "client_ip",
+            "label": "IP"
+          },
+          {
+            "key": "user_agent",
+            "label": "App"
+          },
+          {
+            "key": "side",
+            "label": "Side"
+          },
+          {
+            "key": "channel",
+            "label": "Channel"
+          },
+          {
+            "key": "note",
+            "label": "What a VPN would change"
+          }
+        ]
+      },
       {
         "id": "watching",
         "label": "Watching now",
@@ -420,7 +468,7 @@
       },
       {
         "title": "The account box",
-        "body": "XC account means the Xtream Codes username, the name that person types to log in.\n\nLeave it on All accounts to see everyone. Pick one name to see only that person. The six boxes under the menu then mean:\n\nWatching now: how many streams that person has open right now.\nSessions: how many viewing rows are stored for them.\nChannels: how many different channel or movie names appear in those rows.\nAddresses: how many different IP addresses they have used.\nTime watched: the total length of the finished sessions.\nLast seen: the last time a session started. Hover the words to see the exact time.\n\nRefresh asks the server for new rows. Changing the account or the tab uses the rows already loaded, so it stays quick."
+        "body": "XC account means the Xtream Codes username, the name that person types to log in.\n\nLeave it on All accounts to see everyone. Pick one name to see only that person. The six boxes under the menu then mean:\n\nWatching now: how many streams that person has open right now.\nSessions: how many viewing rows are stored for them.\nChannels: how many different channel or movie names appear in those rows.\nAddresses: how many different IP addresses they have used.\nTime watched: the total length of the finished sessions.\nLast seen: the last time a session started, in Eastern time.\n\nRefresh asks the server for new rows. Changing the account or the tab uses the rows already loaded, so it stays quick."
       },
       {
         "title": "The four tabs",
@@ -428,7 +476,7 @@
       },
       {
         "title": "How to read a row",
-        "body": "Started is when play began. Hover it for the exact time.\nUser is the Xtream Codes username.\nIP is the internet address they connected from.\nApp is the player name Dispatcharr saw. It is shortened, so it may not be the full name of the app.\nType is live for a channel and vod for a movie or show.\nChannel is the channel name, or the movie title.\nProgram is the guide title at the moment live playback started. Movies often have no program.\nProvider is the source that supplied the channel.\nEnded, Length, and Bytes appear on Recent sessions. Length is how long they watched. Bytes is how much video was sent. Watching in the Ended column means they have not stopped yet."
+        "body": "Started is the Eastern clock, 24-hour, labeled EST in winter and EDT in summer. Hover says how long ago that was.\nUser is the Xtream Codes username.\nIP is the internet address they connected from.\nApp is the player name Dispatcharr saw. It is shortened, so it may not be the full name of the app.\nType is live for a channel and vod for a movie or show.\nChannel is the channel name, or the movie title.\nProgram is the guide title at the moment live playback started. Movies often have no program.\nProvider is the source that supplied the channel.\nEnded, Length, and Bytes appear on Recent sessions. Length is how long they watched. Bytes is how much video was sent. Watching in the Ended column means they have not stopped yet."
       },
       {
         "title": "Where the diary is saved",

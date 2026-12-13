@@ -27,7 +27,8 @@
       "section": "sec_playlists",
       "default": [],
       "options": [],
-      "help_text": "Enable the plugin and reload plugins if this list is empty. Apply only touches channels from the playlists you select."
+      "placeholder": "None selected",
+      "help_text": "Nothing is selected until you choose a playlist and save. Apply only touches channels from the playlists you select."
     },
     {
       "id": "reapply_on_refresh",
@@ -57,27 +58,27 @@
       "type": "boolean",
       "section": "sec_names",
       "default": false,
-      "help_text": "Sports | 104: ESPN HD becomes ESPN. The group name has to sit at the front, followed by | or :. HD, FHD, SD, 4K, and UHD are removed from the end."
+      "help_text": "Sports | 104: ESPN HD becomes ESPN. A group at the front followed by | or : is removed. US (Peacock 091): Rockets vs. Grizzlies becomes Rockets vs. Grizzlies when the group is Peacock. The same US (service number) prefix comes off ESPN+, Paramount+, BTN+, and Flo. USA Network stays. A group followed only by a number, such as ViX+ DEPORTES 20, becomes 20. A trailing -: : Group is removed. A station name that contains the group words, such as CBS SPORTS NETWORK, stays. HD, FHD, SD, 4K, UHD, [1080p], (H), and (D) are removed."
     },
     {
       "id": "prefixes",
       "label": "Prefixes to remove",
       "type": "text",
       "section": "sec_names",
-      "default": "",
+      "default": "❄",
       "rows": 4,
-      "placeholder": "US:\nPlex:",
-      "help_text": "One prefix per line. Plain words are removed from the front. A prefix that contains | or : is removed wherever it stands on its own."
+      "placeholder": "❄\nUS:\nPlex:",
+      "help_text": "One prefix per line. A leading ❄ is removed even when this box is empty. Plain words are removed from the front. A prefix that contains | or : is removed wherever it stands on its own."
     },
     {
       "id": "suffixes",
       "label": "Suffixes to remove",
       "type": "text",
       "section": "sec_names",
-      "default": "",
-      "rows": 3,
-      "placeholder": "HD\nBackup",
-      "help_text": "One suffix per line. Plain words are removed from the end of the name."
+      "default": "HD\nhd\nUHD\nFHD\nSD\n4K\n4K-Q\n720p\n1080p\n480p\n[720p]\n[1080p]\n[480p]\n[4K-Q]\n[4K-Q]/[4K-Q]\n[PPV EVENTS]\n[EXTRA]\n[24/7 O-D]\nLIVE",
+      "rows": 6,
+      "placeholder": "HD\n[1080p]\n[PPV EVENTS]",
+      "help_text": "One suffix per line, removed from channel names, group names, and the selected playlist's stream titles. HD and hd come off the end, including when HD is glued on, so SYFYHD becomes SYFY. HDTV stays. A leading ❄, the resolution tags, [4K-Q], [PPV EVENTS], [EXTRA], [24/7 O-D], and the star marks are removed even when this box is empty. LIVE comes off only as its own word, so ALIVE stays. The word PACKAGE comes off the end of group names even when this box is empty. Channel names keep PACKAGE. (H) and (D) are removed from names even when this box is empty. [1080p] is removed even when this box is empty."
     },
     {
       "id": "characters",
@@ -122,11 +123,11 @@
     },
     {
       "id": "strip_usa_groups",
-      "label": "Remove USA | from group names",
+      "label": "Remove USA | or USA: from group names",
       "type": "boolean",
       "section": "sec_groups",
       "default": false,
-      "help_text": "Removes only the leading USA |. USA | Pluto TV becomes Pluto TV, and USA | MLS NEXT PRO stays MLS NEXT PRO, including anything after the first bar. The channel stays in that same group. Find and replace, extra text, and the emoji switch are separate and do not run unless you turn them on. Save, press Apply, then reload the Channels page."
+      "help_text": "Removes a leading USA | or USA:. USA: ABC NETWORK [1080p] becomes ABC NETWORK when [1080p] is also in Suffixes to remove. USA | MLS NEXT PRO becomes MLS NEXT PRO. The channel stays in that same group. Save, press Apply, then reload the Channels page."
     },
     {
       "id": "remove_group_emoji",
@@ -310,11 +311,11 @@
       },
       {
         "title": "Channel names",
-        "body": "Clean channel names is the master switch for this section. If it is off, every box under it is ignored.\n\nRemove the group prefix, channel number, and quality tag turns a name like Sports | 104: ESPN HD into ESPN. The group has to be at the front, then a bar or a colon. HD, FHD, SD, 4K, and UHD are removed from the end.\n\nPrefixes to remove is one prefix per line, such as US: or Plex:. A plain word is removed from the front. A prefix that contains a bar or a colon is removed wherever it stands on its own.\n\nSuffixes to remove is one word per line, removed from the end of the name.\n\nSeparator characters to remove deletes symbols such as | : - [ ] ( ) everywhere in the name. Letters you type here are ignored.\n\nRemove the sports and US labels removes a built-in list of provider tags, including USA, US:, HD, ESPN+, Plex:, and league tags such as NFL and NBA.\n\nMore labels to remove is your own extra list, one per line.\n\nRemove emoji from channel names strips pictures. A name that is only a picture is left as it is, so the channel does not become blank."
+        "body": "Clean channel names is the master switch for this section. If it is off, every box under it is ignored.\n\nRemove the group prefix, channel number, and quality tag turns a name like Sports | 104: ESPN HD into ESPN. The group has to be at the front, then a bar or a colon. US (Peacock 091): Rockets vs. Grizzlies becomes Rockets vs. Grizzlies when the group is Peacock. USA Network stays. HD, FHD, SD, 4K, and UHD are removed from the end.\n\nPrefixes to remove is one prefix per line, such as US: or Plex:. A plain word is removed from the front. A prefix that contains a bar or a colon is removed wherever it stands on its own.\n\nSuffixes to remove is one word per line. The same list is removed from channel names and from group names. A plain word comes off the end. HD, UHD, and 4K also come off the end of a word, and a bracket tag that starts with that suffix comes off, so 4K removes [4K-Q] and [1080p] removes [1080p]. LIVE comes off only as its own word, so a title ending in ALIVE is left alone.\n\nSeparator characters to remove deletes symbols such as | : - [ ] ( ) everywhere in the name. Letters you type here are ignored.\n\nRemove the sports and US labels removes a built-in list of provider tags, including USA, US:, HD, ESPN+, Plex:, and league tags such as NFL and NBA.\n\nMore labels to remove is your own extra list, one per line.\n\nRemove emoji from channel names strips pictures. A name that is only a picture is left as it is, so the channel does not become blank."
       },
       {
         "title": "Group names",
-        "body": "Remove USA | from group names only removes a leading USA and the bar. USA | Pluto TV becomes Pluto TV. Text after the first bar stays, so USA | MLS NEXT PRO becomes MLS NEXT PRO. The channel stays in that group. This does not run the find-and-replace rules or the emoji switch. Those are separate.\n\nRemove emoji from group names strips pictures from the group. Combined with the USA switch, a group that is USA, a bar, and a soccer-ball picture becomes the remaining words. A group that is only a picture is left alone.\n\nFind and replace in every group runs from top to bottom. Matching ignores capital letters. Leave Replace with blank to delete the found text.\n\nMore group text to remove is one phrase per line. Each phrase is deleted everywhere it appears in the group name.\n\nAfter Apply, reload the Channels page. Dispatcharr keeps the old names on screen until you do."
+        "body": "Remove USA | or USA: from group names removes a leading USA and the bar or colon. USA: ABC NETWORK becomes ABC NETWORK. USA | MLS NEXT PRO becomes MLS NEXT PRO. The channel stays in that group. Suffixes to remove, in the channel section, also run on the group name, so [1080p] comes off when it is in that list. The word PACKAGE is removed from the end of a group name even when the suffix box is empty, so NFL PACKAGE becomes NFL. A channel or stream title that contains PACKAGE is left alone. Find and replace and the emoji switch are separate.\n\nRemove emoji from group names strips pictures from the group. Combined with the USA switch, a group that is USA, a bar, and a soccer-ball picture becomes the remaining words. A group that is only a picture is left alone.\n\nFind and replace in every group runs from top to bottom. Matching ignores capital letters. Leave Replace with blank to delete the found text.\n\nMore group text to remove is one phrase per line. Each phrase is deleted everywhere it appears in the group name.\n\nAfter Apply, reload the Channels page. Dispatcharr keeps the old names on screen until you do."
       },
       {
         "title": "Countries",

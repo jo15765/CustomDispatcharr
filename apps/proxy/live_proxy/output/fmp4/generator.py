@@ -383,10 +383,13 @@ class FMP4StreamGenerator:
                             client_count = proxy_server.client_managers[
                                 self.channel_id
                             ].get_total_client_count()
+                            from ...warm_channels import channel_stays_open
+
                             if (
                                 client_count <= 1
                                 and proxy_server.am_i_owner(self.channel_id)
                                 and ConfigHelper.channel_shutdown_delay() <= 0
+                                and not channel_stays_open(self.channel_id)
                             ):
                                 try:
                                     from ...url_utils import release_worker_stream

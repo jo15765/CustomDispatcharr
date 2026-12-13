@@ -13,8 +13,59 @@ from ...utils import create_ts_packet, get_logger, resolve_channel_display_name
 from ...redis_keys import RedisKeys
 from ...constants import ChannelMetadataField
 from ...config_helper import ConfigHelper
+from ..hls.segmenter import packet_random_access, starts_keyframe
 
 logger = get_logger()
+
+_TS_PACKET = 188
+
+
+def _chunk_opens_picture(data):
+    """True when this MPEG-TS chunk contains a video keyframe the player can show."""
+    if not data or len(data) < _TS_PACKET:
+        return False
+    start = 0 if data[0] == 0x47 else data.find(b"\x47")
+    if start < 0:
+        return False
+    for offset in range(start, len(data) - (_TS_PACKET - 1), _TS_PACKET):
+        if data[offset] != 0x47:
+            continue
+        packet = data[offset:offset + _TS_PACKET]
+        if packet_random_access(packet):
+            return True
+        if not (packet[1] & 0x40):
+            continue
+        for stream_type in (0x1B, 0x24, 0x01, 0x02):
+            if starts_keyframe(packet, stream_type):
+                return True
+    return False
+
+
+def _warm_join(channel_id):
+    """True when this channel keeps a picture in the buffer between viewers."""
+    from ...warm_channels import channel_stays_open
+
+    return channel_stays_open(channel_id)
+
+
+def _latest_picture_index(buffer):
+    """Newest buffered chunk that already contains a picture, or None."""
+    head = getattr(buffer, "index", 0) or 0
+    if head <= 0 or not hasattr(buffer, "_get_chunks_exact_indexed"):
+        return None
+    lookback = 6
+    start = max(0, head - lookback)
+    try:
+        indexed = buffer._get_chunks_exact_indexed(start, head - start)
+    except Exception:
+        return None
+    if not indexed:
+        return None
+    for index, data in reversed(indexed):
+        if _chunk_opens_picture(data):
+            return index
+    return None
+
 
 class StreamGenerator:
     """
@@ -92,6 +143,8 @@ class StreamGenerator:
         self.stream_start_time = time.time()
         self.bytes_sent = 0
         self.chunks_sent = 0
+        self._last_picture_at = None
+        self._spinner_started_at = self.stream_start_time
 
         try:
             logger.info(f"[{self.client_id}] Stream generator started, channel_ready={not self.channel_initializing}")
@@ -121,12 +174,19 @@ class StreamGenerator:
             except Exception as e:
                 logger.error(f"Could not log client connect event: {e}")
 
-            for chunk in self._stream_data_generator():
-                yield chunk
+            self._stall_stop = False
+            stall_watch = gevent.spawn(self._watch_client_stall)
+            try:
+                for chunk in self._stream_data_generator():
+                    yield chunk
+            finally:
+                self._stall_stop = True
+                stall_watch.kill(block=False)
 
         except Exception as e:
             logger.error(f"[{self.client_id}] Stream error: {e}", exc_info=True)
         finally:
+            self._stall_stop = True
             self._cleanup()
 
     def _init_wait_abort_reason(self, proxy_server, initialization_start):
@@ -219,6 +279,7 @@ class StreamGenerator:
                     yield create_ts_packet('error', "Error: Channel is stopping")
                     return False
 
+            self._release_stuck_spinner()
             gevent.sleep(0.1)
 
         logger.warning(f"[{self.client_id}] Timed out waiting for initialization")
@@ -238,8 +299,15 @@ class StreamGenerator:
 
         behind_seconds = ConfigHelper.new_client_behind_seconds()
         current_buffer_index = buffer.index
+        picture_index = _latest_picture_index(buffer) if _warm_join(self.channel_id) else None
 
-        if behind_seconds > 0:
+        if picture_index is not None:
+            self.local_index = max(0, picture_index - 1)
+            logger.info(
+                f"[{self.client_id}] Starting at a picture already in the buffer: "
+                f"index {picture_index} (buffer head at {current_buffer_index})"
+            )
+        elif behind_seconds > 0:
             time_index = buffer.find_chunk_index_by_time(behind_seconds)
             if time_index is not None:
                 self.local_index = max(0, time_index)
@@ -293,6 +361,10 @@ class StreamGenerator:
 
             if chunks:
                 keepalive_start_time = None
+                if any(_chunk_opens_picture(chunk) for chunk in chunks):
+                    self._last_picture_at = time.time()
+                else:
+                    self._release_stuck_spinner()
                 yield from self._process_chunks(chunks, next_index)
                 self.local_index = next_index
                 self.last_yield_time = time.time()
@@ -350,9 +422,11 @@ class StreamGenerator:
                         client_key = RedisKeys.client_metadata(self.channel_id, self.client_id)
                         proxy_server.redis_client.hset(client_key, "last_active", str(time.time()))
                     gevent.sleep(Config.KEEPALIVE_INTERVAL)
+                    self._release_stuck_spinner()
                 else:
                     sleep_time = min(0.1 * self.consecutive_empty, 1.0)
                     gevent.sleep(sleep_time)
+                    self._release_stuck_spinner()
 
                 if self.empty_reads % 50 == 0:
                     stream_status = "healthy" if (self.stream_manager and self.stream_manager.healthy) else "unknown"
@@ -470,6 +544,99 @@ class StreamGenerator:
                 logger.error(f"[{self.client_id}] Error sending chunk to client: {e}")
                 raise
 
+    def _viewer(self):
+        user = self.user
+        agent = self.client_user_agent or ""
+        return {
+            "username": user.username if user else None,
+            "client_ip": self.client_ip,
+            "user_agent": agent[:120] or None,
+        }
+
+    def _watch_client_stall(self):
+        """Log when the player stops reading after a picture is already waiting.
+
+        The generator only advances when the player reads. If chunks are
+        sitting in the buffer and nothing has been pulled for a few seconds,
+        the spinner is on the player or the viewer's link, not the provider.
+        """
+        announced = False
+        while not getattr(self, "_stall_stop", False):
+            gevent.sleep(1)
+            try:
+                if not self._last_picture_at or self.buffer is None:
+                    announced = False
+                    continue
+                idle = time.time() - (self.last_yield_time or 0)
+                behind = self.buffer.index - self.local_index
+                if idle < 3 or behind < 1:
+                    announced = False
+                    continue
+                if announced:
+                    continue
+                announced = True
+                viewer = self._viewer()
+                logger.warning(
+                    f"[{self.client_id}] {viewer['username'] or viewer['client_ip'] or 'viewer'} "
+                    f"stopped reading on channel {self.channel_id}: "
+                    f"a picture is ready and {behind} chunks are waiting, unread for {idle:.1f}s"
+                )
+                log_system_event(
+                    'channel_buffering',
+                    channel_id=self.channel_id,
+                    channel_name=self.channel_name,
+                    side='client',
+                    detail='player stopped reading while a picture was waiting',
+                    vpn=(
+                        "VPN on this viewer's connection is worth a test. "
+                        "The server had a picture and the player stopped reading it."
+                    ),
+                    idle_seconds=round(idle, 1),
+                    chunks_waiting=behind,
+                    viewers=[viewer],
+                    username=viewer["username"],
+                    client_ip=viewer["client_ip"],
+                    user_agent=viewer["user_agent"],
+                )
+            except Exception as e:
+                logger.error(f"[{self.client_id}] Could not record client stall: {e}")
+
+    def _release_stuck_spinner(self):
+        """Move to the next city when the player still has no picture.
+
+        The blue circle stays up until a keyframe arrives. Bytes and keepalive
+        packets do not clear it, and the no-data timer never fires. This uses
+        the same 3 second startup timeout and keeps the viewer's connection.
+        """
+        if self._last_picture_at:
+            return
+        now = time.time()
+        anchor = getattr(self, "_spinner_started_at", None)
+        if not anchor:
+            return
+        limit = ConfigHelper.stream_startup_timeout()
+        if now - anchor <= limit:
+            return
+        manager = self.stream_manager
+        if manager is None:
+            proxy_server = self.proxy_server or ProxyServer.get_instance()
+            manager = proxy_server.stream_managers.get(self.channel_id) if proxy_server else None
+            self.stream_manager = manager
+        if manager is None or not getattr(manager, "running", False):
+            return
+        if manager.url_switching or manager.needs_stream_switch:
+            self._spinner_started_at = now
+            return
+        logger.warning(
+            f"[{self.client_id}] No picture for {now - anchor:.1f}s on channel "
+            f"{self.channel_id}, switching to the next stream"
+        )
+        manager._switch_reason = "no picture"
+        manager._switch_had_picture = False
+        manager._switch_viewer = self._viewer()
+        manager.needs_stream_switch = True
+        self._spinner_started_at = now
+
     def _should_send_keepalive(self, local_index):
         """Determine if a keepalive packet should be sent."""
         at_buffer_head = local_index >= self.buffer.index
@@ -535,7 +702,11 @@ class StreamGenerator:
                 try:
                     if self.channel_id in proxy_server.client_managers:
                         client_count = proxy_server.client_managers[self.channel_id].get_total_client_count()
-                        if client_count <= 1 and ConfigHelper.channel_shutdown_delay() <= 0:
+                        if (
+                            client_count <= 1
+                            and ConfigHelper.channel_shutdown_delay() <= 0
+                            and not _warm_join(self.channel_id)
+                        ):
                             try:
                                 from ...url_utils import release_worker_stream
 
